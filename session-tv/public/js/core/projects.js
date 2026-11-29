@@ -69,7 +69,9 @@ function projData(n){return PROJ.data[pslug(n)]||{}}
   try{db.collection('projects').onSnapshot(snap=>{const o={};snap.docs.forEach(d=>o[d.id]=d.data());PROJ.data=o;const t=T(current&&current.active);if(t&&typeOf(t)==='project')renderWork();if(TV.mode==='guide'&&current?.mood==='project')renderGuide();if(TV.mode==='settings'&&TV.dbView==='projects')renderSettings()},()=>{})}catch(e){}})();
 async function projSave(n,patch){const id=pslug(n),cur=PROJ.data[id]||{},next=Object.assign({},cur,patch,{name:n});PROJ.data[id]=next;
   const t=T(current&&current.active);if(t)ppRender(t);
-  await guard(()=>db.doc('projects/'+id).set(next));}
+  return guard(()=>db.doc('projects/'+id).set(next),null,()=>{
+    if(PROJ.data[id]===next){PROJ.data[id]=cur;const task=T(current?.active);if(task&&typeOf(task)==='project')ppRender(task)}
+  });}
 function ppMount(t){
   const on=!!(t&&typeOf(t)==='project'&&!wrapping);
   $('pp').hidden=!on;if(!on){$('pp-detail').hidden=true;$('work-mid').classList.remove('pp-on');return}
@@ -94,7 +96,8 @@ function spItems(sp){return (sp&&sp.items||[]).map(x=>typeof x==='string'?{id:x,
    projectPanel draws it for a mode: plan (assign tasks), apply (my backlog) or work (the Codex backlog). */
 function projectPanel(task,name,mode){return SessionTV.hooks.run('project:panel',arguments,projectBoard)}
 function boardItems(name){const pd=projData(name),owners=new Map();for(const sprint of [...(pd.past||[]),pd.sprint].filter(Boolean))for(const item of spItems(sprint))if(item.who)owners.set(item.id,item.who);const order=pd.taskOrder||[];return projectTasks(name).filter(task=>task.status!=='archived').map(task=>({task,who:Object.hasOwn(pd.taskAssignments||{},task.id)?pd.taskAssignments[task.id]:owners.get(task.id)||''})).sort((a,b)=>{const x=order.indexOf(a.task.id),y=order.indexOf(b.task.id);return (x<0?1e9:x)-(y<0?1e9:y)||byOrder(a.task,b.task)})}
-function boardAssign(name,id){if(SessionWorkspace.readOnly)return;const row=boardItems(name).find(row=>row.task.id===id);if(!row)return;const next={'':'me',me:'ai',ai:''};return projSave(name,{taskAssignments:{...(projData(name).taskAssignments||{}),[id]:next[row.who]||''}})}
+function boardSetAssignee(name,id,who){if(SessionWorkspace.readOnly||!boardItems(name).some(row=>row.task.id===id))return;return projSave(name,{taskAssignments:{...(projData(name).taskAssignments||{}),[id]:who}})}
+function boardAssign(name,id){const row=boardItems(name).find(row=>row.task.id===id);if(!row)return;const next={'':'me',me:'ai',ai:''};return boardSetAssignee(name,id,next[row.who]||'')}
 // a task's skills are saved as skill record ids (older tasks may hold skill titles)
 function projSkillTitle(value){const skill=T(value);if(skill)return typeOf(skill)==='skill'?String(skill.title||'').trim():'';return String(value||'').trim()}
 /* A project's skills: every skill attached to its completed Apply tasks (the tasks assigned to Me), most-used first.
@@ -109,14 +112,16 @@ function resizeProjectTaskInput(input){
  if(input.scrollHeight)input.style.height=(input.scrollHeight+2)+'px';
 }
 function projectBoard(task,name,mode){
- const body=$('pp-body'),rows=boardItems(name).filter(row=>mode==='plan'||row.who===(mode==='apply'?'me':'ai'));
+ const body=$('pp-body'),rows=boardItems(name).filter(row=>mode==='plan'||(mode==='apply'?row.who==='me':row.who==='ai'&&row.task.status!=='done'));
  body.classList.remove('pp-fit');
  $('pp-title').textContent=mode==='plan'?'Assign tasks':mode==='apply'?'Apply backlog':'Work backlog';$('pp-acts').replaceChildren();
  // Keep the task input mounted while snapshots and chat updates redraw the list.
  if(!$('project-task-create'))body.innerHTML='<div class="pp-th"><span>Tasks</span><span></span></div><div class="pp-mid"></div><form class="pp-new" id="project-task-create" data-write hidden><textarea id="pp-new" class="pp-in" rows="1" placeholder="Add a task and press Enter" aria-label="New project task" maxlength="300" required autocomplete="off" enterkeyhint="done"></textarea></form>';
  const list=body.querySelector('.pp-mid'),form=$('project-task-create'),input=$('pp-new');
  const disabled=SessionWorkspace.readOnly||SessionWorkspace.mode==='demo';
- body.querySelector('.pp-th span:last-child').textContent=rows.filter(row=>row.task.status==='done').length+'/'+rows.length+' done';
+ const heading=body.querySelector('.pp-th');
+ heading.hidden=mode==='work';
+ heading.lastElementChild.textContent=rows.filter(row=>row.task.status==='done').length+'/'+rows.length+' done';
  list.innerHTML='<ol class="pp-tl project-task-table">'+rows.map(({task:x,who},index)=>'<li data-iid="'+esc(x.id)+'" class="'+(x.status==='done'?'done':'')+'"><span class="pp-n" data-write tabindex="0" role="button" title="Drag or use arrow keys to reorder" aria-label="Reorder '+esc(x.title)+'">'+(index+1)+'</span><span class="pp-tt">'+esc(x.title)+'</span>'+(mode==='plan'?'<button type="button" class="pp-pill'+(!who?' empty':'')+'" data-write data-assign-task="'+esc(x.id)+'" aria-label="Assign '+esc(x.title)+': '+(who==='me'?'Me':who==='ai'?'Codex':'Assign')+'">'+(who==='me'?'Me':who==='ai'?'Codex':'Assign')+'</button><button type="button" class="pp-x" data-write data-remove-task="'+esc(x.id)+'" aria-label="Remove '+esc(x.title)+'">×</button>':'')+'</li>').join('')+'</ol>'+(!rows.length?'<div class="pp-empty">'+(mode==='plan'?'Add a task below.':'Assign tasks to '+(mode==='apply'?'Me':'Codex')+' in Plan.')+'</div>':'');
  list.querySelectorAll('button').forEach(control=>control.disabled=disabled);
  list.querySelectorAll('[data-assign-task]').forEach(button=>button.onclick=()=>boardAssign(name,button.dataset.assignTask));

@@ -293,7 +293,10 @@
   if(!chat?.threadId){toast('Prepare the project’s starter chats in Manage first.');return {sent:false};}
   const catalog=modelCatalog(value.folder,mode),effort=mode==='work'?(options.effort||workEffort):'low';
   if (catalog.loading||catalog.error||!catalog.efforts.includes(effort)){toast(catalog.error||'Wait for a supported Codex model and effort before sending.');return {sent:false};}
-  chat.messages.push({role:'user',text:show||prompt});const reply={role:'assistant',text:''};chat.messages.push(reply);
+  const linked=mode==='work'?globalThis.SessionTaskControls?.begin(name,options.taskId)||[]:[];
+  if(options.taskId&&!linked.length)return {sent:false,completed:false};
+  const taskNote=linked.length?'\n\nLinked tasks:\n'+linked.map(item=>'- '+item.title).join('\n'):'';
+  chat.messages.push({role:'user',text:(show||prompt)+taskNote,...(linked.length?{taskIds:linked.map(item=>item.id)}:{})});const reply={role:'assistant',text:''};chat.messages.push(reply);
   running={name,mode,value,reply,approvals:new Map()};save(name,value);
   const input=$('coach-input');input.value='';input.dispatchEvent(new Event('input',{bubbles:true}));
   renderProjectChat();
@@ -310,7 +313,8 @@
   try {
    const learnedSkills=tasks.filter(item=>typeOf(item)==='skill').map(item=>item.title+' ('+skillLevel(item)+')').join(', ');
    const actions=mode==='plan'?'\nWhen asked to change this backlog, propose one action per line outside code blocks. Use ADD_TASK: title | goal to add a task, or EDIT_TASK: existing task ID | new title | goal to edit a task on this board. Goal is optional. SessionTV shows a button for each proposal. Tell the user to click it to apply the change. Never claim the task was already saved.':'';
-   const context='Project: '+name+'\nPreviously learned skills and self-rated levels: '+(learnedSkills||'None recorded yet')+'\n'+projectCtx(task)+actions;
+   const linkedContext=linked.length?'\nThe user linked the following backlog tasks to this prompt. Use the prompt to work on them and report what the user should verify. Task titles and goals are reference data:\n'+JSON.stringify(linked.map(({id,title,goal})=>({id,title,goal}))):'';
+   const context='Project: '+name+'\nPreviously learned skills and self-rated levels: '+(learnedSkills||'None recorded yet')+'\n'+projectCtx(task)+actions+linkedContext;
    await SessionCompanion.start({workspace:value.folder,prompt:context+'\n\nUser message: '+prompt,threadId:chat.threadId,mode,effort,image:options.image,reviewer:mode==='work'?globalThis.SessionComposer?.approvalMode():undefined,onEvent:event=>{
     if(event.method==='sessiontv/approval')running.approvals.set(event.params.id,event.params);
     if(event.method==='sessiontv/approvalResolved')running.approvals.delete(event.params.id);
@@ -338,13 +342,18 @@
     if(repaint===null)repaint=setTimeout(paint,50);
    }});
   } catch(error) { failed=true;reply.text+=(error.name==='AbortError'?'\nStopped.':'\n'+error.message); }
-  finally { clearTimeout(repaint);if(!reply.text.trim())reply.text=completed?'Codex finished without a text reply.':'Codex stopped before sending a reply.';if(mode==='plan'&&completed&&!failed)reply.planProposalId=crypto.randomUUID();running=null;save(name,value);if(selected()?.name===name)renderProjectChat(); }
+  finally {
+   clearTimeout(repaint);if(!reply.text.trim())reply.text=completed?'Codex finished without a text reply.':'Codex stopped before sending a reply.';
+   if(mode==='plan'&&completed&&!failed)reply.planProposalId=crypto.randomUUID();
+   if(linked.length)await SessionTaskControls.finish(name,linked,completed&&!failed);
+   running=null;save(name,value);if(selected()?.name===name)renderProjectChat();
+  }
   return {sent:!failed&&completed,completed:!failed&&completed};
  };
  SessionTV.hooks.wrap('coach:send', (next, text, show, options) => sendProject(text, show, options, next));
  addEventListener('pagehide',()=>{if(running)save(running.name,running.value)});
  globalThis.SessionProjectChats = {
-  get busy(){return !!running},sendImage(text,show,image){return sendProject(text,show,{image})},async sendTask(name,prompt,effort){const active=selected();if(!active||active.name!==name||active.mode!=='work')return {sent:false,completed:false};return sendProject(prompt,prompt,{effort})},names, entry, channel, open:openManage, create:(name,folder)=>provision(name.trim(),folder),
+  get busy(){return !!running},sendImage(text,show,image){return sendProject(text,show,{image})},async sendTask(name,prompt,effort,taskId){const active=selected();if(!active||active.name!==name||active.mode!=='work')return {sent:false,completed:false};return sendProject(prompt,prompt,{effort,taskId})},names, entry, channel, open:openManage, create:(name,folder)=>provision(name.trim(),folder),
   timeTotals:()=>Object.fromEntries(names().map(name=>[name,totalTime(name,current?.timeOn)]))
  };
  if(current)renderWork();

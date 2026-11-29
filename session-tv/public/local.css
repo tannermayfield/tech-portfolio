@@ -126,9 +126,9 @@ body.tv #work-mid:has(#coach-form[data-composer-section="class"]) #focus.chat-he
 
 .gd-day.today small{font-size:inherit;line-height:inherit;font-weight:inherit;opacity:1}
 
-#task-prompt-editor,#task-skill-picker{width:min(620px,calc(var(--crt-w,100vw) - 32px));padding:0}#task-prompt-editor textarea{width:100%;box-sizing:border-box;resize:vertical;min-height:140px}.task-skill-list{max-height:40vh;overflow:auto;display:flex;flex-direction:column;gap:12px}.task-skill-list section{display:flex;flex-wrap:wrap;gap:8px}.task-skill-list h3{width:100%}#task-skill-picker [aria-pressed=true]{background:var(--ink);color:var(--modal)}#task-skill-picker [data-categories]{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}.project-task-table .task-prompt-button{min-width:32px}.task-prompt-button[data-ready=true]{border-color:var(--ink)}.project-task-table .pp-tt{min-width:0;overflow-wrap:anywhere}
+#task-skill-picker{width:min(620px,calc(var(--crt-w,100vw) - 32px));padding:0}.task-skill-list{max-height:40vh;overflow:auto;display:flex;flex-direction:column;gap:12px}.task-skill-list section{display:flex;flex-wrap:wrap;gap:8px}.task-skill-list h3{width:100%}#task-skill-picker [aria-pressed=true]{background:var(--ink);color:var(--modal)}#task-skill-picker [data-categories]{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:12px}.project-task-table .pp-tt{min-width:0;overflow-wrap:anywhere}
 
-.project-task-table .pp-tt{flex:1 1 auto}.project-task-table .pp-x{flex:none}#task-prompt-editor textarea{background:var(--sunk);color:var(--ink);font:inherit;line-height:1.5;padding:10px}#task-prompt-editor form>.row,#task-skill-picker .local-panel>.row{justify-content:flex-end;gap:12px;margin-top:16px}
+.project-task-table .pp-tt{flex:1 1 auto}.project-task-table .pp-x{flex:none}#task-skill-picker .local-panel>.row{justify-content:flex-end;gap:12px;margin-top:16px}
 
 #homework-overview{inset:0;z-index:26;border-radius:0;background:var(--modal);color:var(--ink)}
 #homework-overview[hidden]{display:none!important}
@@ -155,3 +155,14 @@ body.tv #work-mid:has(#coach-form[data-composer-section="class"]) #focus.chat-he
 .coach-profile-form{display:flex;flex-direction:column;gap:12px;max-width:560px}.coach-profile-intro{margin:0;color:var(--muted);font-size:13px}.coach-profile-field{display:flex;flex-direction:column;gap:5px;margin:0}.coach-profile-field input,.coach-profile-field select{background:var(--modal);color:var(--ink);padding:8px;border:1px solid var(--line);border-radius:6px;font:inherit}.coach-profile-field small,.coach-profile-projects>small{color:var(--muted);font-size:11px}.coach-profile-projects{border:1px solid var(--line);border-radius:8px;padding:10px 14px;margin:0;display:flex;flex-direction:column;gap:6px}.coach-profile-projects legend{padding:0 6px}.coach-profile-project{display:flex;align-items:center;justify-content:flex-start;gap:8px;margin:0}.coach-profile-project input{width:auto;flex:none;margin:0}.coach-profile-actions{justify-content:flex-end}.coach-profile-form [role=status]{margin:0;font-size:12px}.coach-profile-form [role=status]:empty{display:none}
 
 #tv-settings .connections-card > .row{margin-top:auto}
+
+.work-list-heading{margin:2px 0 6px;font:16px var(--f-osd);color:var(--ink)}
+.task-review{padding-bottom:10px;border-bottom:1px solid var(--line)}
+.project-task-table .verify-task{min-width:32px;background:#237a4a;border-color:#237a4a;color:#fff;font-weight:700}
+.task-options{position:relative;flex:none}
+.task-options summary{display:grid;place-items:center;width:28px;height:28px;list-style:none;cursor:pointer;border-radius:6px;font-size:19px;color:var(--ink)}
+.task-options summary::-webkit-details-marker{display:none}
+.task-options summary:hover,.task-options[open] summary{background:var(--sunk)}
+.task-option-list{position:absolute;z-index:8;right:0;top:100%;display:grid;width:max-content;padding:4px;border:1px solid var(--line);border-radius:8px;background:var(--modal,var(--bg));box-shadow:0 5px 14px #0005}
+.task-option-list .pp-pill{border:0;border-radius:5px;background:transparent;color:var(--ink);text-align:left;padding:7px 9px}
+.task-option-list .pp-pill:hover{background:var(--sunk)}

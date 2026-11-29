@@ -291,6 +291,34 @@ test('linked projects prepare three chats, appear in the menu, and chat only in 
   assert.match(w.document.getElementById('pp-body').textContent,/Draft the outline/);
   w.renderWork();
   assert.equal(w.document.querySelector('#coach-log [data-pact]').disabled,true);
+  const linked=w.SessionProjectBacklogs.items('Example project').find(row=>row.task.title==='Draft the outline').task;
+  await w.SessionProjectBacklogs.assign('Example project',linked.id);
+  await w.SessionProjectBacklogs.assign('Example project',linked.id);
+  selectMode('work');
+  assert.equal(w.document.querySelector('.task-review'),null);
+  const pick=w.document.querySelector('[aria-label="Select Draft the outline"]');
+  pick.click();assert.equal(pick.textContent,'Selected');assert.equal(pick.getAttribute('aria-pressed'),'true');
+  await until(()=>w.document.getElementById('coach-form').dataset.providerReady==='true');
+  w.SessionCompanion.start=async({onEvent})=>onEvent({method:'turn/completed',params:{turn:{status:'failed'}}});
+  await w.sendCoach('Draft the outline');
+  assert.equal(w.document.querySelector('.task-review'),null);
+  assert.equal(w.document.querySelector('[aria-label="Deselect Draft the outline"]').textContent,'Selected');
+  w.SessionCompanion.start=async({prompt,onEvent})=>{
+   assert.match(prompt,/Draft the outline/);assert.ok(prompt.includes(linked.id));
+   assert.match(w.document.querySelector('.task-review').textContent,/In progress/);
+   assert.equal(w.document.querySelector('.verify-task'),null);
+   onEvent({method:'turn/completed',params:{turn:{status:'completed'}}});
+  };
+  await w.sendCoach('Draft the outline');
+  await until(()=>w.document.querySelector('.verify-task'));
+  assert.equal(w.eval("T('"+linked.id+"').status"),'todo');
+  assert.equal(w.eval("T('"+linked.id+"').codexReview"),true);
+  assert.equal(w.document.querySelector('.pp-mid > ol').textContent.includes('Draft the outline'),false);
+  assert.deepEqual(Array.from(w.SessionProjectChats.entry('Example project').chats.find(chat=>chat.mode==='work').messages.filter(message=>message.taskIds).at(-1).taskIds),[linked.id]);
+  w.document.querySelector('.verify-task').click();
+  await until(()=>w.eval("T('"+linked.id+"').status==='done'"));
+  assert.equal(w.document.querySelector('.task-review'),null);
+  assert.doesNotMatch(w.document.getElementById('pp-body').textContent,/Draft the outline/);
   w.SessionCompanion.prepareProject=async()=>{throw new Error('Sandbox setup needed')};
   await assert.rejects(w.SessionProjectChats.create('Not ready','C:\\Projects\\example'),/Sandbox setup needed/);
   assert.equal(w.SessionProjectChats.names().includes('Not ready'),false);
@@ -498,11 +526,20 @@ test('project assignment board replaces sprint setup and routes Me and Codex bac
  }finally{dom.window.close()}
 });
 
-test('task controls persist prompts and skills, queue only prepared Codex tasks, and pause safely',async()=>{
+test('task controls preserve legacy queued prompts, Apply skills, and the Work options',async()=>{
  const {dom,w}=await boot();try{await w.eval("Promise.all([db.doc('tasks/auto-one').set({track:'project',title:'First',course:'Queue project',status:'todo',order:1,codexEffort:'low',codexPrompt:'First prompt'}),db.doc('tasks/auto-two').set({track:'project',title:'Second',course:'Queue project',status:'todo',order:2,codexEffort:'high',codexPrompt:'Second prompt'}),db.doc('tasks/auto-skip').set({track:'project',title:'Unprepared',course:'Queue project',status:'todo',order:3}),db.doc('tasks/manual-one').set({track:'project',title:'Manual',course:'Queue project',status:'todo',order:4}),db.doc('tasks/skill-one').set({track:'skill',title:'SQL joins',course:'SQL',cat:'Data',status:'todo'})])");w.eval("current.active='auto-one';current.mood='project';current.projModes={...(current.projModes||{}),'Queue project':'work'};TV.mode='task';PROJ.data[pslug('Queue project')]={name:'Queue project',taskAssignments:{'auto-one':'ai','auto-two':'ai','auto-skip':'ai','manual-one':'me'}};projectPanel(T('auto-one'),'Queue project','work')");
- const messages=[];w.SessionProjectChats.sendTask=async(name,prompt,effort)=>{messages.push({name,prompt,effort});return {completed:true}};await w.SessionTaskControls.run('Queue project');assert.deepEqual(messages.map(message=>message.effort),['low','high']);assert.match(messages[0].prompt,/First prompt/);assert.equal(w.eval("T('auto-skip').status"),'todo');assert.equal(w.eval("T('auto-one').status"),'done');
+ const messages=[];w.SessionProjectChats.sendTask=async(name,prompt,effort)=>{messages.push({name,prompt,effort});return {completed:true}};await w.SessionTaskControls.run('Queue project');assert.deepEqual(messages.map(message=>message.effort),['low','high']);assert.match(messages[0].prompt,/First prompt/);assert.equal(w.eval("T('auto-skip').status"),'todo');assert.equal(w.eval("T('auto-one').status"),'todo');
  w.eval("current.projModes['Queue project']='apply';projectPanel(T('auto-one'),'Queue project','apply')");w.document.querySelector('[aria-label="Skills for Manual"]').click();const skill=w.document.querySelector('#task-skill-picker [aria-label="Select SQL joins"]');skill.click();w.document.querySelector('#task-skill-picker [data-save]').click();await until(()=>w.eval("T('manual-one').skills?.includes('skill-one')"));assert.match(w.document.querySelector('[aria-label="Skills for Manual"]').textContent,/1 skill/);
- await w.eval("db.doc('tasks/auto-one').update({status:'todo'})");w.eval("current.projModes['Queue project']='work';projectPanel(T('auto-one'),'Queue project','work')");w.document.querySelector('[aria-label="Edit prompt for First"]').click();w.document.querySelector('#task-prompt-editor textarea').value='Revised prompt';w.document.querySelector('#task-prompt-editor form').dispatchEvent(new w.Event('submit',{cancelable:true}));await until(()=>w.eval("T('auto-one').codexPrompt==='Revised prompt'"));
+ w.eval("current.projModes['Queue project']='work';projectPanel(T('auto-one'),'Queue project','work')");
+ assert.equal(w.document.querySelector('[aria-label="Edit prompt for First"]'),null);
+ assert.equal(w.document.querySelector('[aria-label="Effort for First"]'),null);
+ assert.equal(w.document.querySelector('.project-task-table .pp-x'),null);
+ w.document.querySelector('[aria-label="Options for Second"]').click();
+ w.document.querySelector('[aria-label="Send Second to Apply"]').click();
+ await until(()=>w.SessionProjectBacklogs.items('Queue project').find(row=>row.task.id==='auto-two').who==='me');
+ w.document.querySelector('[aria-label="Options for Unprepared"]').click();
+ w.document.querySelector('[aria-label="Delete task Unprepared"]').click();
+ await until(()=>w.eval("archived.some(task=>task.id==='auto-skip')"));
  let release;w.SessionProjectChats.sendTask=()=>new Promise(resolve=>release=resolve);w.SessionCompanion.cancel=()=>release({completed:false});const pending=w.SessionTaskControls.run('Queue project');await until(()=>!!release);w.SessionTaskControls.pause();await pending;assert.equal(w.SessionTaskControls.running,false);assert.equal(w.eval("T('auto-one').status"),'todo');
  }finally{dom.window.close()}
 });
