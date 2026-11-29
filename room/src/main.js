@@ -1,0 +1,85 @@
+// Boot: check WebGL, load the scene, then hand input to the room.
+import {initialState, reduce} from './state.js';
+import {dragLook} from './look.js';
+import {createScene} from './scene.js';
+
+const $ = id => document.getElementById(id);
+const deg = d => (d * Math.PI) / 180;
+export const LOOK_LIMITS = {yawMin: deg(-70), yawMax: deg(70), pitchMin: deg(-25), pitchMax: deg(20)};
+
+let state = initialState, room = null;
+const listeners = new Set();
+export const getState = () => state;
+export const onState = fn => listeners.add(fn);
+export function dispatch(event) {
+  const next = reduce(state, event);
+  if (next === state) return false;
+  const prev = state; state = next;
+  for (const fn of listeners) fn(state, prev, event);
+  return true;
+}
+
+function hasWebGL() {
+  const canvas = document.createElement('canvas');
+  return !!(canvas.getContext('webgl2') || canvas.getContext('webgl'));
+}
+
+function showOnly(id) {
+  for (const other of ['loader', 'load-error', 'no-webgl']) $(other).hidden = other !== id;
+}
+
+// Drag (mouse) or swipe (touch) to look around, only while standing in the room.
+function wireLook(stage) {
+  let last = null, moved = 0;
+  stage.addEventListener('pointerdown', event => {
+    if (state.mode !== 'room' || event.button > 0) return;
+    last = {x: event.clientX, y: event.clientY}; moved = 0;
+    stage.setPointerCapture(event.pointerId);
+  });
+  stage.addEventListener('pointermove', event => {
+    if (!last) return;
+    const dx = event.clientX - last.x, dy = event.clientY - last.y;
+    moved += Math.abs(dx) + Math.abs(dy);
+    last = {x: event.clientX, y: event.clientY};
+    if (moved > 6) stage.classList.add('dragging');
+    room.setLook(dragLook(room.getLook(), dx, dy, LOOK_LIMITS));
+  });
+  const end = () => { last = null; stage.classList.remove('dragging'); };
+  stage.addEventListener('pointerup', end);
+  stage.addEventListener('pointercancel', end);
+  return {dragDistance: () => moved};
+}
+
+export let lookInput = null;
+
+async function boot() {
+  if (!hasWebGL()) { showOnly('no-webgl'); dispatch({type: 'failed'}); return; }
+  const stage = $('stage');
+  try {
+    room = await createScene(stage, {
+      onProgress: fraction => { $('load-progress').value = fraction; },
+      onContextLost: () => { showOnly('no-webgl'); },
+    });
+  } catch (error) {
+    console.error(error);
+    showOnly('load-error');
+    dispatch({type: 'failed'});
+    return;
+  }
+  addEventListener('resize', () => room.resize());
+  lookInput = wireLook(stage);
+  showOnly(null);
+  dispatch({type: 'loaded'});
+}
+
+if (import.meta.env.DEV) {
+  window.__room = {
+    state: () => ({...state}),
+    look: () => room?.getLook(),
+    screenPoint: id => room?.screenPoint(id),
+    projectBox: name => room?.projectBox(name),
+  };
+}
+
+export const getRoom = () => room;
+boot();

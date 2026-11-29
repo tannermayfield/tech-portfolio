@@ -2,13 +2,43 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="robots" content="noindex">
+<meta name="theme-color" content="#14110e">
 <title>Tanner Mayfield · The Room</title>
 <meta name="description" content="A 3D room of Tanner Mayfield's projects.">
+<link rel="stylesheet" href="/src/styles.css">
 </head>
 <body>
-<a id="skip" href="/">Skip the room</a>
-<div id="stage"></div>
+<a id="skip" class="chip" href="/">Skip the room</a>
+<nav id="menu" aria-label="Room areas"></nav>
+<main id="stage" aria-label="Tanner Mayfield's room"></main>
+<div id="label" role="status" aria-live="polite" hidden></div>
+
+<section id="loader" aria-live="polite">
+  <p class="eyebrow">Tanner Mayfield</p>
+  <p class="title">Opening the room…</p>
+  <progress id="load-progress" max="1" value="0" aria-label="Loading the room"></progress>
+</section>
+
+<section id="load-error" class="notice" role="alert" hidden>
+  <p class="title">The room didn't load.</p>
+  <p>Check your connection and <a href="">try again</a>, or <a href="/">see the portfolio</a> instead.</p>
+</section>
+
+<section id="no-webgl" class="notice" role="alert" hidden>
+  <p class="title">This browser can't show the 3D room.</p>
+  <p>You can still <a href="/">see the portfolio</a> or <a href="/session-tv/">open SessionTV</a>.</p>
+</section>
+
+<section id="app" aria-label="Project" hidden>
+  <header class="app-bar">
+    <button id="app-back" class="chip" type="button">← Back to the room</button>
+    <a id="app-newtab" class="chip" target="_blank" rel="noopener">Open in a new tab</a>
+  </header>
+  <iframe id="app-frame" title="" allow="clipboard-write; fullscreen; autoplay"></iframe>
+</section>
+
+<script type="module" src="/src/main.js"></script>
 </body>
 </html>

@@ -1,0 +1,57 @@
+import {test, expect} from '@playwright/test';
+import {mode, look, openRoom, drag} from './helpers.js';
+
+test.describe('scene and loading', () => {
+  test('loads the room and keeps the skip link', async ({page}) => {
+    await page.route('**/assets/room.glb', async route => { await new Promise(r => setTimeout(r, 1000)); await route.continue(); });
+    await page.goto('');
+    const skip = page.locator('#skip');
+    await expect(skip).toBeVisible();
+    await expect(skip).toHaveAttribute('href', '/');
+    await expect.poll(() => mode(page), {timeout: 30_000}).toBe('room');
+    await expect(skip).toBeVisible();
+    await expect(page.locator('#loader')).toBeHidden();
+  });
+
+  test('drag looks around', async ({page}) => {
+    await openRoom(page);
+    const centre = {x: 720, y: 450};
+    const before = await look(page);
+    await drag(page, centre, 200);
+    const after = await look(page);
+    expect(after.yaw).toBeLessThan(before.yaw);
+    await drag(page, {x: 200, y: 450}, 1000);
+    for (let i = 0; i < 6; i++) await drag(page, {x: 100, y: 450}, 1200);
+    expect((await look(page)).yaw).toBeCloseTo(-70 * Math.PI / 180, 4);
+  });
+
+  test('no WebGL shows the fallback links', async ({page}) => {
+    await page.addInitScript(() => {
+      const original = HTMLCanvasElement.prototype.getContext;
+      HTMLCanvasElement.prototype.getContext = function (kind, ...rest) { return /webgl/.test(kind) ? null : original.call(this, kind, ...rest); };
+    });
+    await page.goto('');
+    const fallback = page.locator('#no-webgl');
+    await expect(fallback).toBeVisible();
+    await expect(fallback.locator('a[href="/"]')).toBeVisible();
+    await expect(fallback.locator('a[href="/session-tv/"]')).toBeVisible();
+    await expect(page.locator('#skip')).toBeVisible();
+  });
+
+  test('asset failure shows an error and keeps the skip link', async ({page}) => {
+    await page.route('**/assets/room.glb', route => route.abort());
+    await page.goto('');
+    await expect(page.locator('#load-error')).toBeVisible();
+    await expect(page.locator('#skip')).toBeVisible();
+    await expect.poll(() => mode(page)).toBe('error');
+  });
+
+  test('context loss shows the fallback', async ({page}) => {
+    await openRoom(page);
+    await page.evaluate(() => {
+      const canvas = document.querySelector('#stage canvas');
+      (canvas.getContext('webgl2') || canvas.getContext('webgl')).getExtension('WEBGL_lose_context').loseContext();
+    });
+    await expect(page.locator('#no-webgl')).toBeVisible();
+  });
+});
