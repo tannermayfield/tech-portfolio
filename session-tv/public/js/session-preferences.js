@@ -108,11 +108,13 @@
  function companionStatus(text){companionText=text;if($('companion-status').textContent!==text)$('companion-status').textContent=text}
  async function checkCompanion(){
   if(!SessionCloud.user)return;
-  try{const value=await SessionCompanion.status();companionStatus(value.error||(!value.connected?'Computer disconnected':value.busy?'Codex is working':value.signedIn?'Computer connected · Codex ready':'Computer connected · Sign in to Codex'))}
-  catch(error){companionStatus('Disconnected: '+error.message)}
+  // Same three labels as the connection summary; Codex sign-in has its own row there.
+  try{const value=await SessionCompanion.status();companionStatus(value.connected&&!value.error?'Connected':'Not connected')}
+  catch{companionStatus('Not connected')}
  }
- function showCompanion(){if(!privateMode())return;if(!companionText)companionStatus('Checking computer connection…');checkCompanion()}
- $('companion-controls').onsubmit=async event=>{event.preventDefault();const button=$('companion-pair');button.disabled=true;try{await SessionCompanion.pair($('companion-code').value);$('companion-code').value='';await checkCompanion();globalThis.SessionConnections?.refresh(true)}catch(error){companionStatus(error.message)}finally{button.disabled=false}};
+ function showCompanion(){if(!privateMode())return;if(!companionText)companionStatus('Searching...');checkCompanion()}
+ // a failed pairing keeps the status label plain and explains the reason in a toast
+ $('companion-controls').onsubmit=async event=>{event.preventDefault();const button=$('companion-pair');button.disabled=true;try{await SessionCompanion.pair($('companion-code').value);$('companion-code').value='';await checkCompanion();globalThis.SessionConnections?.refresh(true)}catch(error){companionStatus('Not connected');globalThis.toast?.(error.message)}finally{button.disabled=false}};
  $('companion-check').onclick=()=>{checkCompanion();globalThis.SessionConnections?.refresh(true)};
  $('companion-guide').onclick=()=>globalThis.SessionConnections?.setup();
  addEventListener('sessiontv:auth',()=>{companionText='';$('companion-status').textContent=''});

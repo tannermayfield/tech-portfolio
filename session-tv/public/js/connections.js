@@ -14,7 +14,9 @@
  // every status summary: the Settings home card and the AI Connections tab in Preferences
  const hosts=()=>[...document.querySelectorAll('#session-connection-summary,[data-connection-summary]')];
  const READING={reading:true};
- function stateText(status){return status.reading?'Reading…':status.connected?'Connected':status.pending?'Finish sign-in in your browser':privateMode()?(status.error||'Not connected'):'Sign in to connect'}
+ // Only three labels ever show. A first check or a sign-in still in progress is "Searching...";
+ // errors, missing setup and the public demo all read "Not connected" (the button says what to do).
+ function stateText(status){return status.connected?'Connected':status.reading||status.pending?'Searching...':'Not connected'}
  // Draws a summary only when what it shows changed, so a background check never flickers the text.
  function render(host,chat,codex,canvas={}){
   if(!host?.isConnected)return;

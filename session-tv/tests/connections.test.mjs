@@ -7,7 +7,7 @@ const settle=()=>new Promise(r=>setTimeout(r,20));
 function boot(mode='private',computer={connected:true,signedIn:true},chat={connected:true}){
  const dom=new JSDOM('<div id="session-connection-summary"></div>',{url:'https://tannermayfield.dev/session-tv/',runScripts:'dangerously'}),w=dom.window;
  w.HTMLDialogElement.prototype.showModal=function(){this.open=true};w.HTMLDialogElement.prototype.close=function(){this.open=false};
- w.SessionWorkspace={mode};w.SessionCloud={user:{id:'owner'}};w.renderSettings=()=>{};w.toast=()=>{};w.SessionCompanion={status:async()=>computer,chatGPTStatus:async()=>chat,canvasStatus:async()=>({connected:true})};w.eval(hooks);w.eval(source);return {dom,w};
+ w.SessionWorkspace={mode};w.SessionCloud={user:{id:'owner'}};w.renderSettings=()=>{};w.toast=()=>{};w.SessionCompanion={status:async()=>computer,chatGPTStatus:async()=>chat,canvasStatus:async()=>({connected:true}),codexLoginStatus:async()=>({pending:!!computer.loginPending})};w.eval(hooks);w.eval(source);return {dom,w};
 }
 test('overview uses verified green statuses for both connected services',async()=>{const {dom,w}=boot();try{await settle();assert.equal(w.document.querySelectorAll('.connection-state.connected').length,3);assert.equal(w.document.querySelectorAll('.connection-row button:not([hidden])').length,0)}finally{dom.window.close()}});
 test('unpaired computer provides setup and ChatGPT sign-in routes to guide',async()=>{const {dom,w}=boot('private',{connected:false,signedIn:false},{connected:false});try{await settle();const buttons=w.document.querySelectorAll('.connection-row button');assert.equal(buttons[0].textContent,'Sign in with ChatGPT');assert.equal(buttons[1].textContent,'Setup');buttons[1].click();assert.equal(w.document.getElementById('companion-setup').open,true);assert.equal(w.document.getElementById('setup-owner').textContent,'owner');assert.match(w.document.getElementById('companion-setup').textContent,/companion\\install-background/)}finally{dom.window.close()}});
@@ -15,7 +15,7 @@ test('public visitors cannot initiate either connection or open setup',async()=>
 test('after the first check the summary keeps its last status while refreshing in the background',async()=>{
  const computer={connected:true,signedIn:true};const {dom,w}=boot('private',computer);try{
   const host=w.document.getElementById('session-connection-summary'),states=node=>[...node.querySelectorAll('.connection-state')].map(item=>item.textContent);
-  assert.deepEqual(states(host),['Reading…','Reading…','Reading…'],'only the first verification reads');
+  assert.deepEqual(states(host),['Searching...','Searching...','Searching...'],'only the first verification searches');
   await settle();assert.deepEqual(states(host),['Connected','Connected','Connected']);
   const seen=[];new w.MutationObserver(()=>seen.push(states(host).join())).observe(host,{childList:true,subtree:true,characterData:true});
   w.dispatchEvent(new w.Event('focus'));await w.SessionConnections.refresh(true);w.SessionTV.hooks.run('settings:render',[],()=>{});await settle();
@@ -25,8 +25,13 @@ test('after the first check the summary keeps its last status while refreshing i
   assert.deepEqual(states(fresh),['Connected','Connected','Connected']);
   // a real change (the companion stops) updates the text
   computer.connected=false;computer.signedIn=false;computer.error='Computer disconnected';await settle();await w.SessionConnections.refresh(true);
-  assert.equal(states(fresh)[1],'Computer disconnected');
+  assert.equal(states(fresh)[1],'Not connected');
   // signing out or in starts over with a first verification
-  w.dispatchEvent(new w.Event('sessiontv:auth'));assert.equal(states(fresh)[0],'Reading…');
+  w.dispatchEvent(new w.Event('sessiontv:auth'));assert.equal(states(fresh)[0],'Searching...');
  }finally{dom.window.close()}
+});
+test('connection summary only ever says Connected, Not connected or Searching...',async()=>{
+ const allowed=new Set(['Connected','Not connected','Searching...']);
+ const cases=[['private',{connected:false,signedIn:false,error:'Computer disconnected'},{connected:false,error:'boom'}],['private',{connected:true,signedIn:false,loginPending:true},{connected:false,pending:true}],['demo',{connected:false},{connected:false}]];
+ for(const [mode,computer,chat] of cases){const {dom,w}=boot(mode,computer,chat);try{await settle();const states=[...w.document.querySelectorAll('.connection-state')].map(n=>n.textContent);assert.equal(states.length,3);for(const s of states)assert.ok(allowed.has(s),`unexpected status "${s}" in ${mode}`)}finally{dom.window.close()}}
 });
