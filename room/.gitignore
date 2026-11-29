@@ -1,0 +1,7 @@
+node_modules/
+dist/
+blender/out/
+public/draco/
+public/basis/
+test-results/
+playwright-report/
