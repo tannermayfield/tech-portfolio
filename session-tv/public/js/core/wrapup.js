@@ -59,7 +59,7 @@ function renderWrapChat(){
   if(wrapBusy&&key===wrapRenderedKey)return;
   wrapRenderedKey=key;
   const used=from.filter(t=>t.title!==n).map(t=>t.title);
-  const intro=sample?'':`<div class="msg ai intro"><div class="ai-name">${CLAUDE_MARK} AI coach</div>Explain what you did with <b>${esc(n)}</b> this session${used.length?` (${esc(used.join(', '))})`:''}, the way you would to an interviewer: what you used, why, and what you'd do differently.<br><br><span class="muted">AI coaching is optional. See Settings → AI Connections for connection status. What you write is still saved with this session.</span></div>`;
+  const intro=sample?'':`<div class="msg ai intro"><div class="ai-name">${CLAUDE_MARK} AI coach</div>Explain what you did with <b>${esc(n)}</b> this session${used.length?` (${esc(used.join(', '))})`:''}, the way you would to an interviewer: what you used, why, and what you'd do differently.<br><br><span class="muted">AI coaching is optional. See Preferences → Connections for connection status. What you write is still saved with this session.</span></div>`;
   $('wc-log').innerHTML=intro+sk.turns.map(x=>x.role==='user'?`<div class="msg me">${esc(x.content)}</div>`:`<div class="msg ai"><div class="ai-name">${CLAUDE_MARK} AI coach</div>${esc(x.content)}</div>`).join('');
   $('wc-log').scrollTop=$('wc-log').scrollHeight;
   if(sample&&!sk.turns.length&&!wrapBusy)askSkill('');

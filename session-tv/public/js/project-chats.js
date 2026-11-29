@@ -128,7 +128,7 @@
   const folder = entry(name).folder;
   if (!folder) return report('No computer folder is linked to ' + name + '. Choose one in Manage.');
   try { await SessionCompanion.openFolder(folder); }
-  catch(error) { report('Could not open the folder. Make sure the SessionTV companion is running and paired in Preferences → AI Connections. (' + error.message + ')'); }
+  catch(error) { report('Could not open the folder. Make sure the SessionTV companion is running and paired in Preferences → Connections. (' + error.message + ')'); }
  }
  const manage = document.createElement('dialog');
  manage.id = 'project-manage'; manage.className = 'confirm-dlg'; manage.setAttribute('aria-labelledby','project-manage-title');

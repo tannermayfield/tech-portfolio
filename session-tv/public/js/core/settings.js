@@ -28,7 +28,7 @@ function renderSettings(){return SessionTV.hooks.run('settings:render',arguments
     <div class="set-card"><h3>Account</h3><div class="row">${SessionWorkspace.mode==='private'?'<button class="btn" id="account-settings-open">Account settings</button>':''}<button class="btn" id="local-open" data-session-action="${SessionWorkspace.mode==='private'?'logout':'login'}">${SessionWorkspace.mode==='private'?'Sign out':'Sign in'}</button></div></div>
     <div class="set-card preferences-card"><h3>Preferences</h3><div class="row"><button class="btn" id="preferences-open">Open Preferences</button></div></div>
     <div class="set-card"><h3>Exit SessionTV</h3><div class="row"><a class="btn" id="session-exit" href="https://tannermayfield.dev/#projects">Return to portfolio</a></div></div>
-    <div class="set-card connections-card"><h3>Connections</h3><div id="session-connection-summary" aria-live="polite"></div></div>
+    <div class="set-card connections-card"><h3>Connections</h3><div id="session-connection-summary" aria-live="polite"></div>${SessionWorkspace.mode==='private'?'<div class="row"><button class="btn" type="button" id="connections-settings-open">Connections Settings</button></div>':''}</div>
     ${setTimeCard()}
     <div class="set-card db-card"><h3>My Database</h3>
       <div class="db-stats">${stat(courses.length,'Classes','classes')}${stat(globalThis.SessionSkills?SessionSkills.count():new Set([...Object.values(SKILL_TAGS).flat(),...sk.map(t=>t.course||'Other')]).size,'Skills','skills')}${stat(projects.length,'Projects','projects')}</div>

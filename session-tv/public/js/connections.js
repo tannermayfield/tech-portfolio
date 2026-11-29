@@ -7,11 +7,9 @@
  document.body.append(setup);setup.querySelector('[data-close]').onclick=()=>setup.close();setup.addEventListener('close',()=>{document.getElementById('setup-code').value=''});
  function guide(){if(!privateMode())return;document.getElementById('setup-owner').textContent=SessionCloud.user.id;document.getElementById('setup-message').textContent='';if(!setup.open)setup.showModal()}
  setup.querySelector('[data-copy]').onclick=async()=>{try{await navigator.clipboard.writeText(SessionCloud.user.id);document.getElementById('setup-message').textContent='User ID copied.'}catch{document.getElementById('setup-message').textContent='Select and copy the user ID above.'}};
- document.getElementById('setup-pair').onsubmit=async event=>{event.preventDefault();const message=document.getElementById('setup-message'),button=event.submitter;button.disabled=true;try{await SessionCompanion.pair(document.getElementById('setup-code').value);document.getElementById('setup-code').value='';message.textContent='Computer paired. You can now sign in to Codex from Preferences → AI Connections.';await refresh(true)}catch(error){message.textContent=error.message}finally{button.disabled=false}};
- setup.querySelector('[data-check]').onclick=async()=>{const status=await SessionCompanion.status();document.getElementById('setup-message').textContent=status.signedIn?'Codex connected.':status.connected?'Computer connected. Sign in to Codex from Preferences → AI Connections.':status.error||'Computer not connected.';refresh(true)};
- function canvasSetup(){if(!privateMode())return;if(globalThis.SessionPreferences)SessionPreferences.open('canvas');else SessionTVLocal.openSetup('preferences')}
- function row(label){const node=document.createElement('div');node.className='connection-row';const name=document.createElement('strong');name.textContent=label;const state=document.createElement('span');state.className='connection-state';const action=document.createElement('button');action.className='btn';action.type='button';node.append(name,state,action);return {node,state,action}}
- // every status summary: the Settings home card and the AI Connections tab in Preferences
+ document.getElementById('setup-pair').onsubmit=async event=>{event.preventDefault();const message=document.getElementById('setup-message'),button=event.submitter;button.disabled=true;try{await SessionCompanion.pair(document.getElementById('setup-code').value);document.getElementById('setup-code').value='';message.textContent='Computer paired. You can now sign in to Codex from Preferences → Connections.';await refresh(true)}catch(error){message.textContent=error.message}finally{button.disabled=false}};
+ setup.querySelector('[data-check]').onclick=async()=>{const status=await SessionCompanion.status();document.getElementById('setup-message').textContent=status.signedIn?'Codex connected.':status.connected?'Computer connected. Sign in to Codex from Preferences → Connections.':status.error||'Computer not connected.';refresh(true)};
+ // The Settings card summarizes status. The Preferences page also provides Codex sign-in.
  const hosts=()=>[...document.querySelectorAll('#session-connection-summary,[data-connection-summary]')];
  const READING={reading:true};
  // Only three labels ever show. A first check or a sign-in still in progress is "Searching...";
@@ -25,9 +23,18 @@
   if(host.dataset.connectionKey===key&&host.querySelector('.connection-row'))return;
   host.dataset.connectionKey=key;host.replaceChildren();
   for(const [label,status]of rows){
-   const connect=label==='ChatGPT'?()=>login('chatgpt'):()=>login('codex');
-   const item=row(label);item.state.textContent=stateText(status);item.state.classList.toggle('connected',!!status.connected);
-   item.action.hidden=!!status.connected||!!status.reading;item.action.disabled=!privateMode();item.action.textContent=label==='Canvas'?'Setup':status.setup?'Setup':status.pending?'Continue sign-in':'Sign in with ChatGPT';item.action.onclick=label==='Canvas'?canvasSetup:status.setup?guide:connect;if(label==='ChatGPT'||label==='Codex')item.action.hidden=true;host.append(item.node);
+   const row=document.createElement('div');row.className='connection-row';
+   const name=document.createElement('strong');name.textContent=label;
+   const state=document.createElement('span');state.className='connection-state';state.textContent=stateText(status);state.classList.toggle('connected',!!status.connected);
+   row.append(name,state);
+   if(host.hasAttribute('data-connection-summary')&&label==='Codex'&&privateMode()&&!status.connected&&!status.reading){
+    const action=document.createElement('button');action.className='btn';action.type='button';
+    action.textContent=status.setup?'Set up computer':status.pending?'Continue sign-in':'Sign in with ChatGPT';
+    action.onclick=status.setup?guide:loginCodex;
+    if(!status.setup)action.dataset.write='';
+    row.append(action);
+   }
+   host.append(row);
   }
  }
  function paint(state){for(const host of hosts())render(host,...state)}
@@ -48,14 +55,14 @@
    if(version===epoch&&privateMode()){known=[chat,codex,canvas];paint(known)}
   }finally{busy=false}
  }
- async function login(kind){
-  if(!privateMode())return;const version=epoch,popup=window.open('about:blank','sessiontv-'+kind+'-login','popup,width=700,height=800');
+ async function loginCodex(){
+  if(!privateMode())return;const version=epoch,popup=window.open('about:blank','sessiontv-codex-login','popup,width=700,height=800');
   try{
    const computer=await SessionCompanion.status();if(!computer.connected){popup?.close();guide();return}
-   const result=await(kind==='codex'?SessionCompanion.codexConnect():SessionCompanion.connectChatGPT());if(version!==epoch||!privateMode()){popup?.close();return}
+   const result=await SessionCompanion.codexConnect();if(version!==epoch||!privateMode()){popup?.close();return}
    if(result.connected){popup?.close();refresh(true);return}
    const url=new URL(result.authUrl||result.authorizationUrl);if(url.protocol!=='https:'||!['auth.openai.com','chatgpt.com'].includes(url.hostname)||url.username||url.password)throw Error('Invalid sign-in URL.');
-   pending=kind==='codex';if(popup){popup.opener=null;popup.location.href=url.href}else{const host=hosts()[0],a=document.createElement('a');a.href=url.href;a.target='_blank';a.rel='noopener noreferrer';a.textContent='Open '+(kind==='codex'?'Codex':'ChatGPT')+' sign-in';host?.append(a);return}refresh(true);
+   pending=true;if(popup){popup.opener=null;popup.location.href=url.href}else{const host=document.querySelector('[data-connection-summary]'),a=document.createElement('a');a.href=url.href;a.target='_blank';a.rel='noopener noreferrer';a.textContent='Open Codex sign-in';a.dataset.write='';host?.append(a);return}refresh(true);
   }catch(error){popup?.close();toast(error.message)}
  }
  SessionTV.hooks.after('settings:render',()=>refresh());

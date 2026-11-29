@@ -140,7 +140,7 @@ test('public preview keeps sign-in usable and blocks record editing in the DOM',
 test('appearance preferences persist without changing workspace data',async()=>{const {dom,w,errors}=await boot();try{assert.equal(w.document.getElementById('workspace-banner'),null);w.document.getElementById('btn-set').click();const titles=[...w.document.querySelectorAll('#set-body .set-card>h3')].map(x=>x.textContent);assert.deepEqual(titles.slice(0,4),['Account','Preferences','Exit SessionTV','Connections']);assert.equal(titles.includes('Appearance'),false);assert.equal(w.document.getElementById('session-preferences-open'),null);assert.ok(w.document.getElementById('session-connection-summary'));assert.equal(w.document.getElementById('session-exit').href,'https://tannermayfield.dev/#projects');
  assert.equal(w.document.body.dataset.screenStatic,'on');assert.equal(w.document.body.dataset.screenColor,'bw');
  w.document.getElementById('preferences-open').click();assert.equal(w.document.getElementById('preferences').open,true);assert.equal(w.document.getElementById('pref-tab-appearance').getAttribute('aria-selected'),'true');
- for(const key of ['sections','voices','music','canvas','ai'])assert.equal(w.document.getElementById('pref-tab-'+key).hidden,true,key+' needs a private workspace');
+ for(const key of ['sections','voices','music','ai'])assert.equal(w.document.getElementById('pref-tab-'+key).hidden,true,key+' needs a private workspace');
  w.document.querySelector('[data-pref="scheme"][data-value="dark"]').click();w.document.querySelector('[data-pref="screenStatic"][data-value="off"]').click();w.document.querySelector('[data-pref="cut"][data-value="0"]').click();
  assert.equal(w.document.body.dataset.scheme,'dark');assert.equal(w.document.body.dataset.screenStatic,'off');assert.equal(w.document.body.dataset.screenColor,'bw','static and color are independent');assert.equal(w.eval('TV.cutLen'),0);
  w.document.querySelector('[data-pref="screenColor"][data-value="color"]').click();assert.equal(w.document.body.dataset.screenColor,'color');assert.equal(w.document.querySelector('[data-pref="screenColor"][data-value="color"]').getAttribute('aria-pressed'),'true');
@@ -162,19 +162,22 @@ test('Preferences is one tabbed popup with arrow-key tabs, private tabs and a co
   w.document.getElementById('btn-set').click();w.document.getElementById('preferences-open').click();
   const dialog=w.document.getElementById('preferences'),list=dialog.querySelector('[role=tablist]'),tabs=[...list.querySelectorAll('[role=tab]')];
   assert.equal(dialog.open,true);assert.equal(dialog.getAttribute('aria-labelledby'),'preferences-heading');assert.equal(list.getAttribute('aria-orientation'),'vertical');
-  assert.deepEqual(tabs.map(tab=>tab.textContent),['Appearance','Sections','Voices','Apple Music','Canvas','AI Connections','Coach']);
+  assert.deepEqual(tabs.map(tab=>tab.textContent),['Appearance','Sections','Voices','Apple Music','Connections','Coach']);
   for(const tab of tabs){const panel=w.document.getElementById(tab.getAttribute('aria-controls'));assert.equal(panel.getAttribute('role'),'tabpanel');assert.equal(panel.getAttribute('aria-labelledby'),tab.id)}
-  assert.deepEqual(tabs.map(tab=>tab.tabIndex),[0,-1,-1,-1,-1,-1,-1]);
+  assert.deepEqual(tabs.map(tab=>tab.tabIndex),[0,-1,-1,-1,-1,-1]);
   const key=(tab,name)=>tab.dispatchEvent(new w.KeyboardEvent('keydown',{key:name,bubbles:true,cancelable:true}));
   key(tabs[0],'ArrowDown');assert.equal(tabs[1].getAttribute('aria-selected'),'true');assert.equal(w.document.activeElement,tabs[1]);assert.equal(w.document.getElementById('pref-panel-sections').hidden,false);assert.equal(w.document.getElementById('pref-panel-appearance').hidden,true);
-  key(tabs[1],'End');assert.equal(tabs[6].getAttribute('aria-selected'),'true');
+  key(tabs[1],'End');assert.equal(tabs[5].getAttribute('aria-selected'),'true');
   assert.ok(w.document.getElementById('pref-panel-coach').querySelector('form'),'the Coach tab shows the coach profile form');
-  key(tabs[6],'ArrowDown');assert.equal(tabs[0].getAttribute('aria-selected'),'true','arrows wrap around');
-  key(tabs[0],'ArrowUp');assert.equal(tabs[6].getAttribute('aria-selected'),'true');
-  w.SessionCoachProfile={render(panel){panel.textContent='Coach profile ready'}};key(tabs[6],'Home');tabs[6].click();
+  key(tabs[5],'ArrowDown');assert.equal(tabs[0].getAttribute('aria-selected'),'true','arrows wrap around');
+  key(tabs[0],'ArrowUp');assert.equal(tabs[5].getAttribute('aria-selected'),'true');
+  w.SessionCoachProfile={render(panel){panel.textContent='Coach profile ready'}};key(tabs[5],'Home');tabs[5].click();
   assert.equal(w.document.getElementById('pref-panel-coach').textContent.includes('Coach profile ready'),true);
-  // other features still reach a tab by its id
-  w.SessionTVLocal.openSetup('preferences');w.document.getElementById('pref-tab-canvas').click();assert.equal(w.document.getElementById('pref-panel-canvas').hidden,false);
+  w.document.getElementById('preferences-close').click();
+  assert.equal(w.document.querySelectorAll('#session-connection-summary button').length,0);
+  w.document.getElementById('connections-settings-open').click();
+  assert.equal(dialog.open,true);
+  for(const id of ['chatgpt-connection','ai-connections','session-canvas'])assert.ok(w.document.querySelector('#pref-panel-ai:not([hidden]) #'+id));
   w.SessionPreferences.open('ai');assert.equal(w.document.getElementById('pref-tab-ai').getAttribute('aria-selected'),'true');assert.ok(w.document.querySelector('#pref-panel-ai [data-connection-summary]'));
   w.document.getElementById('preferences-close').click();assert.equal(dialog.open,false);
   assert.deepEqual(errors,[]);
