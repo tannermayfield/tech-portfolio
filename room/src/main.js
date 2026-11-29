@@ -2,6 +2,9 @@
 import {initialState, reduce} from './state.js';
 import {dragLook} from './look.js';
 import {createScene} from './scene.js';
+import {tapAction, labelFor} from './picking.js';
+import {getObject} from './objects.js';
+import {Raycaster, Vector2} from 'three';
 
 const $ = id => document.getElementById(id);
 const deg = d => (d * Math.PI) / 180;
@@ -52,6 +55,36 @@ function wireLook(stage) {
 
 export let lookInput = null;
 
+// Hover names objects; a click (or a second tap on touch) opens them.
+function wirePicking(stage) {
+  const raycaster = new Raycaster(), ndc = new Vector2();
+  let lastTapId = null;
+  const hitAt = (x, y) => {
+    ndc.set((x / innerWidth) * 2 - 1, -(y / innerHeight) * 2 + 1);
+    raycaster.setFromCamera(ndc, room.camera);
+    const id = room.objectIdOf(raycaster.intersectObjects(room.pickables(), false)[0]);
+    return id && getObject(id) ? getObject(id) : null;
+  };
+  const showLabel = object => {
+    $('label').hidden = !object;
+    if (object) $('label').textContent = labelFor(object);
+    stage.classList.toggle('can-open', !!object?.interactive);
+  };
+  stage.addEventListener('pointermove', event => {
+    if (event.pointerType === 'touch' || state.mode !== 'room' || stage.classList.contains('dragging')) return;
+    showLabel(hitAt(event.clientX, event.clientY));
+  });
+  stage.addEventListener('pointerleave', () => { if (state.mode === 'room') showLabel(null); });
+  stage.addEventListener('pointerup', event => {
+    if (state.mode !== 'room' || lookInput.dragDistance() > 6) return;
+    const object = hitAt(event.clientX, event.clientY);
+    const action = tapAction({pointerType: event.pointerType, id: object?.id ?? null, lastTapId, interactive: !!object?.interactive});
+    if (action === 'clear') { lastTapId = null; showLabel(null); }
+    if (action === 'name') { lastTapId = object.id; showLabel(object); }
+    if (action === 'open') { lastTapId = null; showLabel(null); dispatch({type: 'focus', id: object.id}); }
+  });
+}
+
 async function boot() {
   if (!hasWebGL()) { showOnly('no-webgl'); dispatch({type: 'failed'}); return; }
   const stage = $('stage');
@@ -68,6 +101,7 @@ async function boot() {
   }
   addEventListener('resize', () => room.resize());
   lookInput = wireLook(stage);
+  wirePicking(stage);
   showOnly(null);
   dispatch({type: 'loaded'});
 }

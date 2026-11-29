@@ -1,5 +1,35 @@
 import {test, expect} from '@playwright/test';
-import {mode, look, openRoom, drag} from './helpers.js';
+import {mode, look, openRoom, drag, screenPoint} from './helpers.js';
+
+test.describe('picking', () => {
+  test('hovering the TV names it', async ({page}) => {
+    await openRoom(page);
+    const tv = await screenPoint(page);
+    await page.mouse.move(tv.x, tv.y);
+    await expect(page.locator('#label')).toBeVisible();
+    await expect(page.locator('#label')).toHaveText('SessionTV');
+    await expect(page.locator('#stage')).toHaveClass(/can-open/);
+    await page.mouse.move(720, 880);                         // the floor
+    await expect(page.locator('#label')).toBeHidden();
+    await expect(page.locator('#stage')).not.toHaveClass(/can-open/);
+  });
+
+  test('touch: first tap names, second opens', async ({browser}) => {
+    const context = await browser.newContext({hasTouch: true, isMobile: true, viewport: {width: 390, height: 844}});
+    const page = await context.newPage();
+    try {
+      await openRoom(page);
+      const tv = await screenPoint(page);
+      await page.touchscreen.tap(tv.x, tv.y);
+      await expect(page.locator('#label')).toHaveText('SessionTV');
+      expect(await mode(page)).toBe('room');
+      await page.touchscreen.tap(tv.x, tv.y);
+      await expect.poll(() => mode(page)).not.toBe('room');
+    } finally {
+      await context.close();
+    }
+  });
+});
 
 test.describe('scene and loading', () => {
   test('loads the room and keeps the skip link', async ({page}) => {
