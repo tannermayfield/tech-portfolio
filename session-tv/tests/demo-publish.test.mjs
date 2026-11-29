@@ -88,14 +88,21 @@ function settingsWindow({ownerId=OWNER,user=OWNER,mode='private',publishDemo}={}
  Object.assign(w,{SessionTVConfig:{ownerId},SessionWorkspace:{mode},SessionCloud:{user:user?{id:user}:null,exportBackup:async()=>privateBackup()},
   SessionCompanion:{publishDemo:async snapshot=>{calls.push(snapshot);return publishDemo(snapshot)}},SessionProjectPublish:{verify:commit=>calls.push(commit)}});
  w.eval(source('core/hooks.js'));
- w.eval(`var TV={dbView:null};function renderSettings(){return SessionTV.hooks.run('settings:render',arguments,()=>{document.getElementById('set-body').innerHTML='<div class="set-grid"><div class="set-card"><h3>Account</h3><button id="local-open">Sign out</button></div></div>'})}`);
+ w.eval(`var TV={dbView:null};function renderSettings(){return SessionTV.hooks.run('settings:render',arguments,()=>{document.getElementById('set-body').innerHTML='<div class="set-grid"><div class="set-card"><h3>Account</h3><button id="local-open">Sign out</button></div><div class="set-card db-card"><div class="db-stats"></div></div></div>'})}`);
  w.eval(source('demo-snapshot.js'));w.eval(source('demo-export.js'));w.eval('renderSettings()');
  return {w,calls};
 }
 const until=async check=>{for(let i=0;i<100;i++){if(check())return;await new Promise(r=>setTimeout(r,5))}throw Error('timed out')};
 
 test('Publish to demo is shown only to the configured owner',()=>{
- assert.ok(settingsWindow().w.document.getElementById('demo-publish-open'));
+ const owner=settingsWindow().w;
+ for(let render=0;render<2;render++){
+  const tile=owner.document.querySelector('.db-card .db-stats > #demo-publish-open');
+  assert.ok(tile?.matches('.db-stat.demo-publish-tile[data-write]'));
+  assert.equal(tile.textContent,'Publish to demo');
+  assert.equal(owner.document.querySelectorAll('.set-grid > .set-card').length,2);
+  owner.eval('renderSettings()');
+ }
  assert.equal(settingsWindow({user:'11111111-1111-1111-1111-111111111111'}).w.document.getElementById('demo-publish-open'),null);
  assert.equal(settingsWindow({ownerId:''}).w.document.getElementById('demo-publish-open'),null);
  assert.equal(settingsWindow({ownerId:'owner@example.com',user:'owner@example.com'}).w.document.getElementById('demo-publish-open'),null);
