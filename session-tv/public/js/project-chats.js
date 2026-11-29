@@ -182,7 +182,7 @@
   if(!names().length) { const empty = document.createElement('p'); empty.className='db-empty'; empty.textContent='No projects yet.'; table.appendChild(empty); }
  });
  const expandedCommands=new WeakMap();
- function renderReplyContent(content, message, working) {
+ function renderReplyContent(content, message, working, project) {
   content.replaceChildren();
   if(working||message.activity?.length){
    const activity=document.createElement('div');activity.className='codex-activity';
@@ -216,7 +216,8 @@
    }
    content.append(activity);
   }
-  const text=document.createElement('div');text.innerHTML=fmtMsg(message.text||message.content||'',message.role!=='user');content.append(text);
+  const planReply=!working&&message.planProposalId&&project?{id:message.planProposalId,project}:null;
+  const text=document.createElement('div');text.innerHTML=fmtMsg(message.text||message.content||'',message.role!=='user',planReply);content.append(text);
  }
  function updateActivity(reply, event){
   const {method,params={}}=event,item=params.item;
@@ -266,7 +267,7 @@
   }
   for(const message of chat.messages) {
    const bubble = document.createElement('div'); bubble.className = 'msg ' + (message.role === 'user' ? 'me' : 'ai');
-   const content = document.createElement('div');if(running?.reply===message)content.dataset.codexLive='';renderReplyContent(content,message,running?.reply===message); bubble.append(content); log.appendChild(bubble);
+   const content = document.createElement('div');if(running?.reply===message)content.dataset.codexLive='';renderReplyContent(content,message,running?.reply===message,mode==='plan'?name:null); bubble.append(content); log.appendChild(bubble);
   }
   $('coach-send').disabled = !!running || !modelReady;
   $('coach-input').placeholder=mode==='work'?'Work with Codex':'Ask Codex';
@@ -308,7 +309,8 @@
   };
   try {
    const learnedSkills=tasks.filter(item=>typeOf(item)==='skill').map(item=>item.title+' ('+skillLevel(item)+')').join(', ');
-   const context='Project: '+name+'\nPreviously learned skills and self-rated levels: '+(learnedSkills||'None recorded yet')+'\n'+projectCtx(task);
+   const actions=mode==='plan'?'\nWhen asked to change this backlog, propose one action per line outside code blocks. Use ADD_TASK: title | goal to add a task, or EDIT_TASK: existing task ID | new title | goal to edit a task on this board. Goal is optional. SessionTV shows a button for each proposal. Tell the user to click it to apply the change. Never claim the task was already saved.':'';
+   const context='Project: '+name+'\nPreviously learned skills and self-rated levels: '+(learnedSkills||'None recorded yet')+'\n'+projectCtx(task)+actions;
    await SessionCompanion.start({workspace:value.folder,prompt:context+'\n\nUser message: '+prompt,threadId:chat.threadId,mode,effort,image:options.image,reviewer:mode==='work'?globalThis.SessionComposer?.approvalMode():undefined,onEvent:event=>{
     if(event.method==='sessiontv/approval')running.approvals.set(event.params.id,event.params);
     if(event.method==='sessiontv/approvalResolved')running.approvals.delete(event.params.id);
@@ -336,7 +338,7 @@
     if(repaint===null)repaint=setTimeout(paint,50);
    }});
   } catch(error) { failed=true;reply.text+=(error.name==='AbortError'?'\nStopped.':'\n'+error.message); }
-  finally { clearTimeout(repaint);if(!reply.text.trim())reply.text=completed?'Codex finished without a text reply.':'Codex stopped before sending a reply.';running=null;save(name,value);if(selected()?.name===name)renderProjectChat(); }
+  finally { clearTimeout(repaint);if(!reply.text.trim())reply.text=completed?'Codex finished without a text reply.':'Codex stopped before sending a reply.';if(mode==='plan'&&completed&&!failed)reply.planProposalId=crypto.randomUUID();running=null;save(name,value);if(selected()?.name===name)renderProjectChat(); }
   return {sent:!failed&&completed,completed:!failed&&completed};
  };
  SessionTV.hooks.wrap('coach:send', (next, text, show, options) => sendProject(text, show, options, next));

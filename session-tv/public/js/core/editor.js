@@ -104,7 +104,7 @@ async function pyodide(){
 }
 
 /* the editor: CodeMirror when it loads, a plain text box otherwise */
-const WS={kind:null,id:null,ed:null,flags:[],out:'',busy:false};
+const WS={kind:null,id:null,ed:null,flags:[],out:'',runCode:null,busy:false};
 // drafts are kept per skill and editor kind, so switching a skill's editor never puts SQL in the Python editor
 const wsKey=(id,kind)=>'sb.ws.'+id+'.'+kind;
 // drafts saved before editors could be chosen used sb.ws.<id>, and always belonged to the skill's default editor
@@ -144,7 +144,7 @@ async function wsMount(t){
   if(!kind){WS.kind=WS.id=null;return}
   if(WS.id===t.id&&WS.kind===kind&&WS.ed){WS.ed.refresh();return}
   wsSave();
-  const K=WS_KINDS[kind];WS.kind=kind;WS.id=t.id;WS.flags=[];WS.out='';
+  const K=WS_KINDS[kind];WS.kind=kind;WS.id=t.id;WS.flags=[];WS.out='';WS.runCode=null;
   $('ws-title').textContent=K.label;$('ws-file').textContent=K.file;$('ws-run').innerHTML='<svg viewBox="0 0 24 24" width="11" height="11" aria-hidden="true" style="margin-right:5px;vertical-align:-1px"><path d="M7 4.5v15l12.5-7.5z" fill="currentColor"/></svg>Run';$('ws-run').setAttribute('aria-label',K.run);
   $('ws-tables').hidden=kind!=='sql';$('ws-flagnote').hidden=true;
   $('ws-out').innerHTML=`<div class="ws-hint">${kind==='sql'?'Results show here. <b>Ctrl/⌘ + Enter</b> runs the query.':kind==='html'?'Your page previews here.':kind==='python'?'Output shows here. The first run loads Python, which takes a few seconds.':'console.log output shows here.'}</div>`;
@@ -155,7 +155,8 @@ async function wsMount(t){
   WS.ed=wsMakeEditor(host,kind,text??K.starter);
 }
 async function wsRun(){
-  if(!WS.ed||WS.busy)return;const code=WS.ed.get(),out=$('ws-out'),kind=WS.kind;
+  if(!WS.ed||WS.busy)return;const code=WS.ed.get(),out=$('ws-out'),kind=WS.kind,editor=WS.ed;
+  WS.runCode=null;
   WS.busy=true;$('ws-run').disabled=true;out.innerHTML='<div class="ws-hint">Running…</div>';
   try{
     if(kind==='sql'){
@@ -180,7 +181,7 @@ async function wsRun(){
   }catch(e){
     const msg=String(e.message||e),infra=/^(load failed|timeout:)/.test(msg);
     out.innerHTML=`<div class="ws-err">${esc(infra?`The ${kind==='sql'?'SQL engine':'runner'} couldn't load in this view (${msg.replace(/^(load failed|timeout): /,'')}). You can still send your code to AI coach to review.`:msg)}</div>`;WS.out=infra?'':'Error: '+msg;
-  }finally{WS.busy=false;$('ws-run').disabled=false}
+  }finally{if(WS.ed===editor)WS.runCode=code;WS.busy=false;$('ws-run').disabled=false}
 }
 function runJs(code){
   return new Promise(res=>{
@@ -196,11 +197,12 @@ function runJs(code){
   });
 }
 function wsSend(){
-  if(!WS.ed)return;const code=WS.ed.get().replace(/\s+$/,'');if(!code)return;
+  if(!WS.ed)return;const currentCode=WS.ed.get(),code=currentCode.trimEnd();if(!code)return;
+  const output=currentCode===WS.runCode?WS.out:'',question=$('coach-input').value.trim();
   const K=WS_KINDS[WS.kind],numbered=code.split('\n').map((l,i)=>`${String(i+1).padStart(3)}| ${l}`).join('\n');
-  const show=`Here's my ${K.lang==='sql'?'SQL':K.lang==='javascript'?'JavaScript':K.lang==='html'?'HTML/CSS':'Python'}:\n\`\`\`${K.lang}\n${code}\n\`\`\``+(WS.out?`\n\nOutput:\n${WS.out.split('\n').slice(0,5).join('\n')}${WS.out.split('\n').length>5?'\n…':''}`:'');
-  const model=`Here is my ${K.label.replace(' editor','')} code (line numbers on the left are not part of the code):\n${numbered}`+(WS.out?`\n\nWhen I ran it:\n${WS.out}`:'\n\n(I have not run it yet.)')+'\n\nReview it.';
-  wsClearFlags();sendCoach(model,show);
+  const show=`Here's my ${K.lang==='sql'?'SQL':K.lang==='javascript'?'JavaScript':K.lang==='html'?'HTML/CSS':'Python'}:\n\`\`\`${K.lang}\n${code}\n\`\`\``+(output?`\n\nOutput:\n${output.split('\n').slice(0,5).join('\n')}${output.split('\n').length>5?'\n…':''}`:'');
+  const model=`Here is my ${K.label.replace(' editor','')} code (line numbers on the left are not part of the code):\n${numbered}`+(output?`\n\nWhen I ran it:\n${output}`:'\n\n(No results for this version.)')+'\n\n'+(question||'Review it.');
+  wsClearFlags();sendCoach(model,question?question+'\n\n'+show:show);
 }
 // what the coach should know about the editor beside the chat; flags:false leaves out the LINES: reply line for chats that cannot mark lines
 function wsRulesFor(t,{flags=true}={}){

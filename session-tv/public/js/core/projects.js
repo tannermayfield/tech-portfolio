@@ -24,24 +24,41 @@ document.addEventListener('click',e=>{
   current.projModes=Object.assign({},current.projModes,{[n]:b.dataset.pmode});saveState();renderWork();
   setTimeout(()=>{const t=T(current&&current.active);if(t)ppMount(t)},0); // the mode switch re-renders the panel
 });
-// plan-mode suggestions: fmtMsg turns ADD_TASK / EDIT_TASK lines into these buttons
-TV.pApplied=TV.pApplied||new Set();
-function projectActions(acts){
-  if(!acts.length)return '';
-  return `<div class="pa-acts">${acts.map(([k,a])=>{const key=k+':'+a.join('|'),done=TV.pApplied.has(key);
-    if(k==='ADD_TASK')return `<div class="pa-act"><span><b>New task:</b> ${esc(a[0]||'')}${a[1]?` <span class="muted">· ${esc(a[1])}</span>`:''}</span><button type="button" class="btn" data-pact="${esc(key)}" data-write ${done?'disabled':''}>${done?'Added ✓':'+ Add task'}</button></div>`;
-    const ot=T(a[0]);return `<div class="pa-act"><span><b>Edit:</b> ${esc(ot?ot.title:a[0])} → ${esc(a[1]||'')}${a[2]?` <span class="muted">· ${esc(a[2])}</span>`:''}</span><button type="button" class="btn" data-pact="${esc(key)}" data-write ${done||!ot?'disabled':''}>${done?'Updated ✓':ot?'Apply edit':'Task not found'}</button></div>`}).join('')}</div>`;
+/* Plan proposals are applied on the active board only after the user clicks. */
+const pendingPlanActions=new Set(),appliedPlanActions=new Set();
+function projectActions(acts,{id,project}){
+  if(SessionWorkspace.mode!=='private'||!/^[a-f0-9]{8}(?:-[a-f0-9]{4}){3}-[a-f0-9]{12}$/i.test(id))return '';
+  return acts.length?'<div class="pa-acts">'+acts.map(([kind,fields],index)=>{
+    const [first,second='',third='']=fields,key='plan-'+id+'-'+index;
+    const add=kind==='ADD_TASK',target=add?null:projectTasks(project).find(task=>task.id===first);
+    const done=appliedPlanActions.has(key)||(add&&(!!T(key)||archived.some(task=>task.id===key)));
+    const title=(add?first:second).slice(0,300),goal=(add?second:third).slice(0,2000);
+    const action={kind,key,project,target:target?.id,title,goal};
+    const label=done?(add?'Added ✓':'Updated ✓'):add?'+ Add task':target?'Apply edit':'Task not found';
+    return `<div class="pa-act"><span><b>${add?'New task:':'Edit task:'}</b> ${target?esc(target.title)+' → ':''}${esc(title)}${goal?' <span class="muted">· '+esc(goal)+'</span>':''}</span><button type="button" class="btn" data-pact="${esc(JSON.stringify(action))}" data-write ${done||pendingPlanActions.has(key)||(!add&&!target)?'disabled':''}>${label}</button></div>`;
+  }).join('')+'</div>':'';
 }
-document.addEventListener('click',async e=>{
-  const b=e.target.closest&&e.target.closest('[data-pact]');if(!b||b.disabled)return;
-  const key=b.dataset.pact,i=key.indexOf(':'),k=key.slice(0,i),a=key.slice(i+1).split('|');
-  const t=T(current&&current.active);if(!t)return;const name=t.course||'Project';
-  b.disabled=true;
-  if(k==='ADD_TASK'){const order=Math.max(0,...tasks.filter(x=>typeOf(x)==='project').map(x=>x.order||0))+1;
-    const doc={track:'project',title:a[0]||'New task',course:name,goal:a[1]||'',status:'todo',order};if(isPipe(doc))doc.phase='Other';
-    await guard(()=>db.collection('tasks').add(doc));b.textContent='Added ✓'}
-  else{const id=a[0],upd={};if(a[1])upd.title=a[1];if(a[2])upd.goal=a[2];await guard(()=>db.doc('tasks/'+id).update(upd));b.textContent='Updated ✓'}
-  TV.pApplied.add(key);
+document.addEventListener('click',async event=>{
+  const button=event.target.closest?.('#coach-log [data-pact]');
+  if(!button||button.disabled||SessionWorkspace.mode!=='private')return;
+  const action=JSON.parse(button.dataset.pact),task=T(current?.active);
+  if(!task||typeOf(task)!=='project'||projMode(task)!=='plan'||(task.course||'Project')!==action.project||pendingPlanActions.has(action.key))return;
+  const {kind,key,project,target,title,goal}=action,add=kind==='ADD_TASK';
+  if(appliedPlanActions.has(key)||(add?T(key):!projectTasks(project).some(item=>item.id===target)))return;
+  pendingPlanActions.add(key);button.disabled=true;
+  const saved=await guard(async()=>{
+    if(!add)return db.doc('tasks/'+target).update({title,...(goal?{goal}:{})});
+    const record=db.doc('tasks/'+key);
+    if((await record.get()).exists)return;
+    const order=Math.max(0,...projectTasks(project).map(item=>item.order||0))+1;
+    const doc={track:'project',title,course:project,goal,status:'todo',order};
+    if(isPipe(doc))doc.phase='Other';
+    return record.set(doc);
+  });
+  pendingPlanActions.delete(key);
+  if(saved){appliedPlanActions.add(key);button.textContent=add?'Added ✓':'Updated ✓'}
+  else button.disabled=false;
+  if(!button.isConnected&&current?.active===task.id)renderCoachLog();
 });
 
 /* ---------- project side panel: Plan assigns tasks, Apply and Work show the Me and Codex backlogs ---------- */

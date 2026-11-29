@@ -122,6 +122,16 @@ test('SQL executes on the airline sample data and editor drafts persist',async()
   await w.wsRun();
   assert.match(w.document.getElementById('ws-out').textContent,/flight_count/);
   assert.match(w.document.getElementById('ws-out').textContent,/240/);
+  let sharedQuery;
+  w.SessionTV.hooks.wrap('coach:send',(_next,text)=>{sharedQuery=text});
+  w.document.getElementById('coach-input').value='Why are there this many flights?';
+  w.document.getElementById('ws-send').click();
+  assert.match(sharedQuery,/flight_count\n240/);
+  assert.match(sharedQuery,/Why are there this many flights\?/);
+  w.eval("WS.ed.set('SELECT 1;')");
+  w.document.getElementById('ws-send').click();
+  assert.doesNotMatch(sharedQuery,/flight_count\n240/);
+  w.eval("WS.ed.set('SELECT COUNT(*) AS flight_count FROM flights;');wsSave()");
   assert.match(w.localStorage.getItem('sb.ws.'+id+'.sql'),/COUNT/); // drafts are kept per skill and editor kind
   w.document.getElementById('ws-tables').click();
   assert.ok(w.document.querySelector('#ws-out svg.erd'));
@@ -265,7 +275,22 @@ test('linked projects prepare three chats, appear in the menu, and chat only in 
   selectMode('plan');
   assert.equal(input.value,'Plan draft');
   assert.equal(w.document.getElementById('project-reasoning'),null);
-  expectedMode='plan';expectedEffort='low';await until(()=>w.document.getElementById('coach-form').dataset.providerReady==='true');await w.sendCoach('Plan the sprint');
+  expectedMode='plan';expectedEffort='low';await until(()=>w.document.getElementById('coach-form').dataset.providerReady==='true');
+  w.SessionCompanion.start=async({mode,prompt,onEvent})=>{
+   assert.equal(mode,'plan');assert.match(prompt,/ADD_TASK: title \| goal/);
+   onEvent({method:'item/agentMessage/delta',params:{delta:'ADD_TASK: Draft the outline | List the main sections'}});
+   onEvent({method:'turn/completed',params:{turn:{status:'completed'}}});
+  };
+  await w.sendCoach('Add an outline task to the backlog');
+  assert.equal(w.eval('tasks.length'),0,'the proposal waits for a click');
+  const proposal=w.document.querySelector('#coach-log [data-pact]');
+  assert.equal(proposal.textContent,'+ Add task');
+  proposal.click();proposal.click();
+  await until(()=>w.eval("tasks.some(task=>task.title==='Draft the outline')"));
+  assert.equal(w.eval("tasks.filter(task=>task.title==='Draft the outline'&&task.course==='Example project').length"),1);
+  assert.match(w.document.getElementById('pp-body').textContent,/Draft the outline/);
+  w.renderWork();
+  assert.equal(w.document.querySelector('#coach-log [data-pact]').disabled,true);
   w.SessionCompanion.prepareProject=async()=>{throw new Error('Sandbox setup needed')};
   await assert.rejects(w.SessionProjectChats.create('Not ready','C:\\Projects\\example'),/Sandbox setup needed/);
   assert.equal(w.SessionProjectChats.names().includes('Not ready'),false);
