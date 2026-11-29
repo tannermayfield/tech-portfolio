@@ -293,7 +293,9 @@
   const catalog=modelCatalog(value.folder,mode),effort=mode==='work'?(options.effort||workEffort):'low';
   if (catalog.loading||catalog.error||!catalog.efforts.includes(effort)){toast(catalog.error||'Wait for a supported Codex model and effort before sending.');return {sent:false};}
   chat.messages.push({role:'user',text:show||prompt});const reply={role:'assistant',text:''};chat.messages.push(reply);
-  running={name,mode,value,reply,approvals:new Map()};save(name,value);$('coach-input').value='';renderProjectChat();
+  running={name,mode,value,reply,approvals:new Map()};save(name,value);
+  const input=$('coach-input');input.value='';input.dispatchEvent(new Event('input',{bubbles:true}));
+  renderProjectChat();
   let repaint=null,lastMessageItem=null,failed=false,completed=false;
   const streamedMessages=new Set();
   const paint=()=>{
