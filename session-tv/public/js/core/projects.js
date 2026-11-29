@@ -104,14 +104,46 @@ function projectSkills(name){
  for(const {task,who} of boardItems(name)){if(who!=='me'||task.status!=='done')continue;for(const title of new Set((Array.isArray(task.skills)?task.skills:[]).map(projSkillTitle)))if(title)counts.set(title,(counts.get(title)||0)+1)}
  return [...counts].sort((a,b)=>b[1]-a[1]||a[0].localeCompare(b[0])).map(([title])=>title);
 }
+function resizeProjectTaskInput(input){
+ input.style.height='auto';
+ if(input.scrollHeight)input.style.height=(input.scrollHeight+2)+'px';
+}
 function projectBoard(task,name,mode){
- const body=$('pp-body'),context=name+'|'+mode,draft=body.dataset.backlogContext===context?$('pp-new')?.value||'':'';body.dataset.backlogContext=context;body.classList.remove('pp-fit');const rows=boardItems(name).filter(row=>mode==='plan'||row.who===(mode==='apply'?'me':'ai'));
+ const body=$('pp-body'),rows=boardItems(name).filter(row=>mode==='plan'||row.who===(mode==='apply'?'me':'ai'));
+ body.classList.remove('pp-fit');
  $('pp-title').textContent=mode==='plan'?'Assign tasks':mode==='apply'?'Apply backlog':'Work backlog';$('pp-acts').replaceChildren();
- body.innerHTML='<div class="pp-th"><span>Tasks</span><span>'+rows.filter(row=>row.task.status==='done').length+'/'+rows.length+' done</span></div><div class="pp-mid"><ol class="pp-tl project-task-table">'+rows.map(({task:x,who},index)=>'<li data-iid="'+esc(x.id)+'" class="'+(x.status==='done'?'done':'')+'"><span class="pp-n" data-write tabindex="0" role="button" title="Drag or use arrow keys to reorder" aria-label="Reorder '+esc(x.title)+'">'+(index+1)+'</span><span class="pp-tt">'+esc(x.title)+'</span>'+(mode==='plan'?'<button type="button" class="pp-pill'+(!who?' empty':'')+'" data-write data-assign-task="'+esc(x.id)+'" aria-label="Assign '+esc(x.title)+': '+(who==='me'?'Me':who==='ai'?'Codex':'Assign')+'">'+(who==='me'?'Me':who==='ai'?'Codex':'Assign')+'</button><button type="button" class="pp-x" data-write data-remove-task="'+esc(x.id)+'" aria-label="Remove '+esc(x.title)+'">×</button>':'')+'</li>').join('')+'</ol>'+(!rows.length?'<div class="pp-empty">'+(mode==='plan'?'Add a task below.':'Assign tasks to '+(mode==='apply'?'Me':'Codex')+' in Plan.')+'</div>':'')+(mode==='plan'?'<form class="pp-new" id="project-task-create" data-write><input id="pp-new" class="pp-in" placeholder="Create a new task" aria-label="New project task" maxlength="300" required autocomplete="off"><button class="btn" type="submit">+ Add task</button></form>':'')+'</div>';
- const disabled=SessionWorkspace.readOnly||SessionWorkspace.mode==='demo';body.querySelectorAll('button,input').forEach(control=>control.disabled=disabled);
- body.querySelectorAll('[data-assign-task]').forEach(button=>button.onclick=()=>boardAssign(name,button.dataset.assignTask));
- body.querySelectorAll('[data-remove-task]').forEach(button=>button.onclick=()=>guard(()=>db.doc('tasks/'+button.dataset.removeTask).update({status:'archived'})));
- if(mode==='plan'&&!disabled){$('pp-new').value=draft;ppDragInit(body.querySelector('ol'),order=>projSave(name,{taskOrder:order}));$('project-task-create').onsubmit=async event=>{event.preventDefault();const input=$('pp-new'),title=input.value.trim();if(!title)return;input.value='';const id='p'+crypto.randomUUID(),order=Math.max(0,...projectTasks(name).map(task=>task.order||0))+1;await guard(()=>db.doc('tasks/'+id).set({track:'project',title,course:name,goal:'',status:'todo',order}));$('pp-new')?.focus()};}
+ // Keep the task input mounted while snapshots and chat updates redraw the list.
+ if(!$('project-task-create'))body.innerHTML='<div class="pp-th"><span>Tasks</span><span></span></div><div class="pp-mid"></div><form class="pp-new" id="project-task-create" data-write hidden><textarea id="pp-new" class="pp-in" rows="1" placeholder="Add a task and press Enter" aria-label="New project task" maxlength="300" required autocomplete="off" enterkeyhint="done"></textarea></form>';
+ const list=body.querySelector('.pp-mid'),form=$('project-task-create'),input=$('pp-new');
+ const disabled=SessionWorkspace.readOnly||SessionWorkspace.mode==='demo';
+ body.querySelector('.pp-th span:last-child').textContent=rows.filter(row=>row.task.status==='done').length+'/'+rows.length+' done';
+ list.innerHTML='<ol class="pp-tl project-task-table">'+rows.map(({task:x,who},index)=>'<li data-iid="'+esc(x.id)+'" class="'+(x.status==='done'?'done':'')+'"><span class="pp-n" data-write tabindex="0" role="button" title="Drag or use arrow keys to reorder" aria-label="Reorder '+esc(x.title)+'">'+(index+1)+'</span><span class="pp-tt">'+esc(x.title)+'</span>'+(mode==='plan'?'<button type="button" class="pp-pill'+(!who?' empty':'')+'" data-write data-assign-task="'+esc(x.id)+'" aria-label="Assign '+esc(x.title)+': '+(who==='me'?'Me':who==='ai'?'Codex':'Assign')+'">'+(who==='me'?'Me':who==='ai'?'Codex':'Assign')+'</button><button type="button" class="pp-x" data-write data-remove-task="'+esc(x.id)+'" aria-label="Remove '+esc(x.title)+'">×</button>':'')+'</li>').join('')+'</ol>'+(!rows.length?'<div class="pp-empty">'+(mode==='plan'?'Add a task below.':'Assign tasks to '+(mode==='apply'?'Me':'Codex')+' in Plan.')+'</div>':'');
+ list.querySelectorAll('button').forEach(control=>control.disabled=disabled);
+ list.querySelectorAll('[data-assign-task]').forEach(button=>button.onclick=()=>boardAssign(name,button.dataset.assignTask));
+ list.querySelectorAll('[data-remove-task]').forEach(button=>button.onclick=()=>guard(()=>db.doc('tasks/'+button.dataset.removeTask).update({status:'archived'})));
+ form.hidden=mode!=='plan';input.disabled=disabled;
+ if(form.dataset.project!==name){
+  form.dataset.project=name;input.value='';resizeProjectTaskInput(input);
+ }
+ if(mode!=='plan'||disabled)return;
+ ppDragInit(list.querySelector('ol'),order=>projSave(name,{taskOrder:order}));
+ input.oninput=()=>resizeProjectTaskInput(input);
+ input.onkeydown=event=>{
+  if(event.key!=='Enter'||event.shiftKey||event.isComposing||event.keyCode===229)return;
+  event.preventDefault();if(!event.repeat)form.requestSubmit();
+ };
+ form.onsubmit=async event=>{
+  event.preventDefault();
+  if(form.hidden||input.disabled||form.dataset.saving)return;
+  const draft=input.value,title=draft.trim().replace(/\s*\n\s*/g,' ');
+  if(!title)return;
+  form.dataset.saving='true';
+  const id='p'+crypto.randomUUID(),order=Math.max(0,...projectTasks(name).map(task=>task.order||0))+1;
+  try{
+   const saved=await guard(()=>db.doc('tasks/'+id).set({track:'project',title,course:name,goal:'',status:'todo',order}));
+   if(saved&&form.dataset.project===name&&input.value===draft){input.value='';resizeProjectTaskInput(input)}
+  }finally{delete form.dataset.saving}
+ };
 }
 function projExtraCtx(task){const name=task.course||'Project',mode=projMode(task);return '\nTask assignment board:\n'+boardItems(name).map(({task,who})=>'['+task.id+'] '+task.title+' | '+(who==='me'?'Me':who==='ai'?'Codex':'Unassigned')+' | '+task.status+' | Skills: '+(task.skills||[]).map(projSkillTitle).filter(Boolean).join(', ')).join('\n')+'\n'+(mode==='apply'?'Coach the user through Me tasks with hints; do not implement their work.':mode==='work'?'Implement Codex tasks and explain your changes. Do not implement Me tasks unless the user explicitly asks.':'Help organize tasks and choose whether Me or Codex should own each task. Do not implement files.');}
 globalThis.SessionProjectBacklogs={items:boardItems,assign:boardAssign};
