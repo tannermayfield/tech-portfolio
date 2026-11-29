@@ -21,8 +21,20 @@ test('handoff at 1440x900', () => {
   near(handoffCamera({viewW: 1440, viewH: 900, fovDeg: 30}).distance, 1.4928);
 });
 
+// SessionTV positions its zoomed .room with top/left offsets that CSS zoom scales again,
+// so the TV centre lands (offset × scale) away from the viewport centre.
+test('handoff offset follows where SessionTV actually draws the TV', () => {
+  const tall = handoffCamera({viewW: 1440, viewH: 900, fovDeg: 30});
+  near(tall.offset[0], 0);
+  near(tall.offset[1], 0.010750, 1e-5);                // 12.09 px below centre at scale 1.125
+  const wideScreen = handoffCamera({viewW: 1920, viewH: 900, fovDeg: 30});
+  near(wideScreen.offset[0], 0.012940, 1e-5);          // 18.54 px right of centre at scale 1.4331
+  near(wideScreen.offset[1], 0);
+  assert.deepEqual(handoffCamera({viewW: 1280, viewH: 628, fovDeg: 30}).offset, [0, 0]);
+});
+
 test('handoff on narrow screens', () => {
-  assert.deepEqual(handoffCamera({viewW: 860, viewH: 900, fovDeg: 30}), {desktop: false, distance: 1.6});
+  assert.deepEqual(handoffCamera({viewW: 860, viewH: 900, fovDeg: 30}), {desktop: false, distance: 1.6, offset: [0, 0]});
   assert.equal(handoffCamera({viewW: 861, viewH: 900, fovDeg: 30}).desktop, true);
 });
 

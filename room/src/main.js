@@ -5,6 +5,7 @@ import {createScene} from './scene.js';
 import {tapAction, labelFor} from './picking.js';
 import {getObject} from './objects.js';
 import {Raycaster, Vector2} from 'three';
+import {createFlow} from './ui.js';
 
 const $ = id => document.getElementById(id);
 const deg = d => (d * Math.PI) / 180;
@@ -102,8 +103,10 @@ async function boot() {
   addEventListener('resize', () => room.resize());
   lookInput = wireLook(stage);
   wirePicking(stage);
+  const flow = createFlow({room, dispatch, getState, onState});
   showOnly(null);
   dispatch({type: 'loaded'});
+  flow.openFromUrl();
 }
 
 if (import.meta.env.DEV) {

@@ -1,0 +1,126 @@
+import {test, expect} from '@playwright/test';
+import {mode, openRoom, screenPoint} from './helpers.js';
+
+const appBoxIsViewport = async page => {
+  const box = await page.locator('#app').boundingBox(), vp = page.viewportSize();
+  expect(box).toEqual({x: 0, y: 0, width: vp.width, height: vp.height});
+};
+async function openTV(page) {
+  const tv = await screenPoint(page);
+  await page.mouse.click(tv.x, tv.y);
+  await expect(page.locator('#app')).toBeVisible({timeout: 2500});
+  await expect.poll(() => mode(page)).toBe('app');
+}
+async function expectBackInRoom(page) {
+  await expect(page.locator('#app')).toBeHidden();
+  await expect.poll(() => mode(page)).toBe('room');
+  expect(await page.evaluate(() => location.hash)).toBe('');
+}
+const appFrame = page => page.frames().find(f => f.url().includes('/session-tv/'));
+
+test.describe('hand-off to SessionTV', () => {
+  test('clicking the TV opens SessionTV full-window', async ({page}) => {
+    await openRoom(page);
+    await openTV(page);
+    await appBoxIsViewport(page);
+    const frame = page.locator('#app-frame');
+    expect(await frame.getAttribute('src')).toMatch(/\/session-tv\/$/);
+    await expect(frame).toHaveAttribute('title', 'SessionTV');
+    expect(await page.evaluate(() => location.hash)).toBe('#sessiontv');
+    // focus moves into the overlay: the Back button, or the app once it takes focus itself
+    expect(['app-back', 'app-frame']).toContain(await page.evaluate(() => document.activeElement?.id));
+    await expect(page.locator('#app-newtab')).toHaveAttribute('href', '/session-tv/');
+  });
+
+  test('Back button returns to the room', async ({page}) => {
+    await openRoom(page);
+    await openTV(page);
+    await page.locator('#app-back').click();
+    await expectBackInRoom(page);
+  });
+
+  test('Esc returns to the room', async ({page}) => {
+    await openRoom(page);
+    await openTV(page);
+    await page.keyboard.press('Escape');
+    await expectBackInRoom(page);
+  });
+
+  test('Esc inside the app returns to the room', async ({page}) => {
+    await openRoom(page);
+    await openTV(page);
+    await expect.poll(() => !!appFrame(page)).toBe(true);
+    await appFrame(page).locator('body').click({position: {x: 5, y: 5}});
+    await page.keyboard.press('Escape');
+    await expectBackInRoom(page);
+  });
+
+  test('browser Back returns to the room', async ({page}) => {
+    await openRoom(page);
+    await openTV(page);
+    await page.goBack();
+    await expectBackInRoom(page);
+  });
+
+  test('Back button returns after navigating inside the app', async ({page}) => {
+    await openRoom(page);
+    await openTV(page);
+    await expect.poll(() => !!appFrame(page)).toBe(true);
+    await appFrame(page).waitForLoadState();
+    await appFrame(page).evaluate(() => { location.hash = 'log'; });
+    await appFrame(page).evaluate(() => { location.hash = 'x'; });
+    await page.locator('#app-back').click();
+    await expectBackInRoom(page);
+  });
+
+  test('double click opens the app once', async ({page}) => {
+    await openRoom(page);
+    const before = await page.evaluate(() => history.length);
+    const tv = await screenPoint(page);
+    await page.mouse.dblclick(tv.x, tv.y);
+    await expect(page.locator('#app')).toBeVisible({timeout: 2500});
+    await expect.poll(() => mode(page)).toBe('app');
+    expect(await page.evaluate(() => history.length)).toBe(before + 1);
+  });
+
+  test('deep link opens the app', async ({page}) => {
+    await page.goto('#sessiontv');
+    await expect(page.locator('#app')).toBeVisible({timeout: 30_000});
+    await page.reload();
+    await expect(page.locator('#app')).toBeVisible({timeout: 30_000});
+    await page.locator('#app-back').click();
+    await expectBackInRoom(page);
+  });
+
+  test('reduced motion opens within a second', async ({page}) => {
+    await page.emulateMedia({reducedMotion: 'reduce'});
+    await openRoom(page);
+    const tv = await screenPoint(page);
+    await page.mouse.click(tv.x, tv.y);
+    await expect(page.locator('#app')).toBeVisible({timeout: 1000});
+  });
+
+  test('resize while open keeps the overlay full-window', async ({page}) => {
+    await openRoom(page);
+    await openTV(page);
+    await page.setViewportSize({width: 390, height: 844});
+    await appBoxIsViewport(page);
+    await page.setViewportSize({width: 1440, height: 900});
+    await appBoxIsViewport(page);
+  });
+
+  test("hand-off lines up with SessionTV's skin", async ({page}) => {
+    await openRoom(page);
+    await openTV(page);
+    const model = await page.evaluate(() => window.__room.projectBox('TVBaked'));
+    await expect.poll(() => !!appFrame(page)).toBe(true);
+    await appFrame(page).locator('.tv-body').waitFor();
+    // the app is still laying itself out right after it loads; measure once it settles
+    const skinBox = () => appFrame(page).evaluate(() => {
+      const r = document.querySelector('.tv-body').getBoundingClientRect();
+      return {left: r.left, right: r.right, top: r.top, bottom: r.bottom};
+    });
+    const worstGap = async () => { const skin = await skinBox(); return Math.max(...['left', 'right', 'top', 'bottom'].map(side => Math.abs(model[side] - skin[side]))); };
+    await expect.poll(worstGap, {timeout: 10_000, message: `model ${JSON.stringify(model)}`}).toBeLessThanOrEqual(6);
+  });
+});
