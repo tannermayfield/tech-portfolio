@@ -4,6 +4,8 @@
  const limit=10000,imageLimit=2*1024*1024;
  const imageTypes=new Set(['image/png','image/jpeg','image/webp']);
  let files=[],context='',scheduled=false,accessPopup=null;
+ const drafts=new Map();
+ let draftChat;
  const privateUser=()=>globalThis.SessionWorkspace?.mode==='private';
  function state(){
   const task=typeof current!=='undefined'&&typeof T==='function'?T(current?.active):null;
@@ -60,7 +62,18 @@
  }
  function mount(){
   const form=document.getElementById('coach-form'),input=document.getElementById('coach-input'),send=document.getElementById('coach-send');if(!form||!input||!send)return;
-  const info=state();if(context!==info.key){context=info.key;files=[];accessPopup?.remove();accessPopup=null}
+  const info=state();
+  const chat=info.section==='project'&&info.task?JSON.stringify([info.task.course||'Project',info.mode]):null;
+  if(draftChat!==chat){
+   if(draftChat!==undefined){
+    if(input.value)drafts.set(draftChat,input.value);else drafts.delete(draftChat);
+    input.value=drafts.get(chat)||'';
+    input.style.height='auto';
+    if(input.value&&input.scrollHeight)input.style.height=Math.min(160,input.scrollHeight)+'px';
+   }
+   draftChat=chat;
+  }
+  if(context!==info.key){context=info.key;files=[];accessPopup?.remove();accessPopup=null}
   let main=form.querySelector('.composer-input-row');
   if(!main){
    form.classList.add('session-composer');main=document.createElement('div');main.className='composer-input-row';
@@ -103,5 +116,10 @@
  // Rendering attachments must not itself restart the observer indefinitely.
  const originalChips=chips;let fileSignature='';chips=()=>{const signature=context+'|'+files.map(f=>f.name+':'+f.size).join('|');if(signature===fileSignature)return;fileSignature=signature;originalChips()};
  globalThis.SessionComposer={approvalMode,peekAttachments(){return files.map(({name,text,image})=>image?{name,image}:{name,text})},consumeAttachments(){const result=files.map(({name,text,image})=>image?{name,image}:{name,text});files=[];chips();return result},get attachments(){return files.map(({name,text,image})=>image?{name,image}:{name,text})},attach};
- addEventListener('sessiontv:auth',()=>{files=[];context='';fileSignature='';accessPopup?.remove();accessPopup=null;schedule()});mount();
+ globalThis.SessionTV?.hooks.after('work:render',mount);
+ addEventListener('sessiontv:auth',()=>{
+  drafts.clear();draftChat=undefined;
+  const input=document.getElementById('coach-input');if(input){input.value='';input.style.height='auto'}
+  files=[];context='';fileSignature='';accessPopup?.remove();accessPopup=null;schedule();
+ });mount();
 })();
