@@ -1,0 +1,74 @@
+/* Blender-rendered TV skin (desktop only).
+ *
+ * The physical set (walnut cabinet, cream face plate, tube surround, trims, speaker
+ * cloth, knob and buttons) is modelled in blender/build_session_tv.py and rendered
+ * with orthographic cameras framed to the exact desktop layout boxes. On desktop,
+ * the TV is a fixed 1280 x 628 layout scaled with `zoom` (local.css), so each image
+ * covers its DOM box at 100% x 100% and lines up pixel for pixel.
+ *
+ * What stays HTML: everything on the screen, the dial window, the timer digits and
+ * the radio card. The renders only replace the CSS-drawn hardware.
+ */
+@media (min-width: 861px) {
+  /* Cabinet, face plate, tube surround, timer bezel, speaker, wells (2x render). */
+  body.tv .tv-body {
+    background: url("tv-3d/tv-cabinet.webp") 0 0 / 100% 100% no-repeat !important;
+    box-shadow: 0 18px 36px -20px #000c !important;
+  }
+  body.tv[data-scheme="dark"] .tv-body {
+    background:
+      linear-gradient(#120c0838, #120c0838),
+      url("tv-3d/tv-cabinet.webp") 0 0 / 100% 100% no-repeat !important;
+  }
+  body.tv .tv-bezel,
+  body.tv .tv-panel {
+    background: none !important;
+    box-shadow: none !important;
+  }
+  /* The rendered surround replaces the stacked box-shadow rings. */
+  body.tv .crt {
+    box-shadow: none;
+  }
+  /* Rendered tube glass: soft room reflection, added light only (black = no change). */
+  body.tv .crt-fx::before {
+    background: url("tv-3d/tv-glass.webp") center / 100% 100% no-repeat;
+    mix-blend-mode: screen;
+    opacity: .24;
+  }
+  body.tv .crt-fx::after {
+    display: none;
+  }
+
+  /* The grille cloth is in the render; keep the box only for layout, at a fixed
+     height so a longer radio card can never slide the speaker off the opening. */
+  body.tv .speaker {
+    flex: none;
+    height: 289.1px; /* 213.93 layout px / panel zoom .74 */
+    background: none;
+    box-shadow: none;
+  }
+  body.tv .timer {
+    box-shadow: inset 0 2px 5px #000;
+  }
+
+  /* Knob: a rendered sprite. Its lighting is symmetric about the axis, so the CSS
+     rotation that tunes the channel never makes the highlight swing around. */
+  body.tv .knob {
+    background: url("tv-3d/tv-knob.webp") center / 100% 100% no-repeat;
+    box-shadow: none;
+  }
+  body.tv .knob::before,
+  body.tv .knob::after,
+  body.tv .knob-wrap::before {
+    display: none;
+  }
+  body.tv .rbtn i {
+    background: url("tv-3d/tv-button.webp") center / 100% 100% no-repeat;
+    box-shadow: none;
+  }
+  body.tv .rbtn:active i,
+  body.tv .rbtn[aria-pressed="true"] i {
+    box-shadow: none;
+    filter: brightness(.8);
+  }
+}
