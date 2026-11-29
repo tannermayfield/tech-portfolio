@@ -37,6 +37,10 @@ test('project provisioning saves each mode and retries reuse partial thread refe
  const reloaded=folderStore({configPath,initialWorkspaces:[first],home});calls.length=0;
  await reloaded.prepare(first,bridge);
  assert.equal(calls.every(call=>!!call.threadId),true);
+ calls.length=0;
+ const project=await reloaded.prepare(first,bridge,undefined,false);
+ assert.deepEqual(project.chats,prepared.chats.slice(1));
+ assert.deepEqual(calls.map(call=>call.mode),['apply','work']);
 }));
 
 test('folder routes require paired owner and block concurrent native operations',()=>fixture(async({home,first,chosen,configPath})=>{

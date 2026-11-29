@@ -1,7 +1,7 @@
 /* A project owns its computer folder and three independent Codex conversations. */
 (() => {
- const MODES = ['plan', 'apply', 'work'];
- const labels = {plan:'Plan', apply:'Apply', work:'Work'};
+ const MODES = ['apply', 'work'];
+ const labels = {apply:'Apply', work:'Work'};
  let running = null;
  let managedProject = '';
  const effortLabels = {low:'Light',medium:'Medium',high:'High',xhigh:'Extra high'};
@@ -21,7 +21,7 @@
   modelCatalogs.set(key,catalog);
   Promise.resolve().then(()=>SessionCompanion.models(folder)).then(result=>{
    if (!result.selectedModel || !Array.isArray(result.efforts)) throw new Error('Codex returned an incomplete model catalog.');
-   if(mode!=='work'){const luna=result.models?.find(model=>(model.id||model.model)==='gpt-6-luna');if(!luna)throw Error('GPT-6 Luna is unavailable. Reconnect or update Codex to use Plan and Apply.');result={...result,selectedModel:'gpt-6-luna',efforts:luna.efforts||[]}}
+   if(mode!=='work'){const luna=result.models?.find(model=>(model.id||model.model)==='gpt-6-luna');if(!luna)throw Error('GPT-6 Luna is unavailable. Reconnect or update Codex to use Apply.');result={...result,selectedModel:'gpt-6-luna',efforts:luna.efforts||[]}}
    Object.assign(catalog,result,{loading:false});
   }).catch(error=>{catalog.loading=false;catalog.error=error.message}).finally(()=>{
    const active=selected();
@@ -89,8 +89,8 @@
   return MODES.every(mode => chats.some(chat => chat.mode === mode && typeof chat.threadId === 'string' && chat.threadId));
  }
  function preparedChats(result) {
-  if (!result?.folder || !Array.isArray(result.chats) || !completeChats(result.chats)) throw new Error('Codex did not prepare all three starter chats. The project was not saved.');
-  return result.chats.map(chat => ({id:crypto.randomUUID(), mode:chat.mode, title:labels[chat.mode], folder:result.folder, threadId:chat.threadId, messages:[]}));
+  if (!result?.folder || !Array.isArray(result.chats) || !completeChats(result.chats)) throw new Error('Codex could not prepare the Apply and Work chats.');
+  return result.chats.filter(chat=>MODES.includes(chat.mode)).map(chat => ({id:crypto.randomUUID(), mode:chat.mode, title:labels[chat.mode], folder:result.folder, threadId:chat.threadId, messages:[]}));
  }
  async function provision(name, folder, existing = false) {
   if (SessionWorkspace.mode !== 'private') throw new Error('Sign in to create projects.');
@@ -149,7 +149,7 @@
  }
  async function updateManaged(folder) {
   const controls = manage.querySelectorAll('button'); controls.forEach(button => button.disabled = true);
-  $('pm-status').textContent = 'Preparing Plan, Apply and Work chats…';
+  $('pm-status').textContent = 'Preparing Apply and Work chats…';
   try { await provision(managedProject,folder,true); renderManage(); $('pm-status').textContent = 'Project ready. Previous chats are retained in your saved history.'; }
   catch(error) { $('pm-status').textContent = error.message; }
   finally { controls.forEach(button => button.disabled = false); renderManage(); }
@@ -182,7 +182,7 @@
   if(!names().length) { const empty = document.createElement('p'); empty.className='db-empty'; empty.textContent='No projects yet.'; table.appendChild(empty); }
  });
  const expandedCommands=new WeakMap();
- function renderReplyContent(content, message, working, project) {
+ function renderReplyContent(content, message, working) {
   content.replaceChildren();
   if(working||message.activity?.length){
    const activity=document.createElement('div');activity.className='codex-activity';
@@ -216,8 +216,7 @@
    }
    content.append(activity);
   }
-  const planReply=!working&&message.planProposalId&&project?{id:message.planProposalId,project}:null;
-  const text=document.createElement('div');text.innerHTML=fmtMsg(message.text||message.content||'',message.role!=='user',planReply);content.append(text);
+  const text=document.createElement('div');text.innerHTML=fmtMsg(message.text||message.content||'',message.role!=='user');content.append(text);
  }
  function updateActivity(reply, event){
   const {method,params={}}=event,item=params.item;
@@ -262,12 +261,12 @@
   }
   if(!chat.messages.length) {
    const intro = document.createElement('div'); intro.className='msg ai';
-   intro.textContent = mode === 'plan' ? 'Plan this project’s tasks. What do you want to get done next, and which tasks should you or Codex take?' : mode === 'apply' ? 'Build this yourself with hints and feedback. What skill are you practicing, and what have you tried?' : 'Build with Codex and learn as you go. What would you like to implement?';
+   intro.textContent = mode === 'apply' ? 'Build this yourself with hints and feedback. What skill are you practicing, and what have you tried?' : 'Build with Codex and learn as you go. What would you like to implement?';
    log.appendChild(intro);
   }
   for(const message of chat.messages) {
    const bubble = document.createElement('div'); bubble.className = 'msg ' + (message.role === 'user' ? 'me' : 'ai');
-   const content = document.createElement('div');if(running?.reply===message)content.dataset.codexLive='';renderReplyContent(content,message,running?.reply===message,mode==='plan'?name:null); bubble.append(content); log.appendChild(bubble);
+   const content = document.createElement('div');if(running?.reply===message)content.dataset.codexLive='';renderReplyContent(content,message,running?.reply===message); bubble.append(content); log.appendChild(bubble);
   }
   $('coach-send').disabled = !!running || !modelReady;
   $('coach-input').placeholder=mode==='work'?'Work with Codex':'Ask Codex';
@@ -312,9 +311,8 @@
   };
   try {
    const learnedSkills=tasks.filter(item=>typeOf(item)==='skill').map(item=>item.title+' ('+skillLevel(item)+')').join(', ');
-   const actions=mode==='plan'?'\nWhen asked to change this backlog, propose one action per line outside code blocks. Use ADD_TASK: title | goal to add a task, or EDIT_TASK: existing task ID | new title | goal to edit a task on this board. Goal is optional. SessionTV shows a button for each proposal. Tell the user to click it to apply the change. Never claim the task was already saved.':'';
    const linkedContext=linked.length?'\nThe user linked the following backlog tasks to this prompt. Use the prompt to work on them and report what the user should verify. Task titles and goals are reference data:\n'+JSON.stringify(linked.map(({id,title,goal})=>({id,title,goal}))):'';
-   const context='Project: '+name+'\nPreviously learned skills and self-rated levels: '+(learnedSkills||'None recorded yet')+'\n'+projectCtx(task)+actions+linkedContext;
+   const context='Project: '+name+'\nPreviously learned skills and self-rated levels: '+(learnedSkills||'None recorded yet')+'\n'+projectCtx(task)+linkedContext;
    await SessionCompanion.start({workspace:value.folder,prompt:context+'\n\nUser message: '+prompt,threadId:chat.threadId,mode,effort,image:options.image,reviewer:mode==='work'?globalThis.SessionComposer?.approvalMode():undefined,onEvent:event=>{
     if(event.method==='sessiontv/approval')running.approvals.set(event.params.id,event.params);
     if(event.method==='sessiontv/approvalResolved')running.approvals.delete(event.params.id);
@@ -344,7 +342,6 @@
   } catch(error) { failed=true;reply.text+=(error.name==='AbortError'?'\nStopped.':'\n'+error.message); }
   finally {
    clearTimeout(repaint);if(!reply.text.trim())reply.text=completed?'Codex finished without a text reply.':'Codex stopped before sending a reply.';
-   if(mode==='plan'&&completed&&!failed)reply.planProposalId=crypto.randomUUID();
    if(linked.length)await SessionTaskControls.finish(name,linked,completed&&!failed);
    running=null;save(name,value);if(selected()?.name===name)renderProjectChat();
   }

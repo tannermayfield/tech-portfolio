@@ -28,7 +28,7 @@
   ['sb.chatgptAccount',null,'ChatGPT account last connected.'],
   ['sb.chatgptChats',[],'General ChatGPT chats.'],
   ['sb.chatgptPlanWelcome',false,'Whether the ChatGPT plan welcome note was dismissed.'],
-  ['sb.projectCodingChats',{},'Plan, Apply and Work Codex chats per project.'],
+  ['sb.projectCodingChats',{},'Apply and Work Codex chats per project.'],
   ['sb.codexApproval:',null,'Prefix: Codex approval mode per project task (sb.codexApproval:<task>).'],
   // Integrations
   ['sb.music',{},'TV Radio playlists, player and autoplay choices.'],

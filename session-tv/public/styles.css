@@ -1121,7 +1121,7 @@ body.tv #work-mid:has(#ws:not([hidden])) #focus.chat-head{padding-right:16px!imp
 .pa-acts{display:flex;flex-direction:column;gap:6px;margin-top:10px}
 .pa-act{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:6px 8px;border:1px solid var(--line);border-radius:8px;font-size:13px}
 .pa-act .btn{flex:none;padding:5px 10px}
-#work-mid.split.pp-on #pp:not([hidden]){flex:0 0 clamp(300px,38%,460px);min-height:0;border-left:1px solid var(--line)!important}
+#work-mid.split.pp-on #pp:not([hidden]){flex:0 0 clamp(300px,38%,460px);box-sizing:border-box;min-width:0;min-height:0;border-left:1px solid var(--line)!important}
 #work-mid:has(#pp:not([hidden])) #focus.chat-head{padding-right:16px!important}
 #work-mid:has(#pp:not([hidden])) #coach-wrap .coach-log{padding-right:20px!important}
 #work-mid:has(#pp:not([hidden])) #coach-wrap .coach-form{margin-right:20px!important}
@@ -1241,7 +1241,7 @@ select,select option{color-scheme:light dark}
 .pp-mid>*{flex-shrink:0}
 .pp-tl:empty{display:none}
 .pp-bl-tog{align-self:stretch!important;width:100%;box-sizing:border-box;padding:0 12px!important;border:1px dashed var(--line)!important;border-radius:8px!important;font-size:14px!important;text-align:center;line-height:1}
-.pp-new{margin-top:auto}
+.pp-new{min-width:0;margin-top:auto;margin-inline-end:clamp(12px,4%,24px)}
 .pp-new .pp-in{display:block;min-height:36px;max-height:min(7rem,26vh);line-height:1.4;resize:none;overflow-y:auto}
 .pp-bl-tog{height:36px!important;display:flex!important;align-items:center;justify-content:center;gap:6px}
 .pp-bl-tog:hover{background:var(--sunk);border-color:var(--ink)!important}

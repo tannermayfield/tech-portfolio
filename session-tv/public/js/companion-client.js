@@ -43,7 +43,7 @@
   async speak(options,signal){return (await request('/voice/speak',options,signal||AbortSignal.timeout(180000))).blob()},
   async pickFolder(){return (await request('/folders/pick',{},AbortSignal.timeout(180000))).json()},
   async openFolder(folder){return (await request('/folders/open',{folder})).json()},
-  async prepareProject(folder,projectId){return (await request('/projects/prepare',{folder,projectId},AbortSignal.timeout(180000))).json()},
+  async prepareProject(folder,projectId){return (await request('/projects/prepare',{folder,projectId,includePlan:false},AbortSignal.timeout(180000))).json()},
   async start({workspace,prompt,threadId,mode='work',effort,image,reviewer,onEvent=()=>{}}){
    restore();if(!pairToken)throw new Error('Pair the local companion first.');if(controller)throw new Error('A coding request is already running. Stop it before starting another.');controller=new AbortController();
    let reader;

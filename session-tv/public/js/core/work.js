@@ -37,18 +37,10 @@ function renderCoachLog(){return SessionTV.hooks.run('coach:render',arguments,()
   if(t&&typeOf(t)==='project'&&projMode(t)==='work')ppRender(t); // re-render the project panel when a reply finishes
 })}
 // plain text with fenced code blocks; AI coach's code blocks get a "Put in editor" button when the editor is open.
-// Project plan mode: ADD_TASK / EDIT_TASK lines become buttons under the reply.
-function fmtMsg(text,ai,planReply){
+function fmtMsg(text,ai){
   // retired project markup: <teach> tags show inline, sprint commands are dropped
   text=String(text).replace(/<\/?teach>/gi,'').replace(/^[ \t]*(SPRINT_GOAL|SPRINT_ADD):.*$/gim,'');
   if(!ai)return esc(text);
-  const acts=[];
-  if(planReply)text=text.replace(/`{3,}[\s\S]*?(?:`{3,}|$)|^[ \t]*(ADD_TASK|EDIT_TASK):[ \t]*(.+)$/gim,(match,kind,rest)=>{
-    if(!kind||acts.length>=20)return match;
-    const fields=rest.split('|').map(value=>value.trim());
-    if(kind.toUpperCase()==='ADD_TASK'?fields.length>2||!fields[0]:fields.length<2||fields.length>3||!fields[0]||!fields[1])return match;
-    acts.push([kind.toUpperCase(),fields]);return '';
-  }).replace(/\n{3,}/g,'\n\n').trim();
   const markdown=text.replace(/([.!?])(?=#{1,6}\s)/g,'$1\n\n');
   let html=DOMPurify.sanitize(marked.parse(markdown,{gfm:true,breaks:true}),{
     ALLOWED_TAGS:['p','br','strong','em','del','h1','h2','h3','h4','h5','h6','ul','ol','li','blockquote','pre','code','table','thead','tbody','tr','th','td','a','hr'],
@@ -56,7 +48,7 @@ function fmtMsg(text,ai,planReply){
   });
   html=html.replace(/<table>/g,'<div class="markdown-table"><table>').replace(/<\/table>/g,'</table></div>');
   html=html.replace(/<pre>/g,(ai&&WS.ed?'<button type="button" class="use-code" data-usecode data-write>Put in editor ↗</button>':'')+'<pre class="code">');
-  return '<div class="markdown-body">'+html+'</div>'+(planReply?projectActions(acts,planReply):'');
+  return '<div class="markdown-body">'+html+'</div>';
 }
 
 async function sendCoach(text,show){return SessionTV.hooks.run('coach:send',arguments,async(text,show)=>{

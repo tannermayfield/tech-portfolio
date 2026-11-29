@@ -204,7 +204,7 @@ test('Sign in offers only email and password or Google',async()=>{
  }finally{dom.window.close()}
 });
 
-test('linked projects prepare three chats, appear in the menu, and chat only in the work screen',async()=>{
+test('linked projects prepare Apply and Work chats, appear in the menu, and chat only in the work screen',async()=>{
  const {dom,w,errors}=await boot();
  try {
   w.SessionWorkspace={...w.SessionWorkspace,mode:'private'};
@@ -228,7 +228,7 @@ test('linked projects prepare three chats, appear in the menu, and chat only in 
   await until(()=>!create.open);
   assert.equal(w.eval('tasks.length'),0);
   assert.equal(w.eval("gdProjects().includes('Example project')"),true);
-  assert.equal(w.SessionProjectChats.entry('Example project').chats.length,3);
+  assert.equal(w.SessionProjectChats.entry('Example project').chats.length,2);
   assert.match(w.document.querySelector('.project-table-row').textContent,/Example project/);
   w.SessionProjectChats.open('Example project');
   assert.equal(w.document.querySelector('#project-manage textarea'),null);
@@ -248,20 +248,16 @@ test('linked projects prepare three chats, appear in the menu, and chat only in 
   assert.match(w.document.getElementById('coach-log').textContent,/A small hint/);
   const input=w.document.getElementById('coach-input');
   const selectMode=mode=>w.document.querySelector('[data-pmode="'+mode+'"]').click();
+  assert.deepEqual(Array.from(w.document.querySelectorAll('[data-pmode]'),button=>button.dataset.pmode),['apply','work']);
   input.value='Apply draft';
-  selectMode('plan');
+  selectMode('work');
   assert.equal(input.value,'');
-  input.value='Plan draft';
+  input.value='Work draft';
   assert.doesNotMatch(w.document.getElementById('coach-log').textContent,/A small hint/);
   selectMode('apply');
   assert.equal(input.value,'Apply draft');
   assert.match(w.document.getElementById('coach-log').textContent,/A small hint/);
   assert.equal(w.document.querySelector('.project-chat-heading'),null);assert.equal(w.document.querySelector('#project-reasoning'),null);
-  selectMode('work');
-  assert.equal(input.value,'');
-  input.value='Work draft';
-  selectMode('plan');
-  assert.equal(input.value,'Plan draft');
   selectMode('work');
   assert.equal(input.value,'Work draft');
   assert.match(w.document.getElementById('project-effort-button').textContent,/Medium/);
@@ -272,29 +268,12 @@ test('linked projects prepare three chats, appear in the menu, and chat only in 
   assert.match(w.document.getElementById('project-effort-button').textContent,/High/);
   w.openSettings();w.closeSheets();w.renderWork();assert.match(w.document.getElementById('project-effort-button').textContent,/Medium/);
   expectedEffort='medium';await w.sendCoach('Continue with the default');
-  selectMode('plan');
-  assert.equal(input.value,'Plan draft');
-  assert.equal(w.document.getElementById('project-reasoning'),null);
-  expectedMode='plan';expectedEffort='low';await until(()=>w.document.getElementById('coach-form').dataset.providerReady==='true');
-  w.SessionCompanion.start=async({mode,prompt,onEvent})=>{
-   assert.equal(mode,'plan');assert.match(prompt,/ADD_TASK: title \| goal/);
-   onEvent({method:'item/agentMessage/delta',params:{delta:'ADD_TASK: Draft the outline | List the main sections'}});
-   onEvent({method:'turn/completed',params:{turn:{status:'completed'}}});
-  };
-  await w.sendCoach('Add an outline task to the backlog');
-  assert.equal(w.eval('tasks.length'),0,'the proposal waits for a click');
-  const proposal=w.document.querySelector('#coach-log [data-pact]');
-  assert.equal(proposal.textContent,'+ Add task');
-  proposal.click();proposal.click();
-  await until(()=>w.eval("tasks.some(task=>task.title==='Draft the outline')"));
-  assert.equal(w.eval("tasks.filter(task=>task.title==='Draft the outline'&&task.course==='Example project').length"),1);
-  assert.match(w.document.getElementById('pp-body').textContent,/Draft the outline/);
-  w.renderWork();
-  assert.equal(w.document.querySelector('#coach-log [data-pact]').disabled,true);
+  const backlogInput=w.document.getElementById('pp-new');
+  backlogInput.value='Draft the outline';
+  backlogInput.dispatchEvent(new w.KeyboardEvent('keydown',{key:'Enter',cancelable:true}));
+  await until(()=>w.SessionProjectBacklogs.items('Example project').some(row=>row.task.title==='Draft the outline'));
   const linked=w.SessionProjectBacklogs.items('Example project').find(row=>row.task.title==='Draft the outline').task;
-  await w.SessionProjectBacklogs.assign('Example project',linked.id);
-  await w.SessionProjectBacklogs.assign('Example project',linked.id);
-  selectMode('work');
+  assert.equal(linked.projectAssignee,'ai');
   assert.equal(w.document.querySelector('.task-review'),null);
   const pick=w.document.querySelector('[aria-label="Select Draft the outline"]');
   pick.click();assert.equal(pick.textContent,'Selected');assert.equal(pick.getAttribute('aria-pressed'),'true');
@@ -506,23 +485,41 @@ test('class edits appear immediately and another class remains editable while sa
  }finally{dom.window.close()}
 });
 
-test('project assignment board replaces sprint setup and routes Me and Codex backlogs persistently',async()=>{
- const {dom,w}=await boot();try{await w.eval("db.doc('tasks/board-one').set({track:'project',title:'Board task',course:'Test board',status:'todo',order:1})");w.eval("globalThis.boardTask=tasks.find(t=>typeOf(t)==='project');current.active=boardTask.id;current.mood='project';projectPanel(boardTask,boardTask.course,'plan')");const name=w.boardTask.course,id=w.boardTask.id;
- assert.equal(w.document.getElementById('pp-title').textContent,'Assign tasks');assert.equal(w.document.getElementById('pp-create'),null);assert.equal(w.SessionProjectBacklogs.items(name).find(row=>row.task.id===id).who,'');await w.SessionProjectBacklogs.assign(name,id);assert.equal(w.SessionProjectBacklogs.items(name).find(row=>row.task.id===id).who,'me');w.eval('projectPanel(boardTask,boardTask.course,"apply")');assert.equal(w.document.getElementById('pp-title').textContent,'Apply backlog');assert(w.document.querySelector('.project-task-table [data-iid="'+id+'"]'));assert.equal(w.document.querySelector('.project-task-table input[type="checkbox"]'),null);w.eval('projectPanel(boardTask,boardTask.course,"work")');assert.equal(w.document.querySelector('.project-task-table [data-iid="'+id+'"]'),null);await w.SessionProjectBacklogs.assign(name,id);w.eval('projectPanel(boardTask,boardTask.course,"work")');assert(w.document.querySelector('.project-task-table [data-iid="'+id+'"]'));assert.equal(w.document.querySelector('.project-task-table input[type="checkbox"]'),null);await w.SessionProjectBacklogs.assign(name,id);assert.equal(w.SessionProjectBacklogs.items(name).find(row=>row.task.id===id).who,'');w.eval('current.projModes={[boardTask.course]:"plan"};renderWork()');const input=w.document.getElementById('pp-new'),form=w.document.getElementById('project-task-create');
- assert.equal(input.tagName,'TEXTAREA');assert.equal(form.querySelector('button'),null);
- assert.equal(form.previousElementSibling.className,'pp-mid');
- input.focus();input.value='New unassigned task';input.setSelectionRange(4,8);
- Object.defineProperty(input,'scrollHeight',{value:72,configurable:true});
- input.dispatchEvent(new w.Event('input'));assert.equal(input.style.height,'74px');
- w.eval('projectPanel(boardTask,boardTask.course,"plan")');
- assert.equal(w.document.activeElement,input);assert.equal(w.document.getElementById('pp-new'),input);
- assert.equal(input.selectionStart,4);assert.equal(input.selectionEnd,8);
- input.dispatchEvent(new w.KeyboardEvent('keydown',{key:'Enter',isComposing:true,cancelable:true}));
- assert.equal(w.SessionProjectBacklogs.items(name).some(row=>row.task.title==='New unassigned task'),false);
- input.dispatchEvent(new w.KeyboardEvent('keydown',{key:'Enter',cancelable:true}));
- await until(()=>input.value==='');
- await until(()=>w.SessionProjectBacklogs.items(name).some(row=>row.task.title==='New unassigned task'));
- assert.equal(w.document.activeElement,input);assert.equal(w.SessionProjectBacklogs.items(name).find(row=>row.task.title==='New unassigned task').who,'');
+test('Apply and Work add tasks to their own backlogs and keep the pinned form focused',async()=>{
+ const {dom,w}=await boot();
+ try{
+  await w.eval("db.doc('tasks/board-one').set({track:'project',title:'Previously unassigned',course:'Test board',status:'todo',order:1})");
+  w.eval("current.active='board-one';current.mood='project';current.projModes={'Test board':'plan'};renderWork()");
+  const input=w.document.getElementById('pp-new'),form=w.document.getElementById('project-task-create');
+  const titles=()=>w.document.getElementById('pp-body').textContent;
+  const rows=()=>w.SessionProjectBacklogs.items('Test board');
+  assert.equal(w.document.getElementById('pp-title').textContent,'Apply backlog');
+  assert.match(titles(),/Previously unassigned/);
+  assert.equal(form.previousElementSibling.className,'pp-mid');
+  assert.equal(form.querySelector('button'),null);
+  input.focus();input.value='New Apply task';input.setSelectionRange(4,8);
+  Object.defineProperty(input,'scrollHeight',{value:72,configurable:true});
+  input.dispatchEvent(new w.Event('input'));assert.equal(input.style.height,'74px');
+  w.renderWork();
+  assert.equal(w.document.activeElement,input);
+  assert.equal(w.document.getElementById('pp-new'),input);
+  assert.equal(input.selectionStart,4);assert.equal(input.selectionEnd,8);
+  input.dispatchEvent(new w.KeyboardEvent('keydown',{key:'Enter',isComposing:true,cancelable:true}));
+  assert.equal(rows().some(row=>row.task.title==='New Apply task'),false);
+  w.document.querySelector('[data-pmode=work]').click();
+  assert.equal(input.value,'');assert.doesNotMatch(titles(),/Previously unassigned/);
+  input.value='New Work task';
+  w.document.querySelector('[data-pmode=apply]').click();
+  assert.equal(input.value,'New Apply task');
+  input.dispatchEvent(new w.KeyboardEvent('keydown',{key:'Enter',cancelable:true}));
+  await until(()=>input.value==='');
+  assert.equal(rows().find(row=>row.task.title==='New Apply task').who,'me');
+  w.document.querySelector('[data-pmode=work]').click();
+  assert.equal(input.value,'New Work task');
+  input.dispatchEvent(new w.KeyboardEvent('keydown',{key:'Enter',cancelable:true}));
+  await until(()=>input.value==='');
+  assert.equal(rows().find(row=>row.task.title==='New Work task').who,'ai');
+  assert.match(titles(),/New Work task/);assert.doesNotMatch(titles(),/New Apply task/);
  }finally{dom.window.close()}
 });
 

@@ -208,7 +208,7 @@ export function createCompanion({origin='https://tannermayfield.dev',supabaseUrl
      const cwd=await folders.authorized(body.folder);
      bridge=bridgeFactory({executable,home,cwd});
      await bridge.initialize();
-     json(res,200,await folders.prepare(cwd,bridge,body.projectId));
+     json(res,200,await folders.prepare(cwd,bridge,body.projectId,body.includePlan!==false));
     } catch(error) {throw error.status?error:failure(503,error.message||'Project preparation failed. Try again.')}
     finally {bridge?.stop();operation=false}
    }

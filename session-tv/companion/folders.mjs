@@ -145,18 +145,19 @@ export function folderStore({configPath,initialWorkspaces,home,pickFolder=pickWi
   },
   async authorized(value) {const folder=await validateFolder(value,home,configPath?[path.dirname(configPath)]:[]);if(!workspaces.includes(folder))throw failure(403,'Choose this folder with the computer folder picker first.');return folder;},
   async open(value){const folder=await this.authorized(value);await openFolder(folder);return {opened:true};},
-  async prepare(value,bridge,projectId) {
+  async prepare(value,bridge,projectId,includePlan=true) {
    const folder=await this.authorized(value);
    return serialized(async()=>{
     const records=threadsPath?await readJSON(threadsPath,{}):memoryThreads;
     const key=JSON.stringify([projectId||folder,folder]);
     const chats=records[key]||(!projectId?records[folder]:null)||{};
-    for(const mode of ['plan','apply','work']) {
+    const modes=includePlan?['plan','apply','work']:['apply','work'];
+    for(const mode of modes) {
      chats[mode]=await bridge.prepare(folder,mode,chats[mode]);
      records[key]=chats;
      if(threadsPath)await atomicJSON(threadsPath,records);else memoryThreads=records;
     }
-    return {folder,chats:Object.entries(chats).filter(([mode])=>['plan','apply','work'].includes(mode)).map(([mode,threadId])=>({mode,threadId}))};
+    return {folder,chats:modes.map(mode=>({mode,threadId:chats[mode]}))};
    });
   }
  };

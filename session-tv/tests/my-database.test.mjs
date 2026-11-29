@@ -113,7 +113,7 @@ test('Apply tasks can be marked done and given skills, and project copy never sa
   await until(()=>w.eval("T('ap-one').status")==='done');
   assert.deepEqual(Array.from(w.eval("projectSkills('Apply project')")),['CSS grid']);
   w.eval("projectPanel(T('ap-one'),'Apply project','apply')");assert.equal(w.document.querySelector('[aria-label="Mark not done: Build page"]').textContent,'Done ✓');
-  for(const mode of ['plan','apply','work']){
+  for(const mode of ['apply','work']){
    w.eval(`current.projModes['Apply project']='${mode}';projectPanel(T('ap-one'),'Apply project','${mode}')`);
    assert.doesNotMatch(w.document.getElementById('pp').textContent,/sprint/i);
    assert.doesNotMatch(w.eval("projectIntro(T('ap-one'))+projectCtx(T('ap-one'))"),/sprint|scrum/i);

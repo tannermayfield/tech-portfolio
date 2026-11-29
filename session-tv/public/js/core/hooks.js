@@ -24,7 +24,7 @@
   'subs:list':'subsOf(kind): the sub-channels of a section (class courses, skill categories, projects) are listed.',
   'theme:pick':'pickTheme(section): the cutscene theme for a section is chosen. Wrap it to return a different theme.',
   'song:render':'renderSong(): the song plate beside the speaker is drawn.',
-  'project:panel':'projectPanel(task, name, mode): the project side panel body was drawn for plan, apply or work mode.'
+  'project:panel':'projectPanel(task, name, mode): the project side panel body was drawn for Apply or Work mode.'
  };
  const layers=new Map(Object.keys(points).map(name=>[name,[]]));
  function list(name){const found=layers.get(name);if(!found)throw new Error('Unknown SessionTV hook "'+name+'". Add it to core/hooks.js first.');return found}

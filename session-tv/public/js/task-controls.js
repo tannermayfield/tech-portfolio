@@ -95,7 +95,6 @@
   }
  }
  function enhance(name,mode){if(queue&&(mode!=='work'||name!==queue.name||!active(name)))pause();const rows=SessionProjectBacklogs.items(name),body=$('pp-body');
-  if(mode==='plan')return;
   if(mode==='work')workControls(name,body);
   else for(const li of body.querySelectorAll('[data-iid]')){
    const row=rows.find(row=>row.task.id===li.dataset.iid);if(!row)continue;const task=row.task;
