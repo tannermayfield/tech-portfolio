@@ -142,5 +142,39 @@ export function createFlow({room, dispatch, getState, onState}) {
     dispatch({type: 'focus', id: object.id, restore: true, instant: true});
   }
 
+  // Coming back to the room puts keyboard focus on the menu entry for that area.
+  onState((state, prev, event) => {
+    if (event.type === 'arrived' && state.mode === 'room' && prev.focusId) {
+      document.querySelector(`#menu [data-area="${getObject(prev.focusId)?.area}"] .area-toggle`)?.focus({preventScroll: true});
+    }
+  });
+
   return {openFromUrl, leave};
+}
+
+// The area menu: one disclosure per area that has something to open, listing its objects.
+// Choosing one does exactly what clicking the object in the room does.
+export function renderMenu(nav, areas, {onChoose}) {
+  nav.replaceChildren();
+  for (const area of areas) {
+    const wrap = document.createElement('div');
+    wrap.className = 'area'; wrap.dataset.area = area.id;
+    const toggle = document.createElement('button');
+    toggle.type = 'button'; toggle.className = 'area-toggle chip'; toggle.textContent = area.label;
+    toggle.setAttribute('aria-expanded', 'false');
+    const list = document.createElement('ul');
+    list.id = `menu-${area.id}`; list.hidden = true;
+    toggle.setAttribute('aria-controls', list.id);
+    for (const object of area.objects) {
+      const item = document.createElement('li'), button = document.createElement('button');
+      button.type = 'button'; button.textContent = object.name; button.dataset.objectId = object.id;
+      button.addEventListener('click', () => { setOpen(false); onChoose(object); });
+      item.append(button); list.append(item);
+    }
+    const setOpen = open => { toggle.setAttribute('aria-expanded', String(open)); list.hidden = !open; };
+    toggle.addEventListener('click', () => setOpen(list.hidden));
+    wrap.addEventListener('focusout', event => { if (!wrap.contains(event.relatedTarget)) setOpen(false); });
+    wrap.append(toggle, list);
+    nav.append(wrap);
+  }
 }

@@ -57,5 +57,13 @@ a { color: var(--accent); }
 #app-newtab { margin-left: auto; }
 
 #menu { position: fixed; top: max(14px, env(safe-area-inset-top)); left: 16px; z-index: 30; display: flex; gap: 8px; align-items: flex-start; }
+#menu .area { position: relative; }
+#menu .area-toggle { font-size: 13px; }
+#menu .area-toggle::after { content: ""; width: .45em; height: .45em; margin-left: .15em; border: solid currentColor; border-width: 0 1.5px 1.5px 0; transform: translateY(-.15em) rotate(45deg); opacity: .7; }
+#menu .area-toggle[aria-expanded="true"]::after { transform: translateY(.1em) rotate(-135deg); }
+#menu ul { position: absolute; top: calc(100% + 6px); left: 0; margin: 0; padding: 6px; list-style: none; min-width: 11em;
+  background: var(--glass); border: 1px solid var(--line); border-radius: 14px; backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+#menu ul button { display: block; width: 100%; text-align: left; padding: .5em .7em; border: 0; border-radius: 9px; background: none; color: var(--ink); font: inherit; font-size: 14px; cursor: pointer; }
+#menu ul button:hover, #menu ul button:focus-visible { background: rgba(243, 236, 223, 0.1); outline: none; }
 
 @media (prefers-reduced-motion: reduce) { #app { transition: none; } }
