@@ -123,42 +123,6 @@ export const projects: Project[] = [
     },
   },
   {
-    slug: "skill-projects",
-    title: "AppliedLoop",
-    tagline: "Connects career goals to skills, learning, projects, and evidence.",
-    status: "In Development",
-    statusConfirmed: false,
-    tier: "featured",
-    order: 3,
-    lenses: ["fullstack", "data"],
-    stack: [], // TODO(Tanner)
-    links: {},
-    card: {
-      problem: "Students learn disconnected concepts in classes and tutorials with no system tying them to the career they want.",
-      built: "A full-stack app for tracking the path Career Goals → Skills → Learning → Projects → Evidence → Portfolio.",
-    },
-    study: {
-      problem:
-        "Students pick up many concepts across classes, tutorials, and projects, but nothing connects what they learn to the career they are aiming for.",
-      targetUser: "Students building toward a technical career who need to turn coursework into portfolio evidence.",
-      whyItMatters: "Recruiters hire on evidence. Learning that is never connected to a project or proof is easy to lose.",
-      productDecisions: [
-        "Model the whole chain (goal → skill → learning → project → evidence → portfolio) as connected data, not separate lists.",
-      ],
-      mvpScope: [
-        "Identify target careers",
-        "Determine needed skills",
-        "Track skill development",
-        "Connect skills to projects, and coursework to practical application",
-        "Store evidence of learning",
-      ],
-      dataModel:
-        "The domain is naturally relational: careers need skills, skills link to projects and learning, projects hold evidence.",
-      vision: ["Help users build stronger portfolio projects based on the gaps in their evidence."],
-      // TODO(Tanner): what is built today, stack, actual schema/ERD, screenshots, challenges, tradeoffs.
-    },
-  },
-  {
     slug: "language-learning",
     title: "Polybot",
     tagline: "AI-powered language learning built around personalization, not a copy of existing apps.",

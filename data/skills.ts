@@ -29,9 +29,9 @@ export const skillGroups: SkillGroup[] = [
     lens: "data",
     note: "Designing relational data structures and improving data processes.",
     skills: [
-      { name: "Relational Database Design", evidence: ["skill-projects"] },
-      { name: "Data Modeling", evidence: ["skill-projects"] },
-      { name: "ERDs", evidence: ["skill-projects"] },
+      { name: "Relational Database Design", evidence: [] },
+      { name: "Data Modeling", evidence: [] },
+      { name: "ERDs", evidence: [] },
       { name: "Data Analysis", evidence: ["airline-operations"] },
       { name: "Process Improvement", evidence: [] },
       { name: "Supabase", evidence: [] },
