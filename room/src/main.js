@@ -1,6 +1,6 @@
 // Boot: check WebGL, load the scene, then hand input to the room.
 import {initialState, reduce} from './state.js';
-import {dragLook, edgePan} from './look.js';
+import {clampLook, dragLook, edgePan} from './look.js';
 import {initialPower, powerStep, screenAt} from './power.js';
 import {createControls} from './controls3d.js';
 import {createScene} from './scene.js';
@@ -12,7 +12,9 @@ import {createFlow, renderMenu} from './ui.js';
 const $ = id => document.getElementById(id);
 const deg = d => (d * Math.PI) / 180;
 // Left and right only: there is nothing to see by tilting up to the ceiling or down to the floor.
-export const LOOK_LIMITS = {yawMin: deg(-70), yawMax: deg(70), pitchMin: 0, pitchMax: 0};
+// The view rests a little up from the TV (VIEW_PITCH above the spawn's line of sight to it).
+const VIEW_PITCH = deg(4);
+export const LOOK_LIMITS = {yawMin: deg(-70), yawMax: deg(70), pitchMin: VIEW_PITCH, pitchMax: VIEW_PITCH};
 
 let state = initialState, room = null;
 const listeners = new Set();
@@ -171,6 +173,7 @@ async function boot() {
   }
   if (contextLost) { dispatch({type: 'failed'}); return; }   // lost while loading: keep the notice
   addEventListener('resize', () => room.resize());
+  room.setLook(clampLook(room.getLook(), LOOK_LIMITS));   // start at the resting, slightly raised view
   lookInput = wireLook(stage);
   wirePicking(stage);
   wirePower();
