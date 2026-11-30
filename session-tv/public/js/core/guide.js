@@ -50,7 +50,7 @@ function skShort(t){return t.title} // full skill names: "Python (Data)" and "Py
 function gdFilt(){const subs=subsOf('skill');if(!subs.includes(TV.gFilter)){const a=T(current&&current.cur&&current.cur.skill);TV.gFilter=a&&subs.includes(catOf(a))?catOf(a):subs[0]}return TV.gFilter}
 function gdSkills(){const all=allChannels('skill'),f=gdFilt();return all.filter(t=>catOf(t)===f)}
 function gdProjects(){return subsOf('project').filter(p=>p!=='All')}
-function gdProjLine(p){const n=listFor('project',p).filter(task=>!task.projectChannel).length;return n?`${n} open task${n===1?'':'s'}`:'Apply · Work'}
+function gdProjLine(p){const n=listFor('project',p).filter(task=>!task.projectChannel).length;return n?`${n} open task${n===1?'':'s'}`:projectModes(p).map(([,label])=>label).join(' · ')}
 
 function gdInfoHTML(k){
   const sel=TV.gSel[k];
@@ -70,7 +70,7 @@ function gdInfoHTML(k){
   const ps=projectSkills(p);
   return `<div class="gd-sel"><div class="gd-t">${esc(p)}</div></div>
     <div class="gd-pskills">${ps.length?'Skills applied: '+esc(ps.join(', ')):'<span class="gd-psk none">No skills applied yet</span>'}</div>
-    <div class="gd-desc">${l.some(task=>!task.projectChannel)?`Open tasks: ${l.filter(task=>!task.projectChannel).length}`:'Apply and Work chats'}</div>
+    <div class="gd-desc">${l.some(task=>!task.projectChannel)?`Open tasks: ${l.filter(task=>!task.projectChannel).length}`:projectModes(sel).map(([,label])=>label).join(' · ')}</div>
     <div class="gd-acts"><button type="button" class="btn primary" data-act="tune">Work on it ▸</button></div>`;
 }
 function gdBindInfo(k){
@@ -135,12 +135,14 @@ function renderGuide(){return SessionTV.hooks.run('guide:render',arguments,()=>{
   }else{
     const opts=k==='skill'?gdSkills():gdProjects();
     const filt=k==='skill'?`<div class="gd-filt" role="group" aria-label="Category">${(gdFilt(),subsOf('skill')).map(c=>`<button type="button" data-filt="${esc(c)}" aria-pressed="${TV.gFilter===c}">${esc(c)}</button>`).join('')}</div>`:'';
-    const pills=opts.length?opts.map(o=>k==='skill'
+    const pill=o=>k==='skill'
       ?`<button type="button" class="gd-pill${o.id===TV.gSel.skill?' sel':''}" data-gid="${esc(o.id)}"${gdAgain(o.id===TV.gSel.skill)}><span class="pn">${esc(skShort(o))}</span><i class="lv">${lvlTag(o)}</i></button>`
-      :`<button type="button" class="gd-pill gd-proj${o===TV.gSel.project?' sel':''}" data-gid="${esc(o)}"${gdAgain(o===TV.gSel.project)}><span class="pn">${esc(o)}</span><small class="ps">${gdProjLine(o)}</small></button>`).join('')
-      :`<p class="gd-none">Nothing on demand here yet.</p>`;
-    body=`<div class="gd-menu">${filt}<div class="gd-pills${k==='project'?' gd-projs':''}" id="gd-pills">${pills}</div><div class="gd-more" id="gd-more"></div></div>`;
-    hint=k==='skill'?'Pick a skill to open its chat with AI coach':'Pick a project, then choose Apply or Work';
+      :`<button type="button" class="gd-pill gd-proj${o===TV.gSel.project?' sel':''}" data-gid="${esc(o)}"${gdAgain(o===TV.gSel.project)}><span class="pn">${esc(o)}</span><small class="ps">${gdProjLine(o)}</small></button>`;
+    const pills=k==='project'
+      ?PROJECT_TYPES.map(([type,label])=>`<section class="gd-project-group"><h3>${label}</h3><div class="gd-pills gd-projs">${opts.filter(name=>projectType(name)===type).map(pill).join('')||'<p class="gd-none">No projects yet.</p>'}</div></section>`).join('')
+      :opts.map(pill).join('')||'<p class="gd-none">Nothing on demand here yet.</p>';
+    body=`<div class="gd-menu">${filt}<div class="gd-pills${k==='project'?' gd-project-groups':''}" id="gd-pills">${pills}</div><div class="gd-more" id="gd-more"></div></div>`;
+    hint=k==='skill'?'Pick a skill to open its chat with AI coach':'Pick a project to open its chats';
   }
   g.innerHTML=`<button type="button" class="gd-x" id="gd-x">EXIT ✕</button>
     <div class="gd-top"><div class="gd-info"><div class="gd-brand"><span class="gd-logo">Session<b>TV</b></span><span class="gd-what">${what}</span><span class="gd-clock" id="gd-clock">${gdClock()}</span></div><div id="gd-info-sel" style="display:flex;flex-direction:column;gap:6px">${gdInfoHTML(k)}</div></div>

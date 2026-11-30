@@ -82,7 +82,7 @@
  }
  function selected() {
   const task = T(current?.active);
-  return task && typeOf(task) === 'project' ? {name:task.course || 'Project', mode:projMode(task), task} : null;
+  return task && typeOf(task) === 'project' && projMode(task)!=='client' ? {name:task.course || 'Project', mode:projMode(task), task} : null;
  }
  function modeChat(name, mode) { return entry(name).chats.find(chat => chat.mode === mode); }
  function completeChats(chats) {
@@ -92,16 +92,16 @@
   if (!result?.folder || !Array.isArray(result.chats) || !completeChats(result.chats)) throw new Error('Codex could not prepare the Apply and Work chats.');
   return result.chats.filter(chat=>MODES.includes(chat.mode)).map(chat => ({id:crypto.randomUUID(), mode:chat.mode, title:labels[chat.mode], folder:result.folder, threadId:chat.threadId, messages:[]}));
  }
- async function provision(name, folder, existing = false) {
+ async function provision(name, folder, existing = false, details = {}) {
   if (SessionWorkspace.mode !== 'private') throw new Error('Sign in to create projects.');
   if (!name.trim() || !folder) throw new Error('Enter a project name and choose a computer folder.');
   if (!existing && names().some(other => pslug(other) === pslug(name))) throw new Error('A project with that name already exists.');
   const result = await SessionCompanion.prepareProject(folder,pslug(name));
-  const chats = preparedChats(result);
+  const chats = preparedChats(result).filter(chat=>chat.mode==='apply'||(details.projectType||projectType(name))!=='evidence');
   const previous = entry(name);
   const oldChats = existing ? previous.chats.map(chat => ({...chat, archived:true})) : [];
   const value = {folder:result.folder, chats:[...chats, ...oldChats], ready:true};
-  const document = {...projData(name), name, computerFolder:result.folder, codingChats:value.chats, codingReady:true};
+  const document = {...projData(name), ...details, name, computerFolder:result.folder, codingChats:value.chats, codingReady:true};
   await db.doc('projects/' + pslug(name)).set(document);
   PROJ.data[pslug(name)] = document;
   save(name, value);
@@ -132,16 +132,18 @@
  }
  const manage = document.createElement('dialog');
  manage.id = 'project-manage'; manage.className = 'confirm-dlg'; manage.setAttribute('aria-labelledby','project-manage-title');
- manage.innerHTML = `<div class="local-panel"><div class="row spread"><h2 id="project-manage-title">Manage project</h2><button class="btn ghost" id="pm-close">Close</button></div><h3 id="pm-name"></h3><p id="pm-folder" class="project-folder-path"></p><div class="row"><button class="btn" id="pm-open">Open folder</button><button class="btn" id="pm-change" data-write>Choose another folder</button></div><h3>Codex chats</h3><ul id="pm-chats"></ul><button class="btn" id="pm-repair" data-write>Prepare starter chats</button><p role="status" id="pm-status"></p></div>`;
+ manage.innerHTML = `<div class="local-panel"><div class="row spread"><h2 id="project-manage-title">Manage project</h2><button class="btn ghost" id="pm-close">Close</button></div><h3 id="pm-name"></h3><p id="pm-folder" class="project-folder-path"></p><div class="row"><button class="btn" id="pm-open">Open folder</button><button class="btn" id="pm-change" data-write>Choose another folder</button></div><form id="pm-details" data-write><label>Project type <select name="projectType">${PROJECT_TYPES.map(([id,label])=>`<option value="${id}">${label}</option>`).join('')}</select></label><label>Project goal <textarea name="goal" maxlength="2000"></textarea></label><button class="btn" type="submit">Save project details</button></form><h3>Project chats</h3><ul id="pm-chats"></ul><button class="btn" id="pm-repair" data-write>Prepare starter chats</button><p role="status" id="pm-status"></p></div>`;
  document.body.appendChild(manage);
  function renderManage() {
-  const value = entry(managedProject);
   $('pm-name').textContent = managedProject;
-  $('pm-folder').textContent = value.folder || 'No computer folder linked';
-  $('pm-chats').replaceChildren(...MODES.map(mode => {
-   const li = document.createElement('li'); li.textContent = labels[mode] + (modeChat(managedProject,mode)?.threadId ? ' · Ready' : ' · Setup needed'); return li;
+  $('pm-folder').textContent = entry(managedProject).folder || 'No computer folder linked';
+  const details=$('pm-details');
+  details.elements.projectType.value=projectType(managedProject);
+  details.elements.goal.value=projData(managedProject).goal||'';
+  $('pm-chats').replaceChildren(...projectModes(managedProject).map(([mode,label]) => {
+   const li = document.createElement('li'); li.textContent = label + (mode==='client' ? ' · Uses ChatGPT' : modeChat(managedProject,mode)?.threadId ? ' · Ready' : ' · Setup needed'); return li;
   }));
-  $('pm-repair').hidden = completeChats(value.chats);
+  $('pm-repair').hidden = projectModes(managedProject).every(([mode])=>mode==='client'||modeChat(managedProject,mode)?.threadId);
  }
  function openManage(name) {
   if (SessionWorkspace.mode !== 'private') return toast('Sign in to manage projects.');
@@ -149,11 +151,21 @@
  }
  async function updateManaged(folder) {
   const controls = manage.querySelectorAll('button'); controls.forEach(button => button.disabled = true);
-  $('pm-status').textContent = 'Preparing Apply and Work chats…';
+  $('pm-status').textContent = 'Preparing project chats…';
   try { await provision(managedProject,folder,true); renderManage(); $('pm-status').textContent = 'Project ready. Previous chats are retained in your saved history.'; }
   catch(error) { $('pm-status').textContent = error.message; }
   finally { controls.forEach(button => button.disabled = false); renderManage(); }
  }
+ $('pm-details').onsubmit=async event=>{
+  event.preventDefault();
+  const name=managedProject,form=event.currentTarget,button=form.querySelector('button');
+  if(SessionWorkspace.mode!=='private'||button.disabled)return;
+  button.disabled=true;
+  try{
+   const saved=await projSave(name,{projectType:form.elements.projectType.value,goal:form.elements.goal.value.trim()});
+   if(saved&&managedProject===name){renderManage();renderWork();$('pm-status').textContent='Project details saved.';}
+  }finally{button.disabled=false;}
+ };
  $('pm-close').onclick = () => manage.close();
  $('pm-open').onclick = () => openFolder(managedProject, message => { $('pm-status').textContent = message; });
  $('pm-change').onclick = async () => {
@@ -168,18 +180,23 @@
  SessionTV.hooks.after('dbView:render', view => {
   if(view !== 'projects')return;
   const list = $('set-body').querySelector('.db-list');
-  list.innerHTML = `<div class="project-table"></div>`;
-  const table = list.firstElementChild;
+  list.replaceChildren();
+  const tables=new Map(PROJECT_TYPES.map(([type,label])=>{
+   const section=document.createElement('section'),heading=document.createElement('h3'),table=document.createElement('div');
+   heading.textContent=label;table.className='project-table';section.append(heading,table);list.append(section);
+   return [type,table];
+  }));
   for(const name of names()) {
+   const table=tables.get(projectType(name));
    const value = entry(name), totals = stats(name), row = document.createElement('div'); row.className = 'project-table-row';
    const label = document.createElement('strong'); label.textContent = name;
    const open = document.createElement('button'); open.type = 'button'; open.className = 'btn project-open-folder'; open.textContent = 'Open folder';
    open.title = value.folder || 'No computer folder linked yet'; open.onclick = () => openFolder(name);
-   const counters=document.createElement('div');counters.className='class-counters project-counters';for(const [count,caption] of [[totals.skills,'Skills Applied'],[totals.mine,'My Tasks Completed'],[totals.codex,'Codex Tasks Completed']]){const counter=document.createElement('span'),number=document.createElement('b'),label=document.createElement('small');number.textContent=count;label.textContent=caption;counter.append(number,label);counters.append(counter);}
+   const counters=document.createElement('div');counters.className='class-counters project-counters';for(const [count,caption] of [[totals.skills,'Skills Applied'],[totals.mine,'My Tasks Completed'],...(projectType(name)==='personal'?[[totals.codex,'Codex Tasks Completed']]:[])]){const counter=document.createElement('span'),number=document.createElement('b'),label=document.createElement('small');number.textContent=count;label.textContent=caption;counter.append(number,label);counters.append(counter);}
    const button = document.createElement('button'); button.className = 'btn'; button.dataset.write = ''; button.textContent = 'Manage'; button.onclick = () => openManage(name);
    const identity=document.createElement('div');identity.className='class-identity';identity.append(label,open);row.append(identity,counters,button); table.appendChild(row);
   }
-  if(!names().length) { const empty = document.createElement('p'); empty.className='db-empty'; empty.textContent='No projects yet.'; table.appendChild(empty); }
+  for(const table of tables.values())if(!table.children.length) { const empty = document.createElement('p'); empty.className='db-empty'; empty.textContent='No projects yet.'; table.appendChild(empty); }
  });
  const expandedCommands=new WeakMap();
  function renderReplyContent(content, message, working) {
@@ -350,7 +367,7 @@
  SessionTV.hooks.wrap('coach:send', (next, text, show, options) => sendProject(text, show, options, next));
  addEventListener('pagehide',()=>{if(running)save(running.name,running.value)});
  globalThis.SessionProjectChats = {
-  get busy(){return !!running},sendImage(text,show,image){return sendProject(text,show,{image})},async sendTask(name,prompt,effort,taskId){const active=selected();if(!active||active.name!==name||active.mode!=='work')return {sent:false,completed:false};return sendProject(prompt,prompt,{effort,taskId})},names, entry, channel, open:openManage, create:(name,folder)=>provision(name.trim(),folder),
+  get busy(){return !!running},sendImage(text,show,image){return sendProject(text,show,{image})},async sendTask(name,prompt,effort,taskId){const active=selected();if(!active||active.name!==name||active.mode!=='work')return {sent:false,completed:false};return sendProject(prompt,prompt,{effort,taskId})},names, entry, channel, open:openManage, create:(name,folder,details)=>provision(name.trim(),folder,false,details),
   timeTotals:()=>Object.fromEntries(names().map(name=>[name,totalTime(name,current?.timeOn)]))
  };
  if(current)renderWork();

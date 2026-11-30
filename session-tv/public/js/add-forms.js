@@ -12,7 +12,7 @@
   assignment: ['Add assignment', '<div class="assignment-class-field"><label for="assignment-course">Class</label><div class="assignment-skill-actions"><select id="assignment-course" name="course" required></select><button class="btn" type="button" data-new-assignment-class>+ Add class</button></div></div>' +field('Assignment title',text('title')) + field('Due date & time','<input name="dueAt" type="datetime-local">') + field('Points (optional)','<input name="points" type="number" min="0" step="any">') + '<div class="assignment-skill-field"><label for="assignment-skill-picker">Skills that apply</label><div class="assignment-skill-actions"><select id="assignment-skill-picker" aria-describedby="assignment-skill-summary"></select><button class="btn" type="button" data-new-assignment-skill>+ Add skill</button></div><p id="assignment-skill-summary" class="small" aria-live="polite">No skills selected</p></div>'],
   skill: ['Add skill', field('Skill name',text('title')) + field('Category','<select name="category" required></select>')],
   tool: ['Add tool', field('Skill','<select name="course" required></select>') + field('Tool name',text('title')) + field('Level','<select name="level"><option value="1">New</option><option value="2">Learned</option><option value="3">Experienced</option><option value="4">Mastered</option></select>') + field('Learning goal',text('goal',false))],
-  project: ['Create project', field('Project name',text('name')) + field('Computer folder','<div class="project-folder-picker"><output name="folder-display">No folder selected</output><input name="folder" type="hidden"><button type="button" class="btn" data-pick-folder>Choose a folder</button></div>')]
+  project: ['Create project', field('Project name',text('name')) + field('Project type',`<select name="projectType">${PROJECT_TYPES.map(([id,label])=>`<option value="${id}">${label}</option>`).join('')}</select>`) + field('Project goal','<textarea name="goal" maxlength="2000"></textarea>') + field('Computer folder','<div class="project-folder-picker"><output name="folder-display">No folder selected</output><input name="folder" type="hidden"><button type="button" class="btn" data-pick-folder>Choose a folder</button></div>')]
 
  };
  for (const [kind,[title,fields]] of Object.entries(definitions)) {
@@ -41,8 +41,8 @@
     if(SessionWorkspace.mode === 'demo')throw new Error('Sign in to save records.');
     if(kind === 'project') {
      if(!values.name || !values.folder)throw new Error('Enter a project name and choose a computer folder.');
-     dialog.querySelector('[role=status]').textContent='Preparing Apply and Work chats…';
-     await SessionProjectChats.create(values.name,values.folder);
+     dialog.querySelector('[role=status]').textContent='Preparing project chats…';
+     await SessionProjectChats.create(values.name,values.folder,{projectType:values.projectType,goal:values.goal});
     } else if(kind === 'skill') {
      SessionSkills.addSkill(values.title,values.category);
      if(returnToAssignment){assignmentSkills.add(values.title);refreshSkills();}

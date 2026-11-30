@@ -33,7 +33,7 @@
  async function attach(list){
   if(!privateUser())return;
   const key=context,selected=Array.from(list||[]);
-  const isImage=file=>state().section==='project'&&imageTypes.has(file.type);
+  const isImage=file=>state().section==='project'&&state().mode!=='client'&&imageTypes.has(file.type);
   if(selected.some(file=>!isImage(file)&&!extensions.has(file.name.split('.').pop().toLowerCase())))return notify('Attach text or code files, or PNG, JPEG and WebP images in project chats.');
   const images=selected.filter(isImage),texts=selected.filter(file=>!isImage(file));
   if(images.length+files.filter(file=>file.image).length>1||images.some(file=>file.size>imageLimit))return notify('Attach one image up to 2 MB per message.');
@@ -94,7 +94,7 @@
    const bottom=document.createElement('div');bottom.className='composer-bottom';const left=document.createElement('div');left.className='composer-left';const right=document.createElement('div');right.className='composer-right';bottom.append(left,right);
    const area=document.createElement('div');area.className='composer-attachments';area.hidden=true;const status=document.createElement('span');status.id='composer-status';status.className='sr-only';status.setAttribute('role','status');
    const picker=document.createElement('input');picker.type='file';picker.multiple=true;picker.accept=[...extensions].map(ext=>'.'+ext).join(',');picker.hidden=true;picker.id='composer-files';picker.onchange=()=>{attach(picker.files);picker.value=''};
-   const plus=button('+','Attach text or code files, up to 10 KB total');plus.className='composer-plus';plus.innerHTML='<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 4v16M4 12h16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';plus.title='Attach text or code files · 10 KB total';plus.onclick=()=>{picker.accept=[...[...extensions].map(ext=>'.'+ext),...(state().section==='project'?imageTypes:[])].join(',');picker.click()};
+   const plus=button('+','Attach text or code files, up to 10 KB total');plus.className='composer-plus';plus.innerHTML='<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path d="M12 4v16M4 12h16" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>';plus.title='Attach text or code files · 10 KB total';plus.onclick=()=>{picker.accept=[...[...extensions].map(ext=>'.'+ext),...(state().section==='project'&&state().mode!=='client'?imageTypes:[])].join(',');picker.click()};
    const permission=button(approvalLabel());permission.className='composer-access';permission.setAttribute('aria-controls','composer-access-popup');permission.setAttribute('aria-expanded','false');permission.onclick=()=>access(permission);
    left.append(plus,permission);form.append(area,main,bottom,picker,status);
   }
@@ -103,7 +103,8 @@
   const work=info.section==='project'&&info.mode==='work';form.classList.toggle('composer-work',work);form.dataset.composerSection=info.section;
   const plus=left.querySelector('.composer-plus'),permission=left.querySelector('.composer-access');if(plus.hidden!==!privateUser())plus.hidden=!privateUser();if(permission.textContent!==approvalLabel()){permission.textContent=approvalLabel();permission.setAttribute('aria-label',approvalLabel());}const hideAccess=!work||!privateUser();if(permission.hidden!==hideAccess)permission.hidden=hideAccess;
   let thinking=right.querySelector('.composer-study-effort');
-  if(info.section!=='project'){
+  const usesStudy=info.section!=='project'||info.mode==='client';
+  if(usesStudy){
    if(!thinking){thinking=document.createElement('select');thinking.className='composer-study-effort';thinking.setAttribute('aria-label','Thinking effort');for(const [value,label] of [['medium','Medium']]){const option=document.createElement('option');option.value=value;option.textContent=label;thinking.append(option)}right.prepend(thinking)}
    const source=globalThis.SessionStudyChats?.state,study=typeof source==='function'?source():source;thinking.value='medium';thinking.disabled=true;thinking.title='Medium thinking';if(thinking.hidden)thinking.hidden=false;
   }else if(thinking&&!thinking.hidden)thinking.hidden=true;
@@ -111,16 +112,16 @@
   const speech=form.querySelector('.speech-controls');if(speech&&speech.parentElement!==right)right.append(speech);
   if(send.parentElement!==right)right.append(send);else if(send.nextElementSibling&&!send.nextElementSibling.matches('#project-stop'))right.append(send);
     const stop=form.querySelector('#project-stop');if(stop&&stop.parentElement!==right)right.append(stop);
-  const studySource=globalThis.SessionStudyChats?.state,study=typeof studySource==='function'?studySource():studySource,busy=info.section==='project'?!!stop&&!stop.hidden:!!study?.busy;
+  const studySource=globalThis.SessionStudyChats?.state,study=typeof studySource==='function'?studySource():studySource,busy=usesStudy?!!study?.busy:!!stop&&!stop.hidden;
   const typed=!!input.value.trim()||files.length>0,kind=busy?'stop':typed?'send':'voice';
   if(send.dataset.composerDisabled===undefined||String(send.disabled)!==send.dataset.composerDisabled)send.dataset.composerProviderDisabled=String(send.disabled);
-  const disabled=busy?false:!typed?true:info.section!=='project'?!study?.ready:form.dataset.providerReady!==undefined?form.dataset.providerReady!=='true':send.dataset.composerProviderDisabled==='true';
+  const disabled=busy?false:!typed?true:usesStudy?!study?.ready:form.dataset.providerReady!==undefined?form.dataset.providerReady!=='true':send.dataset.composerProviderDisabled==='true';
   if(send.disabled!==disabled)send.disabled=disabled;send.dataset.composerDisabled=String(disabled);
   const label=busy?'Stop response':typed?'Send message':'Voice mode coming soon';send.setAttribute('aria-label',label);send.title=label;send.classList.toggle('composer-future-voice',kind==='voice');
   if(send.dataset.composerKind!==kind){send.dataset.composerKind=kind;send.innerHTML=kind==='stop'?'<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2" fill="currentColor"/></svg>':kind==='voice'?'<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path d="M4 10v4m4-8v12m4-15v18m4-15v12m4-8v4" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>':'<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path d="M12 19V5M5 12l7-7 7 7" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>'}
   if(!send.dataset.composerClick){send.dataset.composerClick='true';send.addEventListener('click',event=>{
-   const section=state().section,study=globalThis.SessionStudyChats?.state,stop=form.querySelector('#project-stop');const busy=section==='project'?!!stop&&!stop.hidden:!!study?.busy;
-   if(busy){event.preventDefault();event.stopImmediatePropagation();if(section==='project')globalThis.SessionCompanion?.cancel();else globalThis.SessionStudyChats?.stop();return}
+   const {section,mode}=state(),project=section==='project'&&mode!=='client',study=globalThis.SessionStudyChats?.state,stop=form.querySelector('#project-stop');const busy=project?!!stop&&!stop.hidden:!!study?.busy;
+   if(busy){event.preventDefault();event.stopImmediatePropagation();if(project)globalThis.SessionCompanion?.cancel();else globalThis.SessionStudyChats?.stop();return}
    if(!input.value.trim()&&!files.length){event.preventDefault();event.stopImmediatePropagation()}
   },true);input.addEventListener('input',()=>{if(draftChat!==undefined)saveDraft(draftChat,input.value);schedule()})}  chips();
  }

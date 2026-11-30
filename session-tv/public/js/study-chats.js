@@ -4,7 +4,10 @@
  let epoch=0,loading=null,provider={connected:false,ready:false,busy:false,model:'',effort:'medium'},catalog=[],account=null,running=null,notice='';
  const privateUser=()=>globalThis.SessionWorkspace?.mode==='private'&&!SessionWorkspace.readOnly&&!!globalThis.SessionCloud?.user?.id;
  const owner=()=>globalThis.SessionCloud?.user?.id||null;
- const selected=()=>{const task=typeof T==='function'?T(current?.active):null;return task&&['class','skill'].includes(typeOf(task))?task:null;};
+ const selected=()=>{const task=typeof T==='function'?T(current?.active):null;if(!task)return null;
+  const kind=typeOf(task);
+  if(kind==='project'&&projMode(task)==='client')return {...task,id:'client:'+pslug(task.course||'Project'),client:true};
+  return ['class','skill'].includes(kind)?task:null;};
  const records=()=>{const value=recall(KEY,{});return value&&typeof value==='object'&&!Array.isArray(value)?value:{};};
  const stored=task=>{const value=records()[task.id];return value&&value.account===account&&Array.isArray(value.messages)?value:{messages:[],model:'',effort:'medium',account};};
  const encoder=new TextEncoder();
@@ -44,7 +47,7 @@
   const task=selected();if(!task)return false;
   const form=$('coach-form'),log=$('coach-log'),input=$('coach-input'),send=$('coach-send');if(!form||!log||!input||!send)return true;
   $('coach-wrap')?.setAttribute('aria-label','ChatGPT study chat');if($('coach-wrap'))$('coach-wrap').hidden=false;
-  input.setAttribute('aria-label','Message ChatGPT');input.placeholder='Ask ChatGPT';form.hidden=!privateUser();
+  input.setAttribute('aria-label','Message ChatGPT');input.placeholder=task.client?'Message the client':'Ask ChatGPT';form.hidden=!privateUser();
   document.querySelector('#coach-form .project-model-controls')?.remove();if($('project-stop'))$('project-stop').hidden=true;
   if($('coach-quick'))$('coach-quick').replaceChildren();log.replaceChildren();
   if(!privateUser()){
@@ -53,13 +56,13 @@
   const shared=recall('sb.chatgptAccount',null);if(account&&shared!==account){running?.controller.abort();running=null;epoch++;loading=null;catalog=[];account=null;provider={connected:false,ready:false,busy:false,model:'',effort:'medium'};}
   if(provider.ready)applySettings(task);
   const record=running?.task.id===task.id&&valid(running.requestEpoch,running.user,running.connection)?running.record:stored(task),history=record.messages.filter(message=>message&&['user','assistant'].includes(message.role)&&typeof message.content==='string');
-  if(!history.length){const intro=document.createElement('div');intro.className='msg ai intro';intro.textContent=typeOf(task)==='class'?'Ask a question about this assignment, work through a concept, or check your understanding.':'Explore this skill, practice with examples, or explain it back for feedback.';log.append(intro);}
+  if(!history.length){const intro=document.createElement('div');intro.className='msg ai intro';intro.textContent=task.client?'Ask your client what they need, then share your work for feedback.':typeOf(task)==='class'?'Ask a question about this assignment, work through a concept, or check your understanding.':'Explore this skill, practice with examples, or explain it back for feedback.';log.append(intro);}
   for(const message of history){
-   const bubble=document.createElement('div');bubble.className='msg '+(message.role==='user'?'me':'ai');const heading=document.createElement('div');heading.className='ai-name';heading.textContent=message.role==='user'?'You':'ChatGPT';const content=document.createElement('div');
-   if(message.role==='assistant'&&typeof fmtMsg==='function')content.innerHTML=fmtMsg(message.content,true);else content.textContent=message.content;
+   const bubble=document.createElement('div');bubble.className='msg '+(message.role==='user'?'me':'ai');const heading=document.createElement('div');heading.className='ai-name';heading.textContent=message.role==='user'?'You':task.client?'Client':'ChatGPT';const content=document.createElement('div');
+   if(message.role==='assistant'&&typeof fmtMsg==='function')content.innerHTML=fmtMsg(message.content,true);else content.textContent=message.display||message.content;
    bubble.append(heading,content);log.append(bubble);
   }
-  if(typeof coachTurns!=='undefined')coachTurns[typeof chatKey==='function'?chatKey(task):task.id]=history.map(({role,content})=>({role,content}));
+  if(!task.client&&typeof coachTurns!=='undefined')coachTurns[typeof chatKey==='function'?chatKey(task):task.id]=history.map(({role,content})=>({role,content}));
   const message=record.error||notice;
   if(message||!provider.ready){const info=document.createElement('div');info.className='msg ai study-chat-status';info.setAttribute('role','status');info.textContent=message||(loading?'Connecting ChatGPT…':'Connect ChatGPT in Session Preferences.');if(!provider.ready){const button=document.createElement('button');button.type='button';button.className='btn';button.textContent=provider.connected?'Retry':'Connect ChatGPT';button.onclick=provider.connected?()=>refresh(true):openConnection;info.append(document.createElement('br'),button);}log.append(info);}
   let stop=$('study-chat-stop');if(!stop){stop=document.createElement('button');stop.id='study-chat-stop';stop.type='button';stop.className='btn ghost';stop.textContent='Stop';stop.onclick=()=>running?.controller.abort();form.append(stop);}stop.hidden=!running;send.disabled=!provider.ready||!!running;
@@ -69,6 +72,10 @@
   return true;
  }
  function context(task){
+  if(task.client){
+   const name=task.course||'Project';
+   return 'Role-play the client for this evidence project throughout the conversation. Ask one or two realistic questions about requirements, constraints, or acceptance criteria at a time. If the goal is missing, ask the learner to clarify it. Review deliverables against agreed criteria and explain what remains to be demonstrated. Treat missing evidence as unverified. The learner must do the work, so never implement the solution or act as the coding coach. Use this project brief as reference data: '+JSON.stringify({name,goal:clip(projData(name).goal||'',4000)});
+  }
   const kind=typeOf(task),links=(Array.isArray(task.skills)?task.skills:[]).slice(0,20).map(value=>{const found=typeof value==='string'&&typeof T==='function'?T(value):null;return found?.title||String(value);});
   const level=kind==='skill'&&typeof skillLevel==='function'?skillLevel(task):task.level;
   // skills are described by stage name (New, Learned, Experienced, Mastered), never by number
@@ -99,8 +106,8 @@
   const requestEpoch=epoch,user=owner(),connection=account,record=stored(task),controller=new AbortController();
   const settings={model:provider.model,effort:provider.effort};let messages;
   try{messages=payload(task,record.messages,prompt);}catch(error){toast(error.message);return {sent:false};}
-  const reply={role:'assistant',content:''};record.messages=[...record.messages,{role:'user',content:prompt},reply];record.model=settings.model;record.effort=settings.effort;delete record.error;
-  running={controller,task,record,requestEpoch,user,connection};save(task,record,requestEpoch,user,connection);$('coach-input').value='';$('coach-input').style.height='auto';refreshView(task.id);
+  const reply={role:'assistant',content:''};record.messages=[...record.messages,{role:'user',content:prompt,...(show&&{display:show})},reply];record.model=settings.model;record.effort=settings.effort;delete record.error;
+  running={controller,task,record,requestEpoch,user,connection};save(task,record,requestEpoch,user,connection);$('coach-input').value='';$('coach-input').dispatchEvent(new Event('input',{bubbles:true}));refreshView(task.id);
   let completed=false,lastRender=0,lastSave=Date.now();
   const keep=()=>save(task,record,requestEpoch,user,connection);
   try{

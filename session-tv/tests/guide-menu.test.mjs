@@ -104,7 +104,8 @@ test('Projects menu: one project is a full entry with its task count, carrying t
   await until(()=>w.eval("gdProjects().includes('Portfolio site')"));
   w.eval("current.mood='project';openGuide()");
   const pills=w.document.getElementById('gd-pills');
-  assert.ok(pills.classList.contains('gd-projs'));
+  assert.ok(pills.classList.contains('gd-project-groups'));
+  assert.ok(pills.querySelector('.gd-project-group .gd-projs'));
   const entry=w.document.querySelector('#tv-guide .gd-pill.gd-proj[data-gid="Portfolio site"]');
   assert.ok(entry);assert.ok(entry.classList.contains('sel'));
   assert.equal(entry.getAttribute('title'),'Click again to open');

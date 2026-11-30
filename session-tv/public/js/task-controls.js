@@ -6,6 +6,7 @@
  const writable=()=>SessionWorkspace.mode!=='demo'&&!SessionWorkspace.readOnly;
  const active=(name)=>{const task=T(current?.active);return writable()&&TV.mode==='task'&&task&&task.course===name&&projMode(task)==='work'};
  const update=(id,patch)=>db.doc('tasks/'+id).update(patch);
+ const moveToVerify=id=>guard(()=>update(id,{codexReview:true}));
  const render=()=>{const task=T(current?.active);if(task&&typeOf(task)==='project')ppRender(task)};
  const button=(text,label,handler,write=true)=>{const b=document.createElement('button');b.type='button';b.className='pp-pill';b.textContent=text;b.setAttribute('aria-label',label);b.onclick=handler;b.disabled=!writable();if(write)b.dataset.write='';return b};
  const skills=document.createElement('dialog');skills.id='task-skill-picker';skills.className='confirm-dlg';skills.innerHTML='<div class="local-panel"><h2>Task skills</h2><div class="gd-filt" data-categories></div><div class="task-skill-list"></div><div class="row"><button type="button" class="btn ghost" data-cancel>Cancel</button><button type="button" class="btn" data-save data-write>Save skills</button></div><p role="status"></p></div>';document.body.append(skills);
@@ -26,7 +27,7 @@
   await Promise.all(linked.map(async task=>{
    if(workInFlight.get(task.id)!==task)return;
    const pending=workRows(name).some(row=>row.task.id===task.id);
-   const saved=completed&&pending&&await guard(()=>update(task.id,{codexReview:true}));
+   const saved=completed&&pending&&await moveToVerify(task.id);
    if(workInFlight.get(task.id)!==task)return;
    workInFlight.delete(task.id);
    if(!saved&&pending)selection(name).add(task.id);
@@ -52,10 +53,11 @@
   const menu=document.createElement('details');menu.className='task-options';menu.dataset.write='';
   const toggle=document.createElement('summary');toggle.textContent='⋯';toggle.setAttribute('aria-label','Options for '+task.title);
   const choices=document.createElement('div');choices.className='task-option-list';
+  const verify=button('Move to Verify List','Move '+task.title+' to Verify List',()=>changeTask(task,()=>moveToVerify(task.id)));
   const move=button('Send task to Apply','Send '+task.title+' to Apply',()=>changeTask(task,()=>boardSetAssignee(name,task.id,'me')));
   const remove=button('Delete task','Delete task '+task.title,()=>changeTask(task,()=>guard(()=>update(task.id,{status:'archived'}))));
-  move.disabled=remove.disabled=!writable()||pendingWrites.has(task.id);
-  choices.append(move,remove);menu.append(toggle,choices);
+  verify.disabled=move.disabled=remove.disabled=!writable()||pendingWrites.has(task.id);
+  choices.append(verify,move,remove);menu.append(toggle,choices);
   menu.onkeydown=event=>{if(event.key==='Escape'&&menu.open){event.stopPropagation();menu.open=false;toggle.focus()}};
   return menu;
  }
@@ -70,7 +72,7 @@
    const working=workInFlight.has(task.id);
    if(working||task.codexReview){
     li.querySelector('.pp-n')?.remove();
-    if(working){const status=document.createElement('span');status.className='muted';status.textContent='In progress';li.append(status)}
+    if(working){const status=document.createElement('span');status.className='muted verify-progress';status.textContent='In progress';li.append(status)}
     else{
      const verify=button('✓','Verify and mark '+task.title+' done',()=>changeTask(task,()=>guard(()=>update(task.id,{status:'done',doneAt:new Date().toISOString(),codexReview:false}))));
      verify.classList.add('verify-task');verify.disabled=!writable()||pendingWrites.has(task.id);li.append(verify);

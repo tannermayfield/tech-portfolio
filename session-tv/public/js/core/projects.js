@@ -2,24 +2,26 @@
 function projectTasks(name){return tasks.filter(x=>typeOf(x)==='project'&&(x.course||'Other')===name).sort(byOrder)}
 function projectIntro(t){
   const name=t.course||'Project',all=projectTasks(name),open=all.filter(x=>x.status!=='done'),ps=projectSkills(name);
-  return `<div class="msg ai intro"><div class="ai-name">${CLAUDE_MARK} AI coach</div>This is your <b>${esc(name)}</b> chat. Everything about this project happens here. ${({apply:'<b>Apply</b> mode: you build your tasks yourself and attach the skills you use on the right; I only give hints and small suggestions.',work:'<b>Work</b> mode: I do the building here, and explain and teach it on the right as I go, then quiz you.'})[projMode(t)]}${ps.length?`<br><br>Skills applied: ${esc(ps.join(', '))}.`:''}<br><br>${open.length?`Next up: <b>${esc(open[0].title)}</b>. `:''}${all.length-open.length} of ${all.length} tasks done.${sample?' Tell me what you want to work on, ask for help, or explain what you built and I\'ll push back.':'<br><br><span class="muted">AI coaching is optional. See Preferences → Connections for connection status.</span>'}</div>`;
+  return `<div class="msg ai intro"><div class="ai-name">${CLAUDE_MARK} AI coach</div>This is your <b>${esc(name)}</b> chat. Everything about this project happens here. ${({client:'<b>Client</b> mode: clarify requirements and review your work with a simulated client.',apply:'<b>Apply</b> mode: you build your tasks yourself and attach the skills you use on the right; I only give hints and small suggestions.',work:'<b>Work</b> mode: I do the building here, and explain and teach it on the right as I go, then quiz you.'})[projMode(t)]}${ps.length?`<br><br>Skills applied: ${esc(ps.join(', '))}.`:''}<br><br>${open.length?`Next up: <b>${esc(open[0].title)}</b>. `:''}${all.length-open.length} of ${all.length} tasks done.${sample?' Tell me what you want to work on, ask for help, or explain what you built and I\'ll push back.':'<br><br><span class="muted">AI coaching is optional. See Preferences → Connections for connection status.</span>'}</div>`;
 }
 function projectCtx(t){
   const name=t.course||'Project',all=projectTasks(name),open=all.filter(x=>x.status!=='done'),done=all.filter(x=>x.status==='done'),ps=projectSkills(name);
-  return `\nCurrent project: ${name}. This is the single chat for the whole project; help with whatever part he brings up.${ps.length?`\nSkills he has applied in finished Apply tasks (most-used first): ${ps.join(', ')}.`:''}\nOpen tasks in order:\n${open.slice(0,12).map((x,i)=>`${i+1}. [id ${x.id}] ${x.title}${x.goal?` (goal: explain ${x.goal})`:''}`).join('\n')||'none'}${done.length?`\nAlready done: ${done.map(x=>x.title).join('; ')}`:''}${projExtraCtx(t)}`;
+  return `\nCurrent project: ${name}.${projData(name).goal ? `\nProject goal: ${projData(name).goal}` : ''} This is the single chat for the whole project; help with whatever part he brings up.${ps.length?`\nSkills he has applied in finished Apply tasks (most-used first): ${ps.join(', ')}.`:''}\nOpen tasks in order:\n${open.slice(0,12).map((x,i)=>`${i+1}. [id ${x.id}] ${x.title}${x.goal?` (goal: explain ${x.goal})`:''}`).join('\n')||'none'}${done.length?`\nAlready done: ${done.map(x=>x.title).join('; ')}`:''}${projExtraCtx(t)}`;
 }
 
 /* project chat modes: Apply · Work */
-const PROJ_MODES=[['apply','Apply'],['work','Work']];
+const PROJECT_TYPES=[['personal','Personal Projects'],['evidence','Evidence Work']];
+function projectType(name){const type=projData(name).projectType;return PROJECT_TYPES.some(([id])=>id===type)?type:/^(my)?airlines?pipeline$/.test(pslug(name).replace(/-/g,''))?'evidence':'personal'}
+function projectModes(name){return [['apply','Apply'],projectType(name)==='evidence'?['client','Client']:['work','Work']]}
 Object.assign(COACH_RULES,{
   proj_apply:'MODE: APPLY. He is building this himself to practice what he is learning in class and in his skills. Do NOT write his project code, configs, queries or content. Give only hints, nudges, questions, small conceptual explanations and minor suggestions, starting with the smallest useful hint. Tiny generic syntax examples are fine. Ask what he has tried and have him explain his choices. Point out which of his skills or class topics apply.',
   proj_work:'MODE: WORK. You do most of the work: write and edit the code, queries, configs or content for the project directly, in full, in the main reply. Put your teaching in a separate block that the app shows in a side panel: wrap it exactly as <teach>...</teach>. Inside it, explain what you did and why, the key lines and decisions, and the concepts behind them, in plain language. Keep the main reply focused on the work itself. When you finish a chunk of work, quiz him with 1-3 short questions about what you just did (why this approach, what a line does, what would break if...) and check his answers before moving on.'
 });
-function projMode(t){const n=t&&(t.course||'Project');const m=(current&&current.projModes&&current.projModes[n])||'apply';return m==='work'?'work':'apply'}
-function projModeSeg(t){const m=projMode(t);return `<div class="seg pm-seg" role="group" aria-label="Chat mode">${PROJ_MODES.map(([v,l])=>`<button type="button" data-pmode="${v}" aria-pressed="${v===m}">${l}</button>`).join('')}</div>`}
+function projMode(t){const n=t&&(t.course||'Project');const m=(current&&current.projModes&&current.projModes[n])||'apply';return projectModes(n).some(([mode])=>mode===m)?m:'apply'}
+function projModeSeg(t){const m=projMode(t);return `<div class="seg pm-seg" role="group" aria-label="Chat mode">${projectModes(t.course).map(([v,l])=>`<button type="button" data-pmode="${v}" aria-pressed="${v===m}">${l}</button>`).join('')}</div>`}
 document.addEventListener('click',e=>{
   const b=e.target.closest&&e.target.closest('[data-pmode]');if(!b)return;
-  const t=T(current&&current.active);if(!t||!PROJ_MODES.some(([mode])=>mode===b.dataset.pmode))return;const n=t.course||'Project';
+  const t=T(current&&current.active);if(!t||typeOf(t)!=='project'||!projectModes(t.course).some(([mode])=>mode===b.dataset.pmode))return;const n=t.course||'Project';
   current.projModes=Object.assign({},current.projModes,{[n]:b.dataset.pmode});saveState();renderWork();
   setTimeout(()=>{const t=T(current&&current.active);if(t)ppMount(t)},0); // the mode switch re-renders the panel
 });

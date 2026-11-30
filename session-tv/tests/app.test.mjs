@@ -231,7 +231,8 @@ test('linked projects prepare Apply and Work chats, appear in the menu, and chat
   assert.equal(w.SessionProjectChats.entry('Example project').chats.length,2);
   assert.match(w.document.querySelector('.project-table-row').textContent,/Example project/);
   w.SessionProjectChats.open('Example project');
-  assert.equal(w.document.querySelector('#project-manage textarea'),null);
+  assert.equal(w.document.querySelector('#pm-details [name=projectType]').value,'personal');
+  assert.equal(w.document.querySelector('#pm-details [name=goal]').value,'');
   w.document.getElementById('pm-close').click();
   w.eval('staticBurst=async()=>{}');
   w.eval("gdTune('project','Example project')");
@@ -284,7 +285,7 @@ test('linked projects prepare Apply and Work chats, appear in the menu, and chat
   assert.equal(w.document.querySelector('[aria-label="Deselect Draft the outline"]').textContent,'Selected');
   w.SessionCompanion.start=async({prompt,onEvent})=>{
    assert.match(prompt,/Draft the outline/);assert.ok(prompt.includes(linked.id));
-   assert.match(w.document.querySelector('.task-review').textContent,/In progress/);
+   assert.equal(w.document.querySelector('.task-review .verify-progress').textContent,'In progress');
    assert.equal(w.document.querySelector('.verify-task'),null);
    onEvent({method:'turn/completed',params:{turn:{status:'completed'}}});
   };
@@ -538,6 +539,15 @@ test('task controls preserve legacy queued prompts, Apply skills, and the Work o
  w.document.querySelector('[aria-label="Delete task Unprepared"]').click();
  await until(()=>w.eval("archived.some(task=>task.id==='auto-skip')"));
  let release;w.SessionProjectChats.sendTask=()=>new Promise(resolve=>release=resolve);w.SessionCompanion.cancel=()=>release({completed:false});const pending=w.SessionTaskControls.run('Queue project');await until(()=>!!release);w.SessionTaskControls.pause();await pending;assert.equal(w.SessionTaskControls.running,false);assert.equal(w.eval("T('auto-one').status"),'todo');
+ w.document.querySelector('[aria-label="Options for First"]').click();
+ const moveToVerify=w.document.querySelector('[aria-label="Move First to Verify List"]');
+ assert.equal(moveToVerify.textContent,'Move to Verify List');
+ moveToVerify.click();
+ await until(()=>w.document.querySelector('.task-review [data-iid="auto-one"] .verify-task'));
+ assert.equal(w.eval("T('auto-one').status"),'todo');
+ assert.equal(w.document.querySelector('.pp-mid > ol [data-iid="auto-one"]'),null);
+ w.document.querySelector('.task-review .verify-task').click();
+ await until(()=>w.eval("T('auto-one').status==='done'"));
  }finally{dom.window.close()}
 });
 
@@ -566,4 +576,21 @@ test('failed saves put optimistic changes back and say so',async()=>{
   assert.deepEqual(Array.from(w.eval('current.practiced')),[]);assert.equal(w.eval('current.active'),'rb-tool');
   assert.deepEqual(errors,[]);
  }finally{dom.window.close()}
+});
+
+test('Projects menu groups Airlines Pipeline under Evidence Work and offers Client instead of Work',async()=>{
+ const {dom,w}=await boot();
+ try{
+  await w.eval("db.doc('projects/airlines-pipeline').set({name:'Airlines Pipeline'})");
+  await w.eval("db.doc('projects/weekend-studio').set({name:'Weekend Studio',projectType:'personal'})");
+  await until(()=>w.eval("gdProjects().includes('Airlines Pipeline')"));
+  w.eval("current.mood='project';renderGuide()");
+  const groups=[...w.document.querySelectorAll('.gd-project-group')];
+  assert.match(groups[0].textContent,/Personal Projects.*Weekend Studio/s);
+  assert.match(groups[1].textContent,/Evidence Work.*Airlines Pipeline/s);
+  assert.doesNotMatch(groups[0].textContent,/Airlines Pipeline/);
+  assert.match(w.eval("projModeSeg({course:'Airlines Pipeline'})"),/data-pmode="client"/);
+  assert.doesNotMatch(w.eval("projModeSeg({course:'Airlines Pipeline'})"),/data-pmode="work"/);
+  assert.match(w.eval("projModeSeg({course:'Weekend Studio'})"),/data-pmode="work"/);
+ }finally{dom.window.close();}
 });

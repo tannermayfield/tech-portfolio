@@ -4,11 +4,12 @@ import {readFileSync} from 'node:fs';
 import {JSDOM} from 'jsdom';
 const source=readFileSync(new URL('../public/js/study-chats.js',import.meta.url),'utf8'),hooks=readFileSync(new URL('../public/js/core/hooks.js',import.meta.url),'utf8');
 const wait=async check=>{for(let i=0;i<100;i++){if(check())return;await new Promise(resolve=>setTimeout(resolve,5));}throw new Error('Study UI did not settle');};
-function boot({mode='private',active='class-a',connected=true,values={},start,account='account-a',models=[{slug:'newest-model',display_name:'Newest model'}]}={}){
- const dom=new JSDOM('<section id="coach-wrap"><div id="coach-quick"></div><div id="coach-log"></div><form id="coach-form"><textarea id="coach-input"></textarea><button id="coach-send">Send</button></form></section><button id="pref-tab-ai">AI</button>',{runScripts:'dangerously',url:'https://tannermayfield.dev/session-tv/'}),w=dom.window,data=new Map(Object.entries(values)),calls=[],toasts=[],formatted=[],legacy=[];
+function boot({mode='private',active='class-a',projectMode='apply',connected=true,values={},start,account='account-a',models=[{slug:'newest-model',display_name:'Newest model'}]}={}){
+ const dom=new JSDOM('<div id="chat-actions"></div><section id="coach-wrap"><div id="coach-quick"></div><div id="coach-log"></div><form id="coach-form"><textarea id="coach-input"></textarea><button id="coach-send">Send</button></form></section><button id="pref-tab-ai">AI</button>',{runScripts:'dangerously',url:'https://tannermayfield.dev/session-tv/'}),w=dom.window,data=new Map(Object.entries(values)),calls=[],toasts=[],formatted=[],legacy=[];
  w.TextEncoder=TextEncoder;w.SessionWorkspace={mode,readOnly:mode==='demo'};w.SessionCloud={user:mode==='private'?{id:'supabase-owner'}:null};
  w.recall=(key,fallback)=>data.get(key)??fallback;w.store=(key,value)=>data.set(key,JSON.parse(JSON.stringify(value)));w.$=id=>w.document.getElementById(id);w.toast=message=>toasts.push(message);
  w.tasks=[{id:'class-a',track:'class',title:'Design a schema',course:'IS 350',description:'Create tables for a library.',due:'2026-12-01',dueTime:'17:00',skills:['skill-a']},{id:'class-b',track:'class',title:'Other assignment',course:'IS 350'},{id:'skill-a',track:'skill',title:'SQL joins',level:2,goal:'Explain join behavior'},{id:'project-a',track:'project',title:'Project code',course:'Folder project'}];
+ w.projMode=()=>projectMode;w.pslug=name=>name.toLowerCase().replaceAll(' ','-');w.projData=()=>({goal:'Demonstrate a reliable flight data pipeline'});
  w.current={active,wrapUp:{}};w.T=id=>w.tasks.find(task=>task.id===id);w.typeOf=task=>task.track;w.skillLevel=task=>task.level||1;w.chatKey=task=>task.id;w.coachTurns={};
  w.eval(hooks);const run=(name,core)=>(...args)=>w.SessionTV.hooks.run(name,args,core);
  w.renderCoachLog=run('coach:render',()=>legacy.push('log'));w.renderWork=run('work:render',()=>{legacy.push('work');w.renderCoachLog();});w.sendCoach=run('coach:send',async(text,show)=>{legacy.push({text,show});return {legacy:true};});w.sample=()=>{throw Error('Legacy API must never run for study chats');};
@@ -39,6 +40,17 @@ test('public demo cannot fetch model catalogs, start AI, or show private histori
 test('project send/render paths delegate unchanged and never fetch ChatGPT study models',async()=>{
  const app=boot({active:'project-a'});try{assert.deepEqual(await app.w.sendCoach('Build this','Build'),{legacy:true});app.w.renderCoachLog();app.w.renderWork();assert.equal(app.calls.length,0);assert(app.legacy.some(value=>value.text==='Build this'));assert(app.legacy.includes('work'));assert(app.legacy.includes('log'));
  }finally{app.dom.window.close();}
+});
+test('Client uses the project goal and stores a separate history',async()=>{
+ const {dom,w,calls,data}=boot({active:'project-a',projectMode:'client'});
+ try{
+  await w.sendCoach('What should the pipeline deliver?');
+  const prompt=calls.find(call=>call.type==='start').options.messages[0].content;
+  assert.match(prompt,/Role-play the client/);
+  assert.match(prompt,/Demonstrate a reliable flight data pipeline/);
+  assert.ok(data.get('sb.studyChats')['client:folder-project']);
+  assert.match(w.$('coach-log').textContent,/Client/);
+ }finally{dom.window.close();}
 });
 test('failed and incomplete streams preserve user messages and partial replies with visible recovery',async()=>{
  for(const type of ['error','response.failed','response.incomplete','unfinished']){
