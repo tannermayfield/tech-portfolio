@@ -58,7 +58,8 @@
  }
  async function callback(){
   if(!globalThis.location?.href)return false;
-  const current=new URL(location.href);const code=current.searchParams.get('code'),failed=current.searchParams.has('error');
+  const current=new URL(location.href);if(current.searchParams.get('connect')==='github')return false;
+  const code=current.searchParams.get('code'),failed=current.searchParams.has('error');
   if(!code&&!failed)return false;
   let pending;try{pending=JSON.parse(oauthStorage().getItem(OAUTH)||'null');}finally{
    oauthStorage().removeItem(OAUTH);for(const name of ['code','error','error_code','error_description','sb_flow_id'])current.searchParams.delete(name);

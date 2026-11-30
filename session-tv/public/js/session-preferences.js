@@ -41,19 +41,24 @@
  const body=key=>key==='appearance'?appearance.map(seg).join('')+'<p class="prefs-note" id="pref-private-note">Sign in to set section names, voices, music and connections.</p>'
   :key==='ai'?`<section class="prefs-group cloud-setup" aria-labelledby="cloud-setup-title">
     <h4 id="cloud-setup-title">Cloud setup</h4>
-    <p id="cloud-setup-status" class="prefs-note">Cloud sign-in is unavailable until SessionTV’s cloud service is connected.</p>
+    <p id="cloud-setup-status" class="prefs-note" role="status">GitHub setup is unavailable until the SessionTV GitHub App is configured.</p>
     <div class="cloud-setup-step">
      <div><h5>GitHub</h5><p>Sign in to GitHub and choose which repositories SessionTV can access.</p></div>
-     <button class="btn" type="button" aria-describedby="cloud-setup-status" data-write="disable" disabled>Connect GitHub</button>
+     <button class="btn" type="button" id="cloud-github-connect" aria-describedby="cloud-setup-status" data-write="disable" disabled>Connect GitHub</button>
     </div>
     <div class="cloud-setup-step">
-     <div><h5>ChatGPT</h5><p>Sign in with your own account to check whether your plan supports cloud chat.</p></div>
-     <button class="btn" type="button" aria-describedby="cloud-setup-status" data-write="disable" disabled>Sign in with ChatGPT</button>
+     <div><h5>ChatGPT</h5><p>ChatGPT plan access for cloud chat is unavailable.</p></div>
+     <button class="btn" type="button" data-write="disable" disabled>Sign in with ChatGPT</button>
     </div>
     <div class="cloud-setup-step">
      <div><h5>Project repository</h5><p>Link a GitHub repository to a SessionTV project before starting a cloud Work chat.</p></div>
-     <button class="btn" type="button" aria-describedby="cloud-setup-status" data-write="disable" disabled>Link a repository</button>
+     <button class="btn" type="button" id="cloud-github-link" aria-describedby="cloud-setup-status" data-write="disable" disabled>Link a repository</button>
     </div>
+    <form id="cloud-github-picker" class="prefs-inline" data-write hidden>
+     <label for="cloud-github-project">Project</label><select id="cloud-github-project" required></select>
+     <label for="cloud-github-repo">Repository</label><select id="cloud-github-repo" required></select>
+     <button class="btn" type="submit">Save repository</button>
+    </form>
    </section>
    <section class="prefs-group"><h4>Local connections</h4><div class="connection-summary" data-connection-summary aria-live="polite"></div></section>
    <section class="prefs-group" id="chatgpt-connection"></section>
