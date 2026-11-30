@@ -31,7 +31,8 @@ export function focusPose(anchor, viewport) {
 }
 
 export function createFlow({room, dispatch, getState, onState}) {
-  const app = $('app'), frame = $('app-frame');
+  const app = $('app');
+  let frame = $('app-frame');
   let flight = null, returnTo = null, savedLook = null;
 
   const viewport = () => ({width: innerWidth, height: innerHeight});
@@ -67,7 +68,12 @@ export function createFlow({room, dispatch, getState, onState}) {
   function hideApp() {
     app.classList.remove('shown');
     app.hidden = true;
-    frame.removeAttribute('src');                  // stops the app (and any sound) at once
+    // A fresh element, not just a cleared src: removing the old frame stops the app (and
+    // any sound) and drops the history entries it added, so browser Back can't revive it.
+    const fresh = frame.cloneNode(false);
+    fresh.removeAttribute('src');
+    frame.replaceWith(fresh);
+    frame = fresh;
   }
 
   onState((state, prev, event) => {
@@ -110,29 +116,8 @@ export function createFlow({room, dispatch, getState, onState}) {
   }
   $('app-back').addEventListener('click', leave);
   addEventListener('keydown', event => { if (event.key === 'Escape') leave(); });
-  // The app is same-origin and often takes keyboard focus while it is still loading. Esc
-  // inside it leaves too, unless the app used Esc itself (a dialog or menu it closed). Each
-  // new document in the frame is hooked as soon as it exists, not only at its load event.
-  const hooked = new WeakSet();
-  function hookFrameKeys() {
-    let doc;
-    try { doc = frame.contentDocument; } catch { return; }
-    if (!doc || hooked.has(doc)) return;
-    hooked.add(doc);
-    doc.addEventListener('keydown', event => {
-      if (event.key !== 'Escape') return;
-      const dialogOpen = !!doc.querySelector('dialog[open]');   // Esc will close it instead
-      // decide after the app's own handlers (added before or after this one) have run
-      setTimeout(() => { if (!event.defaultPrevented && !dialogOpen) leave(); });
-    });
-  }
-  let frameWatch = 0;
-  frame.addEventListener('load', hookFrameKeys);
-  onState(state => {
-    const open = ['flying', 'focused', 'app'].includes(state.mode);
-    if (open && !frameWatch) frameWatch = setInterval(hookFrameKeys, 100);
-    if (!open && frameWatch) { clearInterval(frameWatch); frameWatch = 0; }
-  });
+  // Esc inside the app belongs to the app (SessionTV closes its log, sheets and menus with
+  // it), so only Esc pressed in the room itself leaves; the Back button is always there.
   addEventListener('popstate', () => {
     if (!history.state?.room && ['flying', 'focused', 'app'].includes(getState().mode)) dispatch({type: 'back'});
   });

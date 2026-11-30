@@ -89,17 +89,19 @@ function wirePicking(stage) {
 async function boot() {
   if (!hasWebGL()) { showOnly('no-webgl'); dispatch({type: 'failed'}); return; }
   const stage = $('stage');
+  let contextLost = false;
   try {
     room = await createScene(stage, {
       onProgress: fraction => { $('load-progress').value = fraction; },
-      onContextLost: () => { showOnly('no-webgl'); },
+      onContextLost: () => { contextLost = true; showOnly('no-webgl'); },
     });
   } catch (error) {
     console.error(error);
-    showOnly('load-error');
+    showOnly(contextLost ? 'no-webgl' : 'load-error');
     dispatch({type: 'failed'});
     return;
   }
+  if (contextLost) { dispatch({type: 'failed'}); return; }   // lost while loading: keep the notice
   addEventListener('resize', () => room.resize());
   lookInput = wireLook(stage);
   wirePicking(stage);

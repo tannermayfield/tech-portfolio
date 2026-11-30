@@ -61,14 +61,65 @@ test.describe('hand-off to SessionTV', () => {
     await expectBackInRoom(page);
   });
 
-  test('Esc inside the app returns to the room', async ({page}) => {
+  // SessionTV uses Esc for its own log, sheets and menus, so Esc pressed inside the app
+  // belongs to the app. The Back button (and Esc outside it) still leave.
+  test('Esc inside the app is left to the app', async ({page}) => {
     await openRoom(page);
     await openTV(page);
     await expect.poll(() => !!appFrame(page)).toBe(true);
     await appFrame(page).waitForLoadState('load');
     await appFrame(page).locator('body').click({position: {x: 5, y: 5}});
     await page.keyboard.press('Escape');
+    await page.waitForTimeout(1000);
+    await expect(page.locator('#app')).toBeVisible();
+    expect(await mode(page)).toBe('app');
+  });
+
+  test('Esc mid-flight returns cleanly', async ({page}) => {
+    await openRoom(page);
+    const tv = await screenPoint(page);
+    await page.mouse.click(tv.x, tv.y);
+    await expect.poll(() => mode(page)).toBe('flying');
+    await page.keyboard.press('Escape');
     await expectBackInRoom(page);
+    expect(await page.locator('#app-frame').getAttribute('src')).toBeNull();
+    await page.waitForTimeout(2000);                          // the cancelled flight never opens the app
+    await expect(page.locator('#app')).toBeHidden();
+    expect(await mode(page)).toBe('room');
+  });
+
+  test('hand-off still lines up after resizing across 860 px', async ({page}) => {
+    await openRoom(page);
+    await openTV(page);
+    await page.setViewportSize({width: 390, height: 844});
+    await page.waitForTimeout(500);
+    await page.setViewportSize({width: 1600, height: 900});
+    await expect.poll(() => !!appFrame(page)).toBe(true);
+    await appFrame(page).locator('.tv-body').waitFor();
+    const worstGap = async () => {
+      const model = await page.evaluate(() => window.__room.projectBox('TVBaked'));
+      const skin = await appFrame(page).evaluate(() => { const r = document.querySelector('.tv-body').getBoundingClientRect(); return {left: r.left, right: r.right, top: r.top, bottom: r.bottom}; });
+      return Math.max(...['left', 'right', 'top', 'bottom'].map(side => Math.abs(model[side] - skin[side])));
+    };
+    await expect.poll(worstGap, {timeout: 10_000}).toBeLessThanOrEqual(6);
+  });
+
+  test('after leaving, browser Back never reloads the app in the hidden frame', async ({page}) => {
+    await openRoom(page);
+    await openTV(page);
+    await expect.poll(() => !!appFrame(page)).toBe(true);
+    await appFrame(page).waitForLoadState();
+    await appFrame(page).evaluate(() => { location.hash = 'log'; });
+    await appFrame(page).evaluate(() => { location.hash = 'x'; });
+    await page.locator('#app-back').click();
+    await expectBackInRoom(page);
+    for (let i = 0; i < 3; i++) {
+      await page.goBack({timeout: 2000}).catch(() => {});  // a press that only steps the frame never "navigates" the page
+      await page.waitForTimeout(400);
+      if (!page.url().includes('/room/')) break;
+      expect(page.frames().some(f => f.url().includes('/session-tv/')), `press ${i + 1}: SessionTV loaded in a hidden frame`).toBe(false);
+      await expect(page.locator('#app')).toBeHidden();
+    }
   });
 
   test('browser Back returns to the room', async ({page}) => {

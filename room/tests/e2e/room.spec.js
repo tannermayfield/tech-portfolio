@@ -76,6 +76,19 @@ test.describe('scene and loading', () => {
     await expect.poll(() => mode(page)).toBe('error');
   });
 
+  test('context loss while loading still shows the fallback', async ({page}) => {
+    await page.route('**/assets/room.glb', async route => { await new Promise(r => setTimeout(r, 2500)); await route.continue(); });
+    await page.goto('');
+    await page.waitForSelector('#stage canvas', {state: 'attached'});
+    await page.evaluate(() => {
+      const canvas = document.querySelector('#stage canvas');
+      (canvas.getContext('webgl2') || canvas.getContext('webgl')).getExtension('WEBGL_lose_context').loseContext();
+    });
+    await page.waitForTimeout(4000);                        // the GLB arrives after the loss
+    await expect(page.locator('#no-webgl')).toBeVisible();
+    await expect(page.locator('#skip')).toBeVisible();
+  });
+
   test('context loss shows the fallback', async ({page}) => {
     await openRoom(page);
     await page.evaluate(() => {

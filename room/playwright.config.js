@@ -10,9 +10,9 @@ export default defineConfig({
     viewport: {width: 1440, height: 900},
     launchOptions: {args: ['--enable-unsafe-swiftshader', '--use-angle=swiftshader']},
   },
-  webServer: {
-    command: 'npm run dev',
-    url: 'http://localhost:4180/room/',
-    reuseExistingServer: !process.env.CI,
-  },
+  webServer: [
+    {command: 'npm run dev', url: 'http://localhost:4180/room/', reuseExistingServer: !process.env.CI},
+    // the shipped bundle, for tests/e2e/build.spec.js
+    {command: 'npx vite build && npx vite preview --port 4181 --strictPort', url: 'http://localhost:4181/room/', reuseExistingServer: false, timeout: 120_000},
+  ],
 });
