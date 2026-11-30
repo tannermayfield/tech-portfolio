@@ -1,0 +1,66 @@
+# SessionTV side of "used inside the room" — notes for the next plan
+
+Not a plan yet. Start it once the other session's uncommitted SessionTV work is committed
+(spec §12, Sequencing), so these changes go on top of it. The room side is built and
+waits for SessionTV to answer: until it does, the room opens SessionTV full-window 3 s
+after the click.
+
+## 1. `?embed=room`
+
+- Draw only what is inside `.crt` (1004.95 × 490.58 CSS px at desktop layout scale 1),
+  with SessionTV's own CRT styling: the rounded tube corners, the noise canvas and the
+  glass sheen.
+- Hide the cabinet, the panel (knob, dial, buttons, timer, speaker) and the page background.
+  `html` and `body` must be transparent, because the room places the frame over its 3D glass.
+- The room sizes the frame to exactly 1004.95 × 490.58 and scales it with CSS, so lay the
+  CRT box out at that size, not at the window size.
+- Keep every on-screen feature: the guide and settings sheets, the work view, the log and
+  the OSD.
+
+## 2. `stv/1` (the room's side is `room/src/stv.js`)
+
+- Accept messages only from `parent`, with `event.origin === location.origin` and
+  `data.stv === 1`.
+- On `{type: 'hello'}`: answer `{stv: 1, type: 'ready'}` and then a `state` message. Answer
+  every hello, because the room says hello again on the frame's `load`.
+- After every `renderDial()`, `renderClock()`, timer edit and sheet open or close, post
+  `{stv: 1, type: 'state', state}`, with this shape:
+
+```js
+{
+  dial: {index: 0 | 1 | 2, active: 'class' | 'skill' | 'project', labels: {class: 'CLASSES', skill: 'SKILLS', project: 'PROJECTS'}},
+  menu: boolean,                 // the guide is open (TV.mode === 'guide')
+  settings: boolean,             // settings are open
+  timer: {text: '--:--', caption: 'Set Timer', blink: [/* cell indexes */], live: boolean, expired: boolean, editing: boolean},
+  aria: {knob: "<#knob-main's aria-label>", timer: "<#tv-timer's aria-label>"},
+}
+```
+
+- Apply commands exactly as the panel's own handlers do:
+  - `{type: 'cmd', cmd: 'knob-main', dir: 1 | -1}` → `turnMain(dir)`
+  - `cmd: 'menu'` → the `#btn-menu` click handler
+  - `cmd: 'settings'` → the `#btn-set` click handler
+  - `cmd: 'timer'` → the `#tv-timer` click handler. That starts editing and focuses
+    `#timer-in`; the room has already focused the frame, so typing reaches it.
+- `blink` holds the cell indexes `drawTimerEdit()` passes to `segSvg`; `text` is the
+  string it draws.
+
+## 3. Music: Apple Music out, MP3 TV Radio in
+
+- Remove MusicKit, its developer token, the Apple Music settings and UI, `music.css`,
+  and the Apple-specific code and tests in `music.js` and `music.test.mjs`.
+- Remove `#song-note` (the plate under the speaker), its CSS (`styles.css`, `tv-3d.css`,
+  `tv-finish.css`) and the `song:render` hook. The Blender model no longer has its seat
+  (`build_session_tv.py`). Re-render the desktop skin's `tv-cabinet.webp` so the 2D TV
+  matches.
+- TV Radio plays approved MP3s listed in `session-tv/public/music/playlist.json` as
+  `[{title, artist, file}]`, with `file` relative to `music/`.
+- When a track starts, show "♪ title — artist" briefly in `#tv-osd`.
+- Tanner supplies the files and has the rights to them.
+
+## 4. Done looks like
+
+- `/room/` on desktop: clicking the TV flies in and SessionTV appears on the 3D glass,
+  with no full-window switch. The 3D knob, Menu, Settings and timer drive it, and the room
+  tests pass against the real SessionTV as well as the stub.
+- `/session-tv/` on its own looks and works as today, minus Apple Music and the plate.
