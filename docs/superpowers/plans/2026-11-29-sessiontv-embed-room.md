@@ -1,9 +1,16 @@
-# SessionTV side of "used inside the room" — notes for the next plan
+# SessionTV side of "used inside the room"
 
-Not a plan yet. Start it once the other session's uncommitted SessionTV work is committed
-(spec §12, Sequencing), so these changes go on top of it. The room side is built and
-waits for SessionTV to answer: until it does, the room opens SessionTV full-window 3 s
-after the click.
+**Status (2026-11-30):**
+- §1 and §2 are built, in `session-tv/public/js/room-embed.js` and
+  `session-tv/public/room-embed.css`, plus one `<script>` line in `index.html`.
+  - They read the panel's DOM and click its own controls, so no `core/` file changed;
+    that avoids colliding with the other session's uncommitted SessionTV work.
+  - Tests: `session-tv/tests/room-embed.test.mjs` (jsdom) and `room/tests/e2e/real.spec.js`.
+- The public SessionTV is a read-only preview (`preview.js`), so its timer is disabled.
+  The state carries `timer.disabled`, and the room marks the timer's keyboard twin
+  `aria-disabled`.
+- §3 (Apple Music out, MP3 radio in) still waits for the other session's work to be
+  committed, because it touches the same files.
 
 ## 1. `?embed=room`
 

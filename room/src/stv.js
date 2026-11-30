@@ -8,7 +8,7 @@
 //   SessionTV -> room  {stv: 1, type: 'ready'}            yes (also allowed unprompted, on boot)
 //                      {stv: 1, type: 'state', state}     after every change (shape below)
 // state = {dial: {index 0..2, active, labels: {class, skill, project}}, menu, settings,
-//          timer: {text, caption, blink, live, expired, editing}, aria: {knob, timer}}
+//          timer: {text, caption, blink, live, expired, editing, disabled}, aria: {knob, timer}}
 // If SessionTV doesn't answer within HANDSHAKE_MS, the room uses the full-window hand-off.
 export const STV_VERSION = 1;
 export const HANDSHAKE_MS = 3000;

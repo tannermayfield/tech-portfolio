@@ -20,7 +20,7 @@ const appFrame = page => page.frames().find(f => f.url().includes('/session-tv/'
 
 test.describe('hand-off to SessionTV', () => {
   test('the room stops drawing while the app is open, and resumes after', async ({page}) => {
-    await openRoom(page);
+    await openRoom(page, '?stv=plain');
     await openTV(page);
     const frames = () => page.evaluate(() => window.__room.frames());
     await page.waitForTimeout(800);                       // the 400 ms fade finishes first
@@ -35,11 +35,11 @@ test.describe('hand-off to SessionTV', () => {
   });
 
   test('clicking the TV opens SessionTV full-window', async ({page}) => {
-    await openRoom(page);
+    await openRoom(page, '?stv=plain');
     await openTV(page);
     await appBoxIsViewport(page);
     const frame = page.locator('#app-frame');
-    expect(await frame.getAttribute('src')).toMatch(/\/session-tv\/\?embed=room$/);   // asked for room mode, fell back
+    expect(await frame.getAttribute('src')).toMatch(/\/session-tv\/$/);
     await expect(frame).toHaveAttribute('title', 'SessionTV');
     expect(await page.evaluate(() => location.hash)).toBe('#sessiontv');
     // focus moves into the overlay: the Back button, or the app once it takes focus itself
@@ -48,14 +48,14 @@ test.describe('hand-off to SessionTV', () => {
   });
 
   test('Back button returns to the room', async ({page}) => {
-    await openRoom(page);
+    await openRoom(page, '?stv=plain');
     await openTV(page);
     await page.locator('#app-back').click();
     await expectBackInRoom(page);
   });
 
   test('Esc returns to the room', async ({page}) => {
-    await openRoom(page);
+    await openRoom(page, '?stv=plain');
     await openTV(page);
     await page.keyboard.press('Escape');
     await expectBackInRoom(page);
@@ -64,7 +64,7 @@ test.describe('hand-off to SessionTV', () => {
   // SessionTV uses Esc for its own log, sheets and menus, so Esc pressed inside the app
   // belongs to the app. The Back button (and Esc outside it) still leave.
   test('Esc inside the app is left to the app', async ({page}) => {
-    await openRoom(page);
+    await openRoom(page, '?stv=plain');
     await openTV(page);
     await expect.poll(() => !!appFrame(page)).toBe(true);
     await appFrame(page).waitForLoadState('load');
@@ -76,7 +76,7 @@ test.describe('hand-off to SessionTV', () => {
   });
 
   test('Esc mid-flight returns cleanly', async ({page}) => {
-    await openRoom(page);
+    await openRoom(page, '?stv=plain');
     const tv = await screenPoint(page);
     await page.mouse.click(tv.x, tv.y);
     await expect.poll(() => mode(page)).toBe('flying');
@@ -89,7 +89,7 @@ test.describe('hand-off to SessionTV', () => {
   });
 
   test('hand-off still lines up after resizing across 860 px', async ({page}) => {
-    await openRoom(page);
+    await openRoom(page, '?stv=plain');
     await openTV(page);
     await page.setViewportSize({width: 390, height: 844});
     await page.waitForTimeout(500);
@@ -105,7 +105,7 @@ test.describe('hand-off to SessionTV', () => {
   });
 
   test('after leaving, browser Back never reloads the app in the hidden frame', async ({page}) => {
-    await openRoom(page);
+    await openRoom(page, '?stv=plain');
     await openTV(page);
     await expect.poll(() => !!appFrame(page)).toBe(true);
     await appFrame(page).waitForLoadState();
@@ -123,14 +123,14 @@ test.describe('hand-off to SessionTV', () => {
   });
 
   test('browser Back returns to the room', async ({page}) => {
-    await openRoom(page);
+    await openRoom(page, '?stv=plain');
     await openTV(page);
     await page.goBack();
     await expectBackInRoom(page);
   });
 
   test('Back button returns after navigating inside the app', async ({page}) => {
-    await openRoom(page);
+    await openRoom(page, '?stv=plain');
     await openTV(page);
     await expect.poll(() => !!appFrame(page)).toBe(true);
     await appFrame(page).waitForLoadState();
@@ -141,7 +141,7 @@ test.describe('hand-off to SessionTV', () => {
   });
 
   test('double click opens the app once', async ({page}) => {
-    await openRoom(page);
+    await openRoom(page, '?stv=plain');
     const before = await page.evaluate(() => history.length);
     const tv = await screenPoint(page);
     await page.mouse.dblclick(tv.x, tv.y);
@@ -151,7 +151,7 @@ test.describe('hand-off to SessionTV', () => {
   });
 
   test('deep link opens the app', async ({page}) => {
-    await page.goto('#sessiontv');
+    await page.goto('?stv=plain#sessiontv');
     await expect(page.locator('#app')).toBeVisible({timeout: 30_000});
     await page.reload();
     await expect(page.locator('#app')).toBeVisible({timeout: 30_000});
@@ -169,7 +169,7 @@ test.describe('hand-off to SessionTV', () => {
   });
 
   test('resize while open keeps the overlay full-window', async ({page}) => {
-    await openRoom(page);
+    await openRoom(page, '?stv=plain');
     await openTV(page);
     await page.setViewportSize({width: 390, height: 844});
     await appBoxIsViewport(page);
@@ -178,7 +178,7 @@ test.describe('hand-off to SessionTV', () => {
   });
 
   test("hand-off lines up with SessionTV's skin", async ({page}) => {
-    await openRoom(page);
+    await openRoom(page, '?stv=plain');
     await openTV(page);
     const model = await page.evaluate(() => window.__room.projectBox('TVBaked'));
     await expect.poll(() => !!appFrame(page)).toBe(true);

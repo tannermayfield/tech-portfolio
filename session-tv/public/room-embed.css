@@ -1,0 +1,33 @@
+/* SessionTV on the 3D TV in the portfolio room. js/room-embed.js adds this file and
+   body.room-embed only after the room sends 'enter'. The room sizes its frame to the tube
+   (.crt): 1004.95 x 490.58 at the desktop layout's own scale. So the 1280 x 628 TV is laid
+   out at scale 1 and shifted so the tube's corner (68.71, 68.71) sits at the frame's
+   corner. Everything around the tube is see-through: the room's 3D cabinet and panel show
+   instead. The 2D panel stays in the page (off-frame and invisible), because the 3D
+   controls work through it, and the timer's typing goes to its input. */
+html:has(body.room-embed),
+body.tv.room-embed {
+  background: transparent !important;
+  overflow: hidden !important;
+}
+body.tv.room-embed .room {
+  zoom: 1 !important;
+  left: -68.71px !important;
+  top: -68.71px !important;
+}
+body.tv.room-embed .tv-body,
+body.tv.room-embed .tv-bezel {
+  background: none !important;
+  box-shadow: none !important;
+  border-color: transparent !important;
+}
+body.tv.room-embed .tv-body::before,
+body.tv.room-embed .tv-body::after,
+body.tv.room-embed .tv-bezel::before,
+body.tv.room-embed .tv-bezel::after {
+  display: none !important;
+}
+body.tv.room-embed .tv-panel {
+  opacity: 0 !important;
+  pointer-events: none !important;
+}

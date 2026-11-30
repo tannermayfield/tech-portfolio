@@ -36,9 +36,11 @@ export function focusPose(anchor, viewport) {
 export const CRT_W = 1004.95, CRT_H = 490.58;
 const MOBILE_MAX = 860;
 
-// Development only: ?stv=stub|silent|late swaps SessionTV for tests/fixtures/stv-stub.html.
+// Development only: ?stv=stub|silent|late swaps SessionTV for tests/fixtures/stv-stub.html,
+// and ?stv=plain loads the real SessionTV without its room mode (to test the full-window path).
 function embedUrl(object) {
   const stub = import.meta.env.DEV && new URLSearchParams(location.search).get('stv');
+  if (stub === 'plain') return object.open.url;
   return stub ? `/__stv-stub/?${encodeURIComponent(stub)}` : `${object.open.url}?embed=room`;
 }
 
@@ -58,6 +60,7 @@ export function createFlow({room, dispatch, getState, onState, controls = null})
     controls?.applyState(state);
     mirror.knob.setAttribute('aria-label', state.aria?.knob || 'Channel knob');
     mirror.timer.setAttribute('aria-label', state.aria?.timer || 'Timer');
+    if (state.timer?.disabled) mirror.timer.setAttribute('aria-disabled', 'true'); else mirror.timer.removeAttribute('aria-disabled');
     mirror.menu.setAttribute('aria-pressed', String(!!state.menu));
     mirror.settings.setAttribute('aria-pressed', String(!!state.settings));
   }
