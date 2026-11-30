@@ -2,7 +2,7 @@
 // blender/build_room.py, nothing about menus or app overlays.
 import {
   Box3, LoadingManager, MeshBasicMaterial, PerspectiveCamera, Quaternion, Scene, SRGBColorSpace,
-  NoToneMapping, TextureLoader, Vector3, WebGLRenderer,
+  NoToneMapping, ShaderMaterial, TextureLoader, Vector3, WebGLRenderer,
 } from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {DRACOLoader} from 'three/addons/loaders/DRACOLoader.js';
@@ -13,6 +13,33 @@ export const ROOM_FOV = 50;
 
 // yaw/pitch of a direction, for a camera that looks down -Z with Euler order YXZ
 const anglesOf = d => ({yaw: Math.atan2(-d.x, -d.z), pitch: Math.asin(d.y / d.length())});
+
+// The CRT face. The lit area is a box of half-size (sx, sy) around the centre; the picture is
+// squashed into it, as a collapsing raster squashes it, with a soft white-hot glow on top.
+// Fully on ({1, 1, 0, 1}) it draws the poster exactly, so the hand-off still matches.
+function crtMaterial(map) {
+  return new ShaderMaterial({
+    uniforms: {map: {value: map}, sx: {value: 0}, sy: {value: 0}, glow: {value: 0}, image: {value: 0}},
+    vertexShader: /* glsl */`
+      varying vec2 vUv;
+      void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+    fragmentShader: /* glsl */`
+      uniform sampler2D map; uniform float sx, sy, glow, image;
+      varying vec2 vUv;
+      void main() {
+        vec2 d = abs(vUv - 0.5) * 2.0;
+        float fx = 1.0 - smoothstep(sx, sx + 0.004 + 0.03 * glow * (1.0 - sx), d.x);
+        float fy = 1.0 - smoothstep(sy, sy + 0.004 + 0.02 * glow * (1.0 - sy), d.y);
+        float lit = fx * fy;
+        vec2 squashed = clamp(0.5 + (vUv - 0.5) / max(vec2(sx, sy), vec2(1e-4)), 0.0, 1.0);
+        vec3 picture = texture2D(map, squashed).rgb * image;
+        vec3 hot = vec3(0.82, 0.9, 1.0) * glow;
+        vec3 glass = vec3(0.003, 0.004, 0.004) + 0.012 * smoothstep(0.2, 1.0, vUv.y) * (1.0 - d.x);
+        gl_FragColor = vec4(mix(glass, picture + hot, lit), 1.0);
+        #include <colorspace_fragment>
+      }`,
+  });
+}
 
 export async function createScene(host, {onProgress = () => {}, onContextLost = () => {}} = {}) {
   const renderer = new WebGLRenderer({antialias: true, powerPreference: 'high-performance'});
@@ -38,6 +65,7 @@ export async function createScene(host, {onProgress = () => {}, onContextLost = 
   poster.flipY = false;                                          // glTF UV convention
   poster.anisotropy = renderer.capabilities.getMaxAnisotropy();
 
+  const screenMaterial = crtMaterial(poster);
   const nodes = {}, pickables = [];
   gltf.scene.traverse(node => {
     if (node.name) nodes[node.name] = node;
@@ -47,7 +75,7 @@ export async function createScene(host, {onProgress = () => {}, onContextLost = 
       if (map) { map.colorSpace = SRGBColorSpace; map.anisotropy = renderer.capabilities.getMaxAnisotropy(); }
       node.material = new MeshBasicMaterial({map});
     }
-    if (node.userData.screen) node.material = new MeshBasicMaterial({map: poster});
+    if (node.userData.screen) node.material = screenMaterial;
     if (node.userData.object_id) pickables.push(node);
   });
   scene.add(gltf.scene);
@@ -84,7 +112,8 @@ export async function createScene(host, {onProgress = () => {}, onContextLost = 
   setLook(look);
   // Nothing in the room is visible behind a full-window app, so drawing pauses meanwhile.
   let frames = 0;
-  const draw = () => { frames++; renderer.render(scene, camera); };
+  const beforeDraw = new Set();
+  const draw = now => { frames++; for (const fn of beforeDraw) fn(now); renderer.render(scene, camera); };
   renderer.setAnimationLoop(draw);
 
   return {
@@ -117,6 +146,9 @@ export async function createScene(host, {onProgress = () => {}, onContextLost = 
     },
     setPose,
     resize,
+    onFrame: fn => beforeDraw.add(fn),
+    // the CRT's state: {sx, sy, glow, image} from power.js crtFrame
+    setScreen: frame => { for (const k of ['sx', 'sy', 'glow', 'image']) screenMaterial.uniforms[k].value = frame[k]; },
     setPaused: paused => renderer.setAnimationLoop(paused ? null : draw),
     frames: () => frames,
     dispose: () => { renderer.setAnimationLoop(null); renderer.dispose(); },

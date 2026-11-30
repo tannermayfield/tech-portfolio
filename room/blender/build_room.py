@@ -12,7 +12,7 @@ Run inside Blender (Scripting tab, or via MCP), with this file's path in __file_
 or headless:  blender -b -P room/blender/build_room.py -- --all
 
 Coordinates (Blender, Z up, metres). The room spans x -3..3, y -2.7..2.3, z 0..2.8.
-The TV stands on a walnut console against the back wall (y = 2.3) and faces -Y. The TV
+The TV stands on four splayed walnut legs near the back wall (y = 2.3) and faces -Y. The TV
 is SessionTV's own model (session-tv/blender/build_session_tv.py): 1 layout px = 1 mm,
 TV-local X = (px - 640)/1000, Z = (314 - py)/1000, so the camera maths in the web app can
 reuse SessionTV's 1280 x 628 desktop layout.
@@ -35,10 +35,11 @@ hexc, new_mat, ramp, mat_plain = stv["hexc"], stv["new_mat"], stv["ramp"], stv["
 
 SCENE = "Room"
 ROOM_X = (-3.0, 3.0); ROOM_Y = (-2.7, 2.3); ROOM_H = 2.8; WALL_T = 0.12
-STAND = dict(w=1.6, d=0.70, h=0.45)                 # walnut console under the TV
-STAND_Y = ROOM_Y[1] - 0.02 - STAND["d"] / 2          # centred, back 2 cm off the wall
-TV_FRONT_Y = STAND_Y - STAND["d"] / 2 + 0.03         # cabinet front 3 cm behind the stand's front
-TV_ORIGIN = Vector((0.0, TV_FRONT_Y - stv["Y_CAB"], STAND["h"] + 0.308))   # cabinet bottom = layout py 622
+TV_BOTTOM = 0.45                                     # cabinet underside, on its legs
+TV_FRONT_Y = 1.61                                    # cabinet front; its back is 5 cm off the wall
+TV_ORIGIN = Vector((0.0, TV_FRONT_Y - stv["Y_CAB"], TV_BOTTOM + 0.308))   # cabinet bottom = layout py 622
+# splayed legs: tops inset under the cabinet, feet pushed out sideways and front/back
+LEG = dict(cab_d=0.64, inset_x=0.15, inset=0.11, splay_x=0.13, splay_front=0.09, splay_back=0.05)
 TV_ID = "sessiontv"
 WINDOW = dict(y0=-1.3, y1=0.5, z0=0.85, z1=2.25)    # opening in the left wall (x = -3)
 
@@ -204,6 +205,41 @@ def add_screen():
     ob["object_id"] = TV_ID; ob["screen"] = True
 
 
+def tv_legs():
+    """(name, top, foot) per leg: tops sit inset under the cabinet, feet splay out from its centre."""
+    half_w = (stv["CAB"][2] - stv["CAB"][0]) / 2000            # 0.634 m
+    back_y = TV_FRONT_Y + LEG["cab_d"]
+    legs = []
+    for sx, side in ((-1, "L"), (1, "R")):
+        for front, ty, fy in ((True, TV_FRONT_Y + LEG["inset"], TV_FRONT_Y + LEG["inset"] - LEG["splay_front"]),
+                              (False, back_y - LEG["inset"], back_y - LEG["inset"] + LEG["splay_back"])):
+            x = sx * (half_w - LEG["inset_x"])
+            legs.append((f"TVLeg_{side}{'F' if front else 'B'}",
+                         Vector((x, ty, TV_BOTTOM + 0.01)),             # 1 cm up into the cabinet
+                         Vector((x + sx * LEG["splay_x"], fy, 0.0))))
+    return legs
+
+
+def splayed_leg(name, top, foot, wood, brass):
+    """A round leg tapering toward the floor along foot->top, capped with a brass sabot."""
+    axis = top - foot
+    turn = axis.normalized().to_track_quat('Z', 'Y').to_matrix().to_4x4()
+    def cone(part, r_low, r_high, start, length, mat):
+        me = bpy.data.meshes.new(part)
+        bm = bmesh.new()
+        bmesh.ops.create_cone(bm, cap_ends=True, segments=20, radius1=r_low, radius2=r_high, depth=length)
+        bm.to_mesh(me); bm.free()
+        ob = put(bpy.data.objects.new(part, me))
+        centre = foot + axis.normalized() * (start + length / 2)
+        ob.matrix_world = Matrix.Translation(centre) @ turn
+        ob.data.materials.append(mat)
+        for p in me.polygons: p.use_smooth = abs(p.normal.z) < 0.9      # flat end caps
+        return ob
+    cap = 0.045
+    cone(name, 0.0135, 0.024, cap, axis.length - cap, wood)
+    cone(name + "_Foot", 0.012, 0.0145, 0.0, cap, brass)
+
+
 def add_shell():
     oak, rug = mat_floor(), mat_rug()
     wall = mat_plain("Room_Wall", '#e8e0d0', 0.85)
@@ -237,18 +273,10 @@ def add_shell():
     box("BaseLeft", x0, y0, 0, x0 + 0.015, y1, bb, trim)
     # rug in front of the TV
     box("Rug", -1.3, -0.9, 0.0, 1.3, 1.1, 0.012, rug, bevel=0.004)
-    # mid-century walnut console with tapered legs
-    s = STAND
-    leg_h = 0.14
-    box("StandBody", -s["w"] / 2, STAND_Y - s["d"] / 2, leg_h, s["w"] / 2, STAND_Y + s["d"] / 2, s["h"], walnut, bevel=0.012)
-    for sx in (-1, 1):
-        for sy in (-1, 1):
-            cx, cy = sx * (s["w"] / 2 - 0.09), STAND_Y + sy * (s["d"] / 2 - 0.08)
-            bpy.ops.mesh.primitive_cone_add(vertices=16, radius1=0.018, radius2=0.03, depth=leg_h, location=(cx, cy, leg_h / 2))
-            leg = bpy.context.active_object
-            for c in leg.users_collection: c.objects.unlink(leg)
-            put(leg); leg.name = f"StandLeg_{sx}_{sy}"; leg.data.materials.append(walnut)
-            for p in leg.data.polygons: p.use_smooth = True
+    # the TV stands on four splayed, tapered walnut legs with brass feet
+    brass = mat_plain("Room_Brass", '#b8904f', 0.3, metal=1.0)
+    for name, top, foot in tv_legs():
+        splayed_leg(name, top, foot, walnut, brass)
     # daylight behind the window (seen through it, and lights the room)
     sky = mat_emit("Room_Sky", '#cfe0ee', 2.5)
     plane = box("Sky", x0 - t - 1.2, w["y0"] - 1.5, w["z0"] - 1.0, x0 - t - 1.19, w["y1"] + 1.5, w["z1"] + 1.0, sky, collection="Lights")

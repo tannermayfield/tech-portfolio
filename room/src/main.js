@@ -1,6 +1,7 @@
 // Boot: check WebGL, load the scene, then hand input to the room.
 import {initialState, reduce} from './state.js';
 import {dragLook, edgePan} from './look.js';
+import {initialPower, powerStep, screenAt} from './power.js';
 import {createScene} from './scene.js';
 import {tapAction, labelFor} from './picking.js';
 import {getObject, menuAreas, OBJECTS} from './objects.js';
@@ -72,6 +73,20 @@ function wireLook(stage) {
 }
 
 export let lookInput = null;
+let hoveredId = null;                 // what the cursor rests on (or what a first tap named)
+
+// The TV is off until the cursor rests on it; it is held on while flying in and using the app.
+let power = initialPower, powerChange = null, screen = null;
+function wirePower() {
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)');
+  room.onFrame(now => {
+    const next = powerStep(power, {now, hovering: state.mode === 'room' && hoveredId === 'sessiontv', hold: state.mode !== 'room'});
+    if (next.on !== power.on) powerChange = {kind: next.on ? 'on' : 'off', start: now};
+    power = next;
+    screen = screenAt(powerChange, now, {reducedMotion: reduced.matches});
+    room.setScreen(screen);
+  });
+}
 
 // Hover names objects; a click (or a second tap on touch) opens them.
 function wirePicking(stage) {
@@ -84,6 +99,7 @@ function wirePicking(stage) {
     return id && getObject(id) ? getObject(id) : null;
   };
   const showLabel = object => {
+    hoveredId = object?.id ?? null;
     $('label').hidden = !object;
     if (object) $('label').textContent = labelFor(object);
     stage.classList.toggle('can-open', !!object?.interactive);
@@ -122,6 +138,7 @@ async function boot() {
   addEventListener('resize', () => room.resize());
   lookInput = wireLook(stage);
   wirePicking(stage);
+  wirePower();
   const flow = createFlow({room, dispatch, getState, onState});
   renderMenu($('menu'), menuAreas(OBJECTS), {onChoose: object => dispatch({type: 'focus', id: object.id})});
   showOnly(null);
@@ -136,6 +153,7 @@ if (import.meta.env.DEV) {
     screenPoint: id => room?.screenPoint(id),
     projectBox: name => room?.projectBox(name),
     frames: () => room?.frames(),
+    tv: () => ({on: power.on, screen}),
   };
 }
 
