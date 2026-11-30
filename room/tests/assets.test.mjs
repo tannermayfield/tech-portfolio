@@ -34,6 +34,41 @@ test('anchor sits at layout (640, 314)', () => {
   near((min[1] + max[1]) / 2 - anchor[1], 0, 0.002, 'screen centre y − anchor y');
 });
 
+// SessionTV layout px (session-tv/blender/build_session_tv.py): the anchor is layout (640, 314)
+const KNOB_C = [1168.06, 181.46], KNOB_R = 62.16 / 2, BTN_CS = [[1139.57, 241.39], [1196.55, 241.39]];
+const layoutOf = name => {
+  const p = room.position(name), a = room.position('Anchor_sessiontv');
+  return [640 + 1000 * (p[0] - a[0]), 314 - 1000 * (p[1] - a[1])];
+};
+
+test('controls are separate pivoted nodes', () => {
+  const expected = {
+    Ctl_Knob: {control: 'knob-main', object_id: 'sessiontv'},
+    Ctl_Menu: {control: 'menu', object_id: 'sessiontv'},
+    Ctl_Settings: {control: 'settings', object_id: 'sessiontv'},
+    Ctl_Timer: {control: 'timer', display: 'timer', object_id: 'sessiontv'},
+    Ctl_Dial: {display: 'dial'},
+    Disp_Labels: {display: 'labels'},
+  };
+  for (const [name, extras] of Object.entries(expected)) {
+    assert.ok(room.names.includes(name), `missing node ${name}`);
+    const got = room.extras(name);
+    for (const [k, v] of Object.entries(extras)) assert.equal(got[k], v, `${name}.${k}`);
+  }
+  const close = (name, [x, y]) => { const [px, py] = layoutOf(name); near(px, x, 0.5, `${name} x`); near(py, y, 0.5, `${name} y`); };
+  close('Ctl_Knob', KNOB_C);
+  close('Ctl_Menu', BTN_CS[0]);
+  close('Ctl_Settings', BTN_CS[1]);
+});
+
+test('the knob is no longer part of the cabinet bake', () => {
+  const a = room.position('Anchor_sessiontv');
+  const faceZ = a[2] - 0.012;                                   // Y_FACE (−0.022) in front of the TV origin; anchor is at −0.034
+  const kx = a[0] + (KNOB_C[0] - 640) / 1000, ky = a[1] + (314 - KNOB_C[1]) / 1000, r = (KNOB_R - 3) / 1000;
+  const stray = room.vertices('TVBaked').filter(([x, y, z]) => z > faceZ + 0.0005 && Math.hypot(x - kx, y - ky) < r);
+  assert.equal(stray.length, 0, `${stray.length} knob vertices still in TVBaked`);
+});
+
 test('baked textures are KTX2', () => {
   assert.ok(room.textures.length >= 2, 'expected the room and TV bakes');
   for (const texture of room.textures) assert.equal(texture.mime, 'image/ktx2', texture.name);

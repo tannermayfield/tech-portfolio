@@ -18,6 +18,18 @@ export async function readRoom(path) {
     bounds: name => getBounds(nodes[name]),
     position: name => nodes[name].getWorldTranslation(),
     worldMatrix: name => nodes[name].getWorldMatrix(),
+    // world-space vertex positions of a mesh node, as [x, y, z] triples
+    vertices: name => {
+      const node = nodes[name], m = node.getWorldMatrix(), out = [];
+      for (const prim of node.getMesh()?.listPrimitives() ?? []) {
+        const pos = prim.getAttribute('POSITION'), v = [0, 0, 0];
+        for (let i = 0; i < pos.getCount(); i++) {
+          pos.getElement(i, v);
+          out.push([0, 1, 2].map(r => m[r] * v[0] + m[r + 4] * v[1] + m[r + 8] * v[2] + m[r + 12]));
+        }
+      }
+      return out;
+    },
     textures: root.listTextures().map(texture => ({name: texture.getName(), mime: texture.getMimeType(), size: texture.getImage()?.byteLength ?? 0})),
   };
 }

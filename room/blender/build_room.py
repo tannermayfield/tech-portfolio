@@ -240,6 +240,137 @@ def splayed_leg(name, top, foot, wood, brass):
     cone(name + "_Foot", 0.012, 0.0145, 0.0, cap, brass)
 
 
+# ---- TV controls as separate, pivoted parts (used live in the room) ----------------
+# Layout px measured from SessionTV's desktop layout at scale 1 (1280 x 628), like the
+# constants in build_session_tv.py. The dial is SessionTV's .dial2: a 152-unit SVG at
+# panel zoom .74, centred on the knob; its window is the ±55° band between r 46 and 74.
+DIAL_C = (1168.07, 181.43)
+DIAL_SCALE = 0.74
+DIAL = dict(r_disc=75 * DIAL_SCALE, r_in=46 * DIAL_SCALE, r_out=74 * DIAL_SCALE, half=55.0)
+LABELS_BOX = (1111.09, 249.5, 1225.05, 269.5)                # "Menu" / "Settings" captions + their lamps
+CONTROL_GROUPS = [                                           # (collection, node, prefix, pivot px, extras, bake size)
+    ("CtlKnob", "Ctl_Knob", "TV_Knob_", lambda: stv["KNOB_C"], {"control": "knob-main"}, 512),
+    ("CtlMenu", "Ctl_Menu", "TV_Button_0_", lambda: stv["BTN_CS"][0], {"control": "menu"}, 128),
+    ("CtlSettings", "Ctl_Settings", "TV_Button_1_", lambda: stv["BTN_CS"][1], {"control": "settings"}, 128),
+]
+
+
+def tv_point(px, py, y):
+    """TV-local layout px + depth -> room world position."""
+    return TV_ORIGIN + stv["W"](px, py) + Vector((0, y, 0))
+
+
+def sector(name, c, r0, r1, half_deg, y_front, depth, mat, collection, seg=48):
+    """Annular sector (angle from straight up, clockwise on screen) extruded backwards by depth."""
+    me = bpy.data.meshes.new(name)
+    bm = bmesh.new()
+    def ring(r, y):
+        out = []
+        for i in range(seg + 1):
+            a = math.radians(-half_deg + 2 * half_deg * i / seg)
+            out.append(bm.verts.new(stv["W"](c[0] + r * math.sin(a), c[1] - r * math.cos(a)) + Vector((0, y, 0))))
+        return out
+    fo, fi, bo, bi = ring(r1, y_front), ring(r0, y_front), ring(r1, y_front + depth), ring(r0, y_front + depth)
+    for i in range(seg):
+        bm.faces.new((fi[i], fo[i], fo[i + 1], fi[i + 1]))          # front
+        bm.faces.new((bi[i + 1], bo[i + 1], bo[i], bi[i]))          # back
+        bm.faces.new((fo[i], bo[i], bo[i + 1], fo[i + 1]))          # outer wall
+        bm.faces.new((fi[i + 1], bi[i + 1], bi[i], fi[i]))          # inner wall
+    bm.faces.new((fi[0], bi[0], bo[0], fo[0]))
+    bm.faces.new((fo[seg], bo[seg], bi[seg], fi[seg]))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bm.to_mesh(me); bm.free()
+    ob = put(bpy.data.objects.new(name, me), collection)
+    ob.location = TV_ORIGIN
+    if mat: ob.data.materials.append(mat)
+    return ob
+
+
+def flat(name, outline_px, uv_of, pivot_px, y, mat, collection):
+    """A flat face over a px outline at depth y, UVs from uv_of(px, py), origin at the pivot."""
+    me = bpy.data.meshes.new(name)
+    bm = bmesh.new()
+    uv = bm.loops.layers.uv.new("UVMap")
+    origin = tv_point(*pivot_px, y)
+    centre = (sum(p[0] for p in outline_px) / len(outline_px), sum(p[1] for p in outline_px) / len(outline_px))
+    cv = bm.verts.new(tv_point(*centre, y) - origin)
+    vs = [bm.verts.new(tv_point(*p, y) - origin) for p in outline_px]
+    for i in range(len(vs)):
+        j = (i + 1) % len(vs)
+        f = bm.faces.new((cv, vs[i], vs[j]))
+        for loop, p in zip(f.loops, (centre, outline_px[i], outline_px[j])):
+            loop[uv].uv = uv_of(*p)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    bm.to_mesh(me); bm.free()
+    if me.polygons[0].normal.y > 0: me.flip_normals()                 # face the viewer (-Y)
+    ob = put(bpy.data.objects.new(name, me), collection)
+    ob.location = origin
+    if mat: ob.data.materials.append(mat)
+    return ob
+
+
+def add_controls():
+    """Move the knob and buttons out of the cabinet into their own collections, cut the dial
+    window, and add the flat display faces (dial disc, dial glass, timer, captions)."""
+    tv = col("TV")
+    for coll, _node, prefix, _pivot, _extras, _size in CONTROL_GROUPS:
+        for ob in [o for o in tv.objects if o.name.startswith(prefix)]:
+            tv.objects.unlink(ob); col(coll).objects.link(ob)
+    # dial window: cut through the face plate, brass rim around it, red index mark above
+    face = bpy.data.objects["TV_FacePlate"]
+    d = DIAL
+    cutter = sector("cut_DialWindow", DIAL_C, d["r_in"], d["r_out"], d["half"], stv["Y_FACE"] - 0.01, 0.03, None, "TV")
+    cutter.hide_render = cutter.hide_viewport = True
+    m = face.modifiers.new("DialWindow", 'BOOLEAN'); m.operation = 'DIFFERENCE'; m.object = cutter; m.solver = 'EXACT'
+    chrome = mat_plain("Room_DialChrome", '#dedbd3', 0.18, metal=1.0)       # SessionTV's #d2-chrome rim
+    rim = sector("TV_DialRim", DIAL_C, d["r_in"] - 1.6, d["r_out"] + 1.6, d["half"] + 1.6, stv["Y_FACE"] - 0.0012, 0.006, chrome, "TV")
+    hole = sector("cut_DialRimHole", DIAL_C, d["r_in"], d["r_out"], d["half"], stv["Y_FACE"] - 0.02, 0.04, None, "TV")
+    hole.hide_render = hole.hide_viewport = True
+    m = rim.modifiers.new("Hole", 'BOOLEAN'); m.operation = 'DIFFERENCE'; m.object = hole; m.solver = 'EXACT'
+    red = mat_plain("Room_DialIndex", '#a8281a', 0.4)
+    tip = [(76, 7), (72, 2), (80, 2)]                          # SessionTV's index triangle, 152-unit space
+    me = bpy.data.meshes.new("TV_DialIndex"); bm = bmesh.new()
+    pts = [(DIAL_C[0] + (u - 76) * DIAL_SCALE, DIAL_C[1] + (v - 76) * DIAL_SCALE) for u, v in tip]
+    fr = [bm.verts.new(stv["W"](*p) + Vector((0, stv["Y_FACE"] - 0.0014, 0))) for p in pts]
+    bk = [bm.verts.new(v.co + Vector((0, 0.001, 0))) for v in fr]
+    bm.faces.new(fr); bm.faces.new(list(reversed(bk)))
+    for i in range(3): bm.faces.new((fr[i], bk[i], bk[(i + 1) % 3], fr[(i + 1) % 3]))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces); bm.to_mesh(me); bm.free()
+    ob = put(bpy.data.objects.new("TV_DialIndex", me), "TV"); ob.location = TV_ORIGIN; ob.data.materials.append(red)
+    # flat display faces, drawn live in the browser
+    plain = mat_plain("Room_Display", '#101210', 0.9)
+    R = d["r_disc"]
+    disc_uv = lambda px, py: ((px - DIAL_C[0]) / (2 * R) + 0.5, (DIAL_C[1] - py) / (2 * R) + 0.5)
+    circle_pts = [(DIAL_C[0] + R * math.cos(2 * math.pi * i / 96), DIAL_C[1] + R * math.sin(2 * math.pi * i / 96)) for i in range(96)]
+    disc = flat("Ctl_Dial", circle_pts, disc_uv, DIAL_C, -0.007, plain, "Export")
+    disc["display"] = "dial"
+    # glass over the window: a quad strip between the two arcs (the band is concave)
+    y = stv["Y_FACE"] - 0.0006
+    origin = tv_point(*DIAL_C, y)
+    me = bpy.data.meshes.new("Ctl_DialGlass"); bm = bmesh.new(); uvl = bm.loops.layers.uv.new("UVMap")
+    arc = lambda r: [(DIAL_C[0] + r * math.sin(a), DIAL_C[1] - r * math.cos(a))
+                     for a in (math.radians(-d["half"] + 2 * d["half"] * i / 32) for i in range(33))]
+    outer, inner = arc(d["r_out"]), arc(d["r_in"])
+    vo = [bm.verts.new(tv_point(*p, y) - origin) for p in outer]
+    vi = [bm.verts.new(tv_point(*p, y) - origin) for p in inner]
+    for i in range(32):
+        f = bm.faces.new((vi[i], vo[i], vo[i + 1], vi[i + 1]))
+        for loop, p in zip(f.loops, (inner[i], outer[i], outer[i + 1], inner[i + 1])):
+            loop[uvl].uv = disc_uv(*p)
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces); bm.to_mesh(me); bm.free()
+    if me.polygons[0].normal.y > 0: me.flip_normals()
+    glass = put(bpy.data.objects.new("Ctl_DialGlass", me), "Export"); glass.location = origin
+    glass.data.materials.append(plain); glass["display"] = "dial-glass"
+    x0, y0, x1, y1 = stv["TIMER"]
+    box_uv = lambda b: (lambda px, py: ((px - b[0]) / (b[2] - b[0]), (b[3] - py) / (b[3] - b[1])))
+    rect = lambda b: [(b[0], b[1]), (b[2], b[1]), (b[2], b[3]), (b[0], b[3])]
+    timer = flat("Ctl_Timer", rect(stv["TIMER"]), box_uv(stv["TIMER"]), ((x0 + x1) / 2, (y0 + y1) / 2), -0.0165, plain, "Export")
+    for k, v in {"control": "timer", "display": "timer", "object_id": TV_ID}.items(): timer[k] = v
+    lb = LABELS_BOX
+    labels = flat("Disp_Labels", rect(lb), box_uv(lb), ((lb[0] + lb[2]) / 2, (lb[1] + lb[3]) / 2), stv["Y_FACE"] - 0.0004, plain, "Export")
+    labels["display"] = "labels"
+
+
 def add_shell():
     oak, rug = mat_floor(), mat_rug()
     wall = mat_plain("Room_Wall", '#e8e0d0', 0.85)
@@ -347,6 +478,7 @@ def setup_render(samples=256):
 def build_room():
     reset_scene()
     add_tv()
+    add_controls()
     add_shell()
     add_lights()
     add_empties()
@@ -425,24 +557,82 @@ def _join(objs, name, image, extras):
     return ob
 
 
-def bake_all(out_dir, samples=256, room_size=4096, tv_size=2048):
+def _reuse(image_name, out_dir):
+    """An earlier bake of the same geometry (smart UV projection is deterministic)."""
+    img = bpy.data.images.load(os.path.join(out_dir, image_name + ".png"), check_existing=False)
+    img.name = image_name + "_png"
+    return img
+
+
+def bake_all(out_dir, samples=256, room_size=4096, tv_size=2048, reuse=()):
+    """reuse: image names ("room_bake", "tv_bake") to take from out_dir instead of baking
+    again, e.g. to re-bake only the controls in a minute instead of the room in twenty."""
     os.makedirs(out_dir, exist_ok=True)
     setup_render(samples)
+    # faces drawn live in the browser (mostly see-through) must not shadow what is behind them
+    for name in ("Ctl_Timer", "Ctl_DialGlass", "Disp_Labels"):
+        bpy.data.objects[name].hide_render = True
     groups = [("room_bake", "Shell", room_size, "RoomBaked", {"baked": True}),
               ("tv_bake", "TV", tv_size, "TVBaked", {"baked": True, "object_id": TV_ID})]
     for image_name, collection, size, name, extras in groups:
         objs = [ob for ob in col(collection).objects if ob.type == 'MESH' and not ob.name.startswith("cut_")]
         _realize(objs)
         _unwrap(objs)
-        img = _bake_group(objs, image_name, out_dir, size)
+        img = _reuse(image_name, out_dir) if image_name in reuse else _bake_group(objs, image_name, out_dir, size)
         _join(objs, name, img, extras)
         print("baked", name, len(objs), "objects ->", image_name)
+    for coll, node, _prefix, pivot, extras, size in CONTROL_GROUPS:
+        objs = [ob for ob in col(coll).objects if ob.type == 'MESH']
+        _realize(objs)
+        _unwrap(objs)
+        restore = _axis_light(pivot()) if node == "Ctl_Knob" else None
+        name = node.lower() + "_bake"
+        img = _reuse(name, out_dir) if name in reuse else _bake_group(objs, name, out_dir, size, margin=4)
+        if restore: restore()
+        ob = _join(objs, node, img, {**extras, "object_id": TV_ID})
+        _set_origin(ob, tv_point(*pivot(), stv["Y_FACE"]))
+        print("baked", node, len(objs), "objects")
     for ob in [o for o in sc().collection.all_objects if o.name.startswith("cut_")]:
         bpy.data.objects.remove(ob, do_unlink=True)
+    for name in ("Ctl_Timer", "Ctl_DialGlass", "Disp_Labels"):
+        bpy.data.objects[name].hide_render = False
+
+
+def _set_origin(ob, p):
+    mw = ob.matrix_world.copy()
+    ob.data.transform(mw)
+    ob.matrix_world = Matrix.Identity(4)
+    ob.data.transform(Matrix.Translation(-p))
+    ob.location = p
+
+
+AXIS_LIGHTS = dict(count=6, radius=0.22, distance=0.30, energy=1.2)
+
+
+def _axis_light(pivot_px):
+    """For a part that turns in place (spec §9): six small lights evenly spaced around its
+    axis, plus the world. The knob only rests at multiples of 120°, which map that ring of
+    lights onto itself, so its highlights look the same at every stop. Returns undo."""
+    hidden = [o for o in col("Lights").objects if o.type == 'LIGHT' and not o.hide_render]
+    for o in hidden: o.hide_render = True
+    a = AXIS_LIGHTS
+    added = []
+    for i in range(a["count"]):
+        t = 2 * math.pi * i / a["count"]
+        data = bpy.data.lights.new(f"AxisKey{i}", 'POINT'); data.energy = a["energy"]; data.shadow_soft_size = 0.03
+        data.color = hexc('#fff1dc')[:3]
+        ob = put(bpy.data.objects.new(f"AxisKey{i}", data), "Lights")
+        ob.location = tv_point(*pivot_px, -a["distance"]) + Vector((a["radius"] * math.cos(t), 0, a["radius"] * math.sin(t)))
+        added.append((ob, data))
+    def restore():
+        for ob, data in added: bpy.data.objects.remove(ob, do_unlink=True); bpy.data.lights.remove(data)
+        for o in hidden: o.hide_render = False
+    return restore
 
 
 def export_glb(path):
-    names = ["RoomBaked", "TVBaked", "TVScreen", "Anchor_" + TV_ID, "Spawn", "SpawnTarget"]
+    names = ["RoomBaked", "TVBaked", "TVScreen", "Anchor_" + TV_ID, "Spawn", "SpawnTarget",
+             "Ctl_Knob", "Ctl_Menu", "Ctl_Settings", "Ctl_Timer", "Ctl_Dial", "Ctl_DialGlass", "Disp_Labels"]
     _select([bpy.data.objects[n] for n in names])
     bpy.ops.export_scene.gltf(filepath=path, export_format='GLB', use_selection=True, use_active_scene=True, export_extras=True,
                               export_yup=True, export_apply=True, export_lights=False, export_cameras=False,
