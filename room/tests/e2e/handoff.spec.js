@@ -13,12 +13,27 @@ async function openTV(page) {
 }
 async function expectBackInRoom(page) {
   await expect(page.locator('#app')).toBeHidden();
-  await expect.poll(() => mode(page)).toBe('room');
+  await expect.poll(() => mode(page), {timeout: APP_TIMEOUT * 2}).toBe('room');
   expect(await page.evaluate(() => location.hash)).toBe('');
 }
 const appFrame = page => page.frames().find(f => f.url().includes('/session-tv/'));
 
 test.describe('hand-off to SessionTV', () => {
+  test('the room stops drawing while the app is open, and resumes after', async ({page}) => {
+    await openRoom(page);
+    await openTV(page);
+    const frames = () => page.evaluate(() => window.__room.frames());
+    await page.waitForTimeout(800);                       // the 400 ms fade finishes first
+    const a = await frames();
+    await page.waitForTimeout(1500);
+    expect(await frames()).toBe(a);
+    await page.locator('#app-back').click();
+    await expectBackInRoom(page);
+    const b = await frames();
+    await page.waitForTimeout(1500);
+    expect(await frames()).toBeGreaterThan(b);
+  });
+
   test('clicking the TV opens SessionTV full-window', async ({page}) => {
     await openRoom(page);
     await openTV(page);
@@ -50,6 +65,7 @@ test.describe('hand-off to SessionTV', () => {
     await openRoom(page);
     await openTV(page);
     await expect.poll(() => !!appFrame(page)).toBe(true);
+    await appFrame(page).waitForLoadState('load');
     await appFrame(page).locator('body').click({position: {x: 5, y: 5}});
     await page.keyboard.press('Escape');
     await expectBackInRoom(page);

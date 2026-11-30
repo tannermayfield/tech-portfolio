@@ -116,6 +116,7 @@ if (import.meta.env.DEV) {
     look: () => room?.getLook(),
     screenPoint: id => room?.screenPoint(id),
     projectBox: name => room?.projectBox(name),
+    frames: () => room?.frames(),
   };
 }
 

@@ -32,9 +32,7 @@ export function focusPose(anchor, viewport) {
 
 export function createFlow({room, dispatch, getState, onState}) {
   const app = $('app'), frame = $('app-frame');
-  // lengthAtPush is set only when the room itself pushed the current entry, so Back
-  // never steps out of the site after a deep link.
-  let flight = null, returnTo = null, savedLook = null, lengthAtPush = null;
+  let flight = null, returnTo = null, savedLook = null;
 
   const viewport = () => ({width: innerWidth, height: innerHeight});
   const currentPose = () => {
@@ -80,7 +78,6 @@ export function createFlow({room, dispatch, getState, onState}) {
       if (object.open?.type === 'app') { frame.title = object.open.title; frame.src = object.open.url; }
       if (!event.restore) {
         history.pushState({room: object.id}, '', `#${object.id}`);
-        lengthAtPush = history.length;
       }
       fly(() => focusPose(room.anchorOf(object.id), viewport()), event.instant ? 0 : ms, () => dispatch({type: 'arrived'}));
     }
@@ -88,8 +85,12 @@ export function createFlow({room, dispatch, getState, onState}) {
       const object = getObject(state.focusId);
       if (object.open?.type === 'app') dispatch({type: 'open'});
     }
-    if (event.type === 'open') showApp(getObject(state.focusId));
+    if (event.type === 'open') {
+      showApp(getObject(state.focusId));
+      setTimeout(() => { if (getState().mode === 'app') room.setPaused(true); }, durations({reducedMotion: reducedMotion()}).fade + 50);
+    }
     if (event.type === 'back') {
+      room.setPaused(false);
       hideApp();
       const back = returnTo ?? {...room.spawnPose(), fov: ROOM_FOV};
       fly(() => back, ms, () => {
@@ -100,26 +101,37 @@ export function createFlow({room, dispatch, getState, onState}) {
     }
   });
 
-  // One press always leaves. When the room's own history entry is on top, step back to
-  // the entry before it; when the app added entries of its own, just drop the hash.
+  // One press always leaves. history.back() is not used: the embedded app shares the tab's
+  // history, so it could step the app instead of leaving. Drop the hash in place instead.
   function leave() {
-    const mode = getState().mode;
-    if (!['flying', 'focused', 'app'].includes(mode)) return;
-    if (history.state?.room && history.length === lengthAtPush) { history.back(); return; }
+    if (!['flying', 'focused', 'app'].includes(getState().mode)) return;
     history.replaceState(null, '', location.pathname + location.search);
     dispatch({type: 'back'});
   }
   $('app-back').addEventListener('click', leave);
   addEventListener('keydown', event => { if (event.key === 'Escape') leave(); });
-  // The app is same-origin and often holds keyboard focus. Esc inside it leaves too, unless
-  // the app used Esc itself (a dialog or menu it closed).
-  frame.addEventListener('load', () => {
-    let win;
-    try { win = frame.contentWindow; win.document; } catch { return; }
-    win?.addEventListener('keydown', event => {
-      if (event.key !== 'Escape' || event.defaultPrevented || win.document.querySelector('dialog[open]')) return;
-      leave();
+  // The app is same-origin and often takes keyboard focus while it is still loading. Esc
+  // inside it leaves too, unless the app used Esc itself (a dialog or menu it closed). Each
+  // new document in the frame is hooked as soon as it exists, not only at its load event.
+  const hooked = new WeakSet();
+  function hookFrameKeys() {
+    let doc;
+    try { doc = frame.contentDocument; } catch { return; }
+    if (!doc || hooked.has(doc)) return;
+    hooked.add(doc);
+    doc.addEventListener('keydown', event => {
+      if (event.key !== 'Escape') return;
+      const dialogOpen = !!doc.querySelector('dialog[open]');   // Esc will close it instead
+      // decide after the app's own handlers (added before or after this one) have run
+      setTimeout(() => { if (!event.defaultPrevented && !dialogOpen) leave(); });
     });
+  }
+  let frameWatch = 0;
+  frame.addEventListener('load', hookFrameKeys);
+  onState(state => {
+    const open = ['flying', 'focused', 'app'].includes(state.mode);
+    if (open && !frameWatch) frameWatch = setInterval(hookFrameKeys, 100);
+    if (!open && frameWatch) { clearInterval(frameWatch); frameWatch = 0; }
   });
   addEventListener('popstate', () => {
     if (!history.state?.room && ['flying', 'focused', 'app'].includes(getState().mode)) dispatch({type: 'back'});
@@ -138,7 +150,6 @@ export function createFlow({room, dispatch, getState, onState}) {
     const object = getObject(decodeURIComponent(location.hash.slice(1)));
     if (!object?.interactive) return;
     history.replaceState({room: object.id}, '', `#${object.id}`);
-    lengthAtPush = null;
     dispatch({type: 'focus', id: object.id, restore: true, instant: true});
   }
 

@@ -82,7 +82,10 @@ export async function createScene(host, {onProgress = () => {}, onContextLost = 
   };
 
   setLook(look);
-  renderer.setAnimationLoop(() => renderer.render(scene, camera));
+  // Nothing in the room is visible behind a full-window app, so drawing pauses meanwhile.
+  let frames = 0;
+  const draw = () => { frames++; renderer.render(scene, camera); };
+  renderer.setAnimationLoop(draw);
 
   return {
     camera,
@@ -114,6 +117,8 @@ export async function createScene(host, {onProgress = () => {}, onContextLost = 
     },
     setPose,
     resize,
+    setPaused: paused => renderer.setAnimationLoop(paused ? null : draw),
+    frames: () => frames,
     dispose: () => { renderer.setAnimationLoop(null); renderer.dispose(); },
   };
 }
