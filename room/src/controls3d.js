@@ -1,7 +1,7 @@
 // The 3D TV's live controls: the knob and dial disc turn, Menu and Settings press in and
 // light their lamps, and the timer, dial and caption faces are canvases redrawn from the
 // state SessionTV reports (stv.js). Exported nodes: blender/build_room.py add_controls().
-import {CanvasTexture, MeshBasicMaterial, Quaternion, SRGBColorSpace, Vector3} from 'three';
+import {CanvasTexture, Color, MeshBasicMaterial, Quaternion, SRGBColorSpace, Vector3} from 'three';
 import {KNOB_EASE, KNOB_MS, nextAngle, cubicBezier, drawTimer, drawDial, drawDialGlass, drawLabels} from './panel.js';
 
 export const PRESS_DEPTH = 0.002;          // metres a button travels in
@@ -46,7 +46,9 @@ export function createControls(room, {reducedMotion = false} = {}) {
   const flashUntil = {menu: 0, settings: 0}, depth = {menu: 0, settings: 0};
   let focused = null;                                   // keyboard focus (a twin): brighter, never an outline
   const timerNode = room.node('Ctl_Timer');
-  const shade = (node, value) => node.material.color?.setScalar(value);
+  const ambient = new Color(1, 1, 1);                   // the room's light on these parts, by time of day
+  const dark = [room.node('Ctl_Dial'), room.node('Disp_Labels')];
+  const shade = (node, value) => node.material.color?.copy(ambient).multiplyScalar(value);
   let drawn = {timer: '', dial: '', labels: ''};
 
   const redraw = (now, force = false) => {
@@ -71,6 +73,7 @@ export function createControls(room, {reducedMotion = false} = {}) {
       state = {...DEFAULT_STATE, ...next, dial: {...DEFAULT_STATE.dial, ...next.dial}, timer: {...DEFAULT_STATE.timer, ...next.timer}};
       if (state.dial.index !== prevIndex) turn = {from: shown, to: nextAngle(turn.to, state.dial.index), start: now};
     },
+    setAmbient(color) { ambient.copy(color); },
     focus(control) { focused = control || null; },
     press(control, now = performance.now()) { if (control in flashUntil) flashUntil[control] = now + PRESS_FLASH_MS; },
     // back to SessionTV's start state, at once (a fresh app opens on channel 0, nothing pressed)
@@ -93,7 +96,8 @@ export function createControls(room, {reducedMotion = false} = {}) {
         shade(node, down ? 0.8 : focused === key ? FOCUS_BRIGHT : 1);   // SessionTV: brightness(.8) pressed, (1.18) focused
       }
       shade(knob, focused === 'knob-main' ? FOCUS_BRIGHT : 1);
-      shade(timerNode, focused === 'timer' ? FOCUS_BRIGHT : 1);
+      timerNode.material.color.setScalar(focused === 'timer' ? FOCUS_BRIGHT : 1);      // lit digits: the same day and night
+      for (const node of dark) shade(node, 1);
       redraw(now);
     },
     state: () => state,

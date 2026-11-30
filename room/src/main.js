@@ -3,6 +3,7 @@ import {initialState, reduce} from './state.js';
 import {clampLook, dragLook, edgePan} from './look.js';
 import {initialPower, powerStep, screenAt} from './power.js';
 import {createControls} from './controls3d.js';
+import {hourAt} from './daycycle.js';
 import {createScene} from './scene.js';
 import {tapAction, labelFor} from './picking.js';
 import {getObject, menuAreas, OBJECTS} from './objects.js';
@@ -74,6 +75,19 @@ function wireLook(stage) {
   stage.addEventListener('pointerup', end);
   stage.addEventListener('pointercancel', end);
   return {dragDistance: () => moved};
+}
+
+// A whole day passes in 15 minutes, starting at the visitor's own time. Wall-clock time, so it
+// keeps going while the drawing is paused behind a full-window app.
+let day = {start: 12, since: 0, hour: 12};
+function wireDay() {
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)'), local = new Date();
+  day = {start: local.getHours() + local.getMinutes() / 60, since: performance.now(), hour: 0};
+  room.onFrame(() => {
+    const elapsed = performance.now() - day.since;
+    day.hour = hourAt(elapsed, day.start);
+    tvControls.setAmbient(room.setTime(day.hour, elapsed, {calm: reduced.matches}));
+  });
 }
 
 export let lookInput = null;
@@ -178,6 +192,7 @@ async function boot() {
   wirePicking(stage);
   wirePower();
   tvControls = createControls(room, {reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches});
+  wireDay();
   room.onFrame(now => tvControls.tick(now));
   const flow = createFlow({room, dispatch, getState, onState, controls: tvControls});
   wireControls(stage, flow);
@@ -195,6 +210,9 @@ if (import.meta.env.DEV) {
     projectBox: name => room?.projectBox(name),
     frames: () => room?.frames(),
     tv: () => ({on: power.on, screen}),
+    day: () => ({hour: day.hour, clock: room.clock(), outside: room.outside()}),
+    setHour: hour => { day.start = hour; day.since = performance.now(); },
+    pickable: () => room.pickables().map(node => node.name),
     controls: () => tvControls?.debug(),
     nodePoint: name => room?.nodePoint(name),
     screenRect: () => room?.screenRect(),

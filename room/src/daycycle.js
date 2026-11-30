@@ -1,0 +1,44 @@
+// The room's day: 24 hours pass in 15 minutes, starting at the visitor's own time of day.
+// Everything that follows the time (sky, sea, lamps, the wall clock) reads it from here.
+// Directions are three.js world axes: +x right, +y up, -z out of the back window.
+export const DAY_MS = 15 * 60 * 1000;
+
+const clamp01 = v => Math.min(1, Math.max(0, v));
+const smooth = (a, b, v) => { const t = clamp01((v - a) / (b - a)); return t * t * (3 - 2 * t); };
+const rad = d => (d * Math.PI) / 180;
+
+export const hourAt = (elapsedMs, startHour) => (((startHour + (elapsedMs / DAY_MS) * 24) % 24) + 24) % 24;
+
+// degrees clockwise from 12
+export const handAngles = hour => ({hour: (hour % 12) * 30, minute: (hour % 1) * 360});
+
+// The sun rises behind the visitor and sets over the sea, in the back window (azimuth -24°).
+const SUNSET_AZIMUTH = -24, NOON = 12.5, HALF_DAY = 6.4, HIGHEST = 64, LOWEST = 34;
+
+export function skyAt(hour) {
+  let fromNoon = hour - NOON;                              // -12..12 hours
+  if (fromNoon > 12) fromNoon -= 24; if (fromNoon < -12) fromNoon += 24;
+  const c = Math.cos((fromNoon / HALF_DAY) * (Math.PI / 2) * (Math.abs(fromNoon) <= HALF_DAY ? 1 : 0)), past = Math.abs(fromNoon) - HALF_DAY;
+  const elevation = past <= 0 ? HIGHEST * c : -LOWEST * Math.sin((past / (12 - HALF_DAY)) * (Math.PI / 2));
+  const azimuth = SUNSET_AZIMUTH + 90 * (1 - fromNoon / HALF_DAY);
+  const el = rad(elevation), az = rad(azimuth);
+  const sun = [Math.cos(el) * Math.sin(az), Math.sin(el), -Math.cos(el) * Math.cos(az)];
+  // a low moon drifting over the water from the left window to the back one through the night
+  const night = (((hour - 19) % 24) + 24) % 24 / 11;      // 0 at 19:00, 1 at 06:00
+  const mEl = rad(night <= 1 ? 3 + 6 * Math.sin(Math.PI * night) - (night < 0.04 || night > 0.96 ? 8 * (1 - Math.min(night, 1 - night) / 0.04) : 0) : -20), mAz = rad(-66 + 54 * Math.min(night, 1));
+  return {
+    elevation, sun,
+    moon: [Math.cos(mEl) * Math.sin(mAz), Math.sin(mEl), -Math.cos(mEl) * Math.cos(mAz)],
+    day: smooth(-9, 22, elevation),
+    warm: smooth(-9, 1, elevation) * (1 - smooth(5, 24, elevation)),
+    lamps: 1 - smooth(-5, 9, elevation),
+    stars: 1 - smooth(-16, -5, elevation),
+  };
+}
+
+// One small plane at a time: it takes 46 s to cross, then the sky is empty for a while.
+const PLANE_EVERY = 118000, PLANE_CROSSES = 46000;
+export function planeAt(elapsedMs) {
+  const n = Math.floor(elapsedMs / PLANE_EVERY), t = elapsedMs - n * PLANE_EVERY;
+  return t < PLANE_CROSSES ? {along: t / PLANE_CROSSES, n} : null;
+}

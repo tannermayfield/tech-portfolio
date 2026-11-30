@@ -78,3 +78,20 @@ test('first view fits the budget', () => {
   const total = readdirSync(assets).reduce((sum, name) => sum + statSync(new URL(name, assets)).size, 0);
   assert.ok(total <= 10 * 1024 * 1024, `assets are ${(total / 1048576).toFixed(1)} MB`);
 });
+
+test('the furnished room: baked groups with both lightings, and the clock hands on their pivot', () => {
+  for (const name of ['RoomBaked', 'DecorBakedB', 'DecorBakedL', 'DecorBakedR', 'GlobeBaked', 'TVBaked']) {
+    assert.ok(room.names.includes(name), `missing node ${name}`);
+    const material = room.doc.getRoot().listNodes().find(n => n.getName() === name).getMesh().listPrimitives()[0].getMaterial();
+    assert.ok(material.getBaseColorTexture(), `${name} has no daylight bake`);
+    assert.ok(material.getEmissiveTexture(), `${name} has no lamplight bake`);
+  }
+  assert.equal(room.extras('Clock_Hour').clock, 'hour');
+  assert.equal(room.extras('Clock_Minute').clock, 'minute');
+  for (const axis of [0, 1]) near(room.position('Clock_Hour')[axis], room.position('Clock_Minute')[axis], 1e-4, 'the hands share a centre');
+});
+
+test('nothing but the TV carries an object id', () => {
+  const withId = room.names.filter(name => room.extras(name).object_id);
+  assert.deepEqual(withId.sort(), ['Ctl_Knob', 'Ctl_Menu', 'Ctl_Settings', 'Ctl_Timer', 'TVBaked', 'TVScreen']);
+});

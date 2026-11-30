@@ -1,12 +1,14 @@
 // The 3D side: renderer, loading the baked room, and the camera. It knows node names from
 // blender/build_room.py, nothing about menus or app overlays.
 import {
-  Box3, LoadingManager, MeshBasicMaterial, PerspectiveCamera, Quaternion, Scene, SRGBColorSpace,
+  Box3, Color, LoadingManager, MeshBasicMaterial, PerspectiveCamera, Quaternion, Scene, SRGBColorSpace,
   NoToneMapping, ShaderMaterial, TextureLoader, Vector3, WebGLRenderer,
 } from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {DRACOLoader} from 'three/addons/loaders/DRACOLoader.js';
 import {KTX2Loader} from 'three/addons/loaders/KTX2Loader.js';
+import {createBeach} from './beach.js';
+import {handAngles} from './daycycle.js';
 
 const BASE = import.meta.env.BASE_URL;
 export const ROOM_FOV = 50;
@@ -41,6 +43,19 @@ function crtMaterial(map) {
   });
 }
 
+// A surface baked twice, by daylight and by lamplight, blended live as the day passes.
+function twoLightMaterial(day, night, light) {
+  const material = new MeshBasicMaterial({map: day});
+  if (!night) return material;
+  material.onBeforeCompile = shader => {
+    Object.assign(shader.uniforms, {nightMap: {value: night}, uDayLight: light.day, uNightLight: light.night});
+    shader.fragmentShader = 'uniform sampler2D nightMap; uniform vec3 uDayLight, uNightLight;\n' + shader.fragmentShader.replace('#include <map_fragment>',
+      'diffuseColor.rgb *= texture2D(map, vMapUv).rgb * uDayLight + texture2D(nightMap, vMapUv).rgb * uNightLight;');
+  };
+  material.customProgramCacheKey = () => 'two-light';
+  return material;
+}
+
 export async function createScene(host, {onProgress = () => {}, onContextLost = () => {}} = {}) {
   const renderer = new WebGLRenderer({antialias: true, powerPreference: 'high-performance'});
   renderer.outputColorSpace = SRGBColorSpace;
@@ -51,7 +66,7 @@ export async function createScene(host, {onProgress = () => {}, onContextLost = 
   renderer.domElement.addEventListener('webglcontextlost', event => { event.preventDefault(); onContextLost(); });
 
   const scene = new Scene();
-  const camera = new PerspectiveCamera(ROOM_FOV, innerWidth / innerHeight, 0.05, 50);
+  const camera = new PerspectiveCamera(ROOM_FOV, innerWidth / innerHeight, 0.05, 2000);   // the sea's horizon is far outside
 
   const manager = new LoadingManager();
   // three (r180+) locates its Draco and Basis decoders itself; Vite bundles them.
@@ -67,6 +82,7 @@ export async function createScene(host, {onProgress = () => {}, onContextLost = 
 
   const screenMaterial = crtMaterial(poster);
   const nodes = {}, pickables = [], controlMeshes = [];
+  const light = {day: {value: new Color(1, 1, 1)}, night: {value: new Color(0, 0, 0)}};
   gltf.scene.traverse(node => {
     if (node.name) nodes[node.name] = node;
     if (!node.isMesh) return;
@@ -75,12 +91,17 @@ export async function createScene(host, {onProgress = () => {}, onContextLost = 
     if (node.userData.baked || (node.userData.control && !node.userData.display)) {
       const map = node.material.map;
       if (map) { map.colorSpace = SRGBColorSpace; map.anisotropy = renderer.capabilities.getMaxAnisotropy(); }
-      node.material = new MeshBasicMaterial({map});
+      const night = node.material.emissiveMap;
+      if (night) { night.colorSpace = SRGBColorSpace; night.anisotropy = renderer.capabilities.getMaxAnisotropy(); }
+      node.material = twoLightMaterial(map, night, light);
     }
+    if (node.userData.clock) node.material = new MeshBasicMaterial({color: '#1d1a17'});
     if (node.userData.screen) node.material = screenMaterial;
     if (node.userData.object_id) pickables.push(node);
   });
   scene.add(gltf.scene);
+  const beach = createBeach();
+  scene.add(beach.group);
   scene.updateMatrixWorld(true);
   onProgress(1);
 
@@ -161,10 +182,24 @@ export async function createScene(host, {onProgress = () => {}, onContextLost = 
     setPose,
     resize,
     onFrame: fn => beforeDraw.add(fn),
+    // The time of day: sky and sea, the two baked lightings, and the wall clock's hands.
+    // Returns the ambient tint for the few parts with a single bake (the TV's controls).
+    setTime: (hour, elapsedMs, options) => {
+      const s = beach.update(hour, elapsedMs, options), day = light.day.value, night = light.night.value;
+      day.setRGB(1, 1, 1).lerp(new Color(1.0, 0.64, 0.42), s.warm * 0.8).multiplyScalar(0.05 + 0.95 * s.day);
+      if (s.day < 0.5) day.lerp(new Color(0.030, 0.045, 0.085), (1 - s.day * 2) * 0.8);      // moonlit blue, not black
+      night.setScalar(s.lamps * 1.15);
+      const hands = handAngles(hour);
+      if (nodes.Clock_Hour) nodes.Clock_Hour.rotation.z = (-hands.hour * Math.PI) / 180;
+      if (nodes.Clock_Minute) nodes.Clock_Minute.rotation.z = (-hands.minute * Math.PI) / 180;
+      return new Color(day.r + night.r * 0.50, day.g + night.g * 0.40, day.b + night.b * 0.30);
+    },
+    outside: () => beach.state(),
+    clock: () => ({hour: -(nodes.Clock_Hour?.rotation.z ?? 0) * 180 / Math.PI, minute: -(nodes.Clock_Minute?.rotation.z ?? 0) * 180 / Math.PI}),
     // the CRT's state: {sx, sy, glow, image} from power.js crtFrame
     setScreen: frame => { for (const k of ['sx', 'sy', 'glow', 'image']) screenMaterial.uniforms[k].value = frame[k]; },
     setPaused: paused => renderer.setAnimationLoop(paused ? null : draw),
     frames: () => frames,
-    dispose: () => { renderer.setAnimationLoop(null); renderer.dispose(); },
+    dispose: () => { renderer.setAnimationLoop(null); beach.dispose(); renderer.dispose(); },
   };
 }

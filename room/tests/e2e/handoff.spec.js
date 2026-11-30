@@ -1,4 +1,5 @@
 import {test, expect} from '@playwright/test';
+import {fileURLToPath} from 'node:url';
 import {mode, openRoom, screenPoint, APP_TIMEOUT} from './helpers.js';
 
 const appBoxIsViewport = async page => {
@@ -162,7 +163,13 @@ test.describe('hand-off to SessionTV', () => {
   // with an app that answers stv/1; one that doesn't is held to the 3 s handshake instead
   test('reduced motion opens within a second', async ({page}) => {
     await page.emulateMedia({reducedMotion: 'reduce'});
+    // served here, not by the dev server: its connection sometimes stalls for a second, and
+    // what is timed is the room (measured: 20-100 ms from the click, plus the page's load)
+    await page.route('**/__stv-stub/**', route => route.fulfill({path: fileURLToPath(new URL('../fixtures/stv-stub.html', import.meta.url)), contentType: 'text/html'}));
     await openRoom(page, '?stv=stub');
+    // the first frames upload the room's textures, which takes the software renderer over a
+    // second; what is timed here is opening the app, not that
+    await expect.poll(() => page.evaluate(() => window.__room.frames()), {timeout: 15_000}).toBeGreaterThan(3);
     const tv = await screenPoint(page);
     await page.mouse.click(tv.x, tv.y);
     await expect(page.locator('#app')).toBeVisible({timeout: 1000});

@@ -134,7 +134,7 @@ export function createFlow({room, dispatch, getState, onState, controls = null})
     app.hidden = false;
     requestAnimationFrame(() => app.classList.add('shown'));
     $('app-newtab').href = object.open.url;
-    $('app-back').focus({preventScroll: true});
+    $('app-back').focus({preventScroll: true, focusVisible: false});   // no ring: the visitor didn't tab here
   }
   function hideApp() {
     app.classList.remove('shown', 'in-room', 'tube-ready');

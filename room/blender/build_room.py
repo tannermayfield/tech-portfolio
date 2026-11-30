@@ -11,14 +11,16 @@ Run inside Blender (Scripting tab, or via MCP), with this file's path in __file_
 
 or headless:  blender -b -P room/blender/build_room.py -- --all
 
-Coordinates (Blender, Z up, metres). The room spans x -3..3, y -2.7..2.3, z 0..2.8.
+Coordinates (Blender, Z up, metres). The room spans x -3.6..3.6, y -3.4..2.3, z 0..2.8.
 The TV stands on four splayed walnut legs near the back wall (y = 2.3) and faces -Y. The TV
 is SessionTV's own model (session-tv/blender/build_session_tv.py): 1 layout px = 1 mm,
 TV-local X = (px - 640)/1000, Z = (314 - py)/1000, so the camera maths in the web app can
 reuse SessionTV's 1280 x 628 desktop layout.
 
 Exported nodes (the web app relies on these names):
-    RoomBaked         static room, lighting baked into room_bake      extras: baked
+    RoomBaked, DecorBaked*, GlobeBaked  static room and furnishings               extras: baked
+                      (base colour = daylight bake, emissive = lamplight bake; the app blends them)
+    Clock_Hour, Clock_Minute  the wall clock's hands, pivot at the centre   extras: clock
     TVBaked           SessionTV cabinet, baked into tv_bake          extras: baked, object_id
     TVScreen          CRT face, UV 0..1 over SessionTV's .crt box    extras: object_id, screen
     Anchor_sessiontv  layout (640, 314) on the cabinet's front plane; its -Y is the TV front
@@ -34,14 +36,16 @@ exec(compile(open(STV_PATH).read(), STV_PATH, "exec"), stv)
 hexc, new_mat, ramp, mat_plain = stv["hexc"], stv["new_mat"], stv["ramp"], stv["mat_plain"]
 
 SCENE = "Room"
-ROOM_X = (-3.0, 3.0); ROOM_Y = (-2.7, 2.3); ROOM_H = 2.8; WALL_T = 0.12
+ROOM_X = (-3.6, 3.6); ROOM_Y = (-3.4, 2.3); ROOM_H = 2.8; WALL_T = 0.12
 TV_BOTTOM = 0.45                                     # cabinet underside, on its legs
 TV_FRONT_Y = 1.61                                    # cabinet front; its back is 5 cm off the wall
 TV_ORIGIN = Vector((0.0, TV_FRONT_Y - stv["Y_CAB"], TV_BOTTOM + 0.308))   # cabinet bottom = layout py 622
 # splayed legs: tops inset under the cabinet, feet pushed out sideways and front/back
 LEG = dict(cab_d=0.64, inset_x=0.15, inset=0.11, splay_x=0.13, splay_front=0.09, splay_back=0.05)
 TV_ID = "sessiontv"
-WINDOW = dict(y0=-1.3, y1=0.5, z0=0.85, z1=2.25)    # opening in the left wall (x = -3)
+# openings onto the beach: along X in the back wall, along Y in the left wall
+BACK_WINDOW = dict(a0=-3.05, a1=-1.0, z0=0.85, z1=2.25)
+LEFT_WINDOW = dict(a0=-0.35, a1=1.75, z0=0.85, z1=2.25)
 
 
 # ---- plumbing -----------------------------------------------------------------
@@ -373,7 +377,7 @@ def add_controls():
 
 def add_shell():
     oak, rug = mat_floor(), mat_rug()
-    wall = mat_plain("Room_Wall", '#e8e0d0', 0.85)
+    wall = mat_plain("Room_Wall", '#ecebe4', 0.85)
     ceiling = mat_plain("Room_Ceiling", '#f1ede5', 0.9)
     trim = stv["mat_cream"]()
     walnut = stv["mat_walnut"]()
@@ -385,17 +389,22 @@ def add_shell():
     box("WallFront", x0, y0 - t, 0, x1, y0, h, wall)
     box("WallRight", x1, y0, 0, x1 + t, y1, h, wall)
     left = box("WallLeft", x0 - t, y0, 0, x0, y1, h, wall)
-    w = WINDOW
-    cut_box(left, x0 - t - 0.05, w["y0"], w["z0"], x0 + 0.05, w["y1"], w["z1"])
-    # window: frame, a sill and a mullion
-    ft = 0.05
-    box("WindowFrameTop", x0 - t, w["y0"], w["z1"] - ft, x0 + 0.01, w["y1"], w["z1"], frame)
-    box("WindowFrameBottom", x0 - t, w["y0"], w["z0"], x0 + 0.01, w["y1"], w["z0"] + ft, frame)
-    box("WindowFrameA", x0 - t, w["y0"], w["z0"], x0 + 0.01, w["y0"] + ft, w["z1"], frame)
-    box("WindowFrameB", x0 - t, w["y1"] - ft, w["z0"], x0 + 0.01, w["y1"], w["z1"], frame)
-    mid = (w["y0"] + w["y1"]) / 2
-    box("WindowMullion", x0 - t, mid - 0.02, w["z0"], x0 - t + 0.04, mid + 0.02, w["z1"], frame)
-    box("WindowSill", x0 - 0.02, w["y0"] - 0.06, w["z0"] - 0.03, x0 + 0.09, w["y1"] + 0.06, w["z0"], frame)
+    back = bpy.data.objects["WallBack"]
+    def window(tag, w, wall_ob, at):
+        """Frame, mullions and a sill round an opening; at(a, z, d) maps along-wall, up, outward."""
+        def bar(name, a0, a1, z0, z1, d0, d1):
+            p, q = at(a0, z0, d0), at(a1, z1, d1)
+            box(name, *[min(u, v) for u, v in zip(p, q)], *[max(u, v) for u, v in zip(p, q)], frame, bevel=0.003)
+        p, q = at(w["a0"], w["z0"], -0.05), at(w["a1"], w["z1"], t + 0.05)
+        cut_box(wall_ob, *[min(u, v) for u, v in zip(p, q)], *[max(u, v) for u, v in zip(p, q)])
+        f = 0.06
+        bar(f"Win{tag}Top", w["a0"], w["a1"], w["z1"] - f, w["z1"], -0.015, t); bar(f"Win{tag}Bottom", w["a0"], w["a1"], w["z0"], w["z0"] + f, -0.015, t)
+        bar(f"Win{tag}A", w["a0"], w["a0"] + f, w["z0"] + f, w["z1"] - f, -0.015, t); bar(f"Win{tag}B", w["a1"] - f, w["a1"], w["z0"] + f, w["z1"] - f, -0.015, t)
+        mid = (w["a0"] + w["a1"]) / 2
+        bar(f"Win{tag}Mullion", mid - 0.022, mid + 0.022, w["z0"] + f, w["z1"] - f, 0.03, 0.08)
+        bar(f"Win{tag}Sill", w["a0"] - 0.07, w["a1"] + 0.07, w["z0"] - 0.035, w["z0"], -0.10, 0.02)
+    window("Back", BACK_WINDOW, back, lambda a, z, d: (a, y1 + d, z))
+    window("Left", LEFT_WINDOW, left, lambda a, z, d: (x0 - d, a, z))
     # baseboards
     bb = 0.09
     box("BaseBack", x0, y1 - 0.015, 0, x1, y1, bb, trim)
@@ -403,14 +412,11 @@ def add_shell():
     box("BaseRight", x1 - 0.015, y0, 0, x1, y1, bb, trim)
     box("BaseLeft", x0, y0, 0, x0 + 0.015, y1, bb, trim)
     # rug in front of the TV
-    box("Rug", -1.3, -0.9, 0.0, 1.3, 1.1, 0.012, rug, bevel=0.004)
+    box("Rug", -1.15, -1.2, 0.0, 1.15, 1.15, 0.012, rug, bevel=0.004)
     # the TV stands on four splayed, tapered walnut legs with brass feet
     brass = mat_plain("Room_Brass", '#b8904f', 0.3, metal=1.0)
     for name, top, foot in tv_legs():
         splayed_leg(name, top, foot, walnut, brass)
-    # daylight behind the window (seen through it, and lights the room)
-    sky = mat_emit("Room_Sky", '#cfe0ee', 2.5)
-    plane = box("Sky", x0 - t - 1.2, w["y0"] - 1.5, w["z0"] - 1.0, x0 - t - 1.19, w["y1"] + 1.5, w["z1"] + 1.0, sky, collection="Lights")
 
 
 def add_lights():
@@ -427,14 +433,39 @@ def add_lights():
         ob = put(bpy.data.objects.new(name, data), "Lights"); ob.location = loc
         return ob
 
-    sun = light("Sun", 'SUN', (-6, -1, 5), 3.0, '#fff1dc', angle=math.radians(4))
-    sun.rotation_euler = (Vector((0, 0, 0)) - Vector((-6, -1, 5))).to_track_quat('-Z', 'Y').to_euler()
-    window = light("WindowFill", 'AREA', (ROOM_X[0] + 0.05, -0.4, 1.55), 90, '#e6eef5', shape='RECTANGLE', size=1.8, size_y=1.4)
-    window.rotation_euler = (0, math.radians(90), 0)             # faces +X into the room
-    lamp = light("CeilingLamp", 'AREA', (0, -0.2, ROOM_H - 0.02), 90, '#ffe2bd', shape='DISK', size=0.9)
-    lamp.rotation_euler = (0, 0, 0)                               # faces down
-    tvfill = light("TVKey", 'AREA', (0.6, -0.8, 1.9), 25, '#fff4e4', size=0.8)
-    tvfill.rotation_euler = (TV_ORIGIN - Vector((0.6, -0.8, 1.9))).to_track_quat('-Z', 'Y').to_euler()
+    # two lighting setups, baked separately and blended live: the sky through the windows, and
+    # lamplight. No sun disc: its patch would sit still while the app's sun crosses the sky.
+    (x0, x1), (y0, y1) = ROOM_X, ROOM_Y
+    bw, lw = BACK_WINDOW, LEFT_WINDOW
+    o = light("DayBack", 'AREA', ((bw["a0"] + bw["a1"]) / 2, y1 + 0.02, 1.55), 68, '#f1f5f8', shape='RECTANGLE', size=bw["a1"] - bw["a0"], size_y=1.35)
+    o.rotation_euler = (math.radians(-90), 0, 0)                  # into the room (-Y)
+    o = light("DayLeft", 'AREA', (x0 - 0.02, (lw["a0"] + lw["a1"]) / 2, 1.55), 68, '#f1f5f8', shape='RECTANGLE', size=1.35, size_y=lw["a1"] - lw["a0"])
+    o.rotation_euler = (0, math.radians(-90), 0)                  # into the room (+X)
+    light("DayBounce", 'AREA', (0.4, -0.6, ROOM_H - 0.02), 92, '#fdfaf4', shape='DISK', size=3.4)
+    o = light("DayFront", 'AREA', (0.5, y0 + 0.15, 1.9), 58, '#fdfaf4', shape='RECTANGLE', size=4.0, size_y=1.4)
+    o.rotation_euler = (math.radians(90), 0, 0)                   # from behind the visitor (+Y)
+    light("NightPendant", 'AREA', (0, -0.1, ROOM_H - 0.77), 52, '#ffd2a0', shape='DISK', size=0.42)
+    light("NightGlow", 'AREA', (0, -0.6, ROOM_H - 0.03), 14, '#ffd9ae', shape='DISK', size=3.0)
+    light("NightLamp", 'POINT', (2.75, -1.62, 1.48), 24, '#ffc27d', shadow_soft_size=0.10)
+    light("NightDesk", 'POINT', (x1 - 0.38, -3.0, 1.10), 6, '#ffd7a0', shadow_soft_size=0.05)
+    light("NightSideboard", 'POINT', (1.8, y1 - 0.45, 1.25), 7, '#ffc98a', shadow_soft_size=0.10)
+    o = light("NightMoon", 'AREA', ((bw["a0"] + bw["a1"]) / 2, y1 + 0.02, 1.55), 5, '#8fb0e6', shape='RECTANGLE', size=2.0, size_y=1.3)
+    o.rotation_euler = (math.radians(-90), 0, 0)
+    use_lights("Day")
+
+
+def use_lights(which):
+    for o in col("Lights").objects:
+        if o.type == 'LIGHT' and o.name.startswith(("Day", "Night")): o.hide_render = not o.name.startswith(which)
+    shade = bpy.data.materials.get("F_linen")                    # the floor lamp's shade glows when it is on
+    if shade:
+        b = next(n for n in shade.node_tree.nodes if n.type == 'BSDF_PRINCIPLED')
+        b.inputs['Emission Color'].default_value = hexc('#ffc680'); b.inputs['Emission Strength'].default_value = 0.0 if which == "Day" else 0.75
+    bg = next(n for n in sc().world.node_tree.nodes if n.type == 'BACKGROUND')
+    bg.inputs['Strength'].default_value = 0.22 if which == "Day" else 0.015
+
+
+exec(compile(open(os.path.join(HERE, 'furnish.py'), encoding='utf8').read(), os.path.join(HERE, 'furnish.py'), 'exec'), globals())
 
 
 def add_empties():
@@ -451,6 +482,8 @@ def setup_render(samples=256):
     s.render.engine = 'CYCLES'
     s.cycles.samples = samples
     s.cycles.use_denoising = False
+    s.cycles.sample_clamp_indirect = 1.5; s.cycles.sample_clamp_direct = 6.0      # no fireflies
+    s.cycles.caustics_reflective = s.cycles.caustics_refractive = False
     try:
         prefs = bpy.context.preferences.addons['cycles'].preferences
         for kind in ('OPTIX', 'CUDA', 'HIP', 'METAL', 'ONEAPI'):
@@ -480,6 +513,7 @@ def build_room():
     add_tv()
     add_controls()
     add_shell()
+    furnish()
     add_lights()
     add_empties()
     setup_render()
@@ -506,15 +540,16 @@ def _realize(objs):
                 bpy.ops.object.material_slot_remove()
 
 
-def _unwrap(objs):
+def _unwrap(objs, island=0.0008):
     for ob in objs:
         if "Bake" not in ob.data.uv_layers:
             ob.data.uv_layers.new(name="Bake")
-        ob.data.uv_layers.active = ob.data.uv_layers["Bake"]
+        ob.data.uv_layers.active_index = ob.data.uv_layers.find("Bake")      # (assigning .active left the globe's own map active)
+        ob.data.uv_layers["Bake"].active_render = True
     _select(objs)
     bpy.ops.object.mode_set(mode='EDIT')
     bpy.ops.mesh.select_all(action='SELECT')
-    bpy.ops.uv.smart_project(angle_limit=math.radians(66), island_margin=0.004, area_weight=1.0, scale_to_bounds=True)
+    bpy.ops.uv.smart_project(angle_limit=math.radians(66), island_margin=island, area_weight=1.0, scale_to_bounds=True)
     bpy.ops.object.mode_set(mode='OBJECT')
 
 
@@ -535,11 +570,12 @@ def _bake_group(objs, image_name, out_dir, size, margin=8):
     path = os.path.join(out_dir, image_name + ".png")
     s.render.image_settings.file_format = 'PNG'; s.render.image_settings.color_depth = '8'
     img.save_render(path, scene=s)                    # applies the Standard view transform -> sRGB
+    if size > 1000 and not image_name.startswith("tv_"): denoise(path)      # the TV is seen close up: its grille cloth must stay crisp
     baked = bpy.data.images.load(path, check_existing=False); baked.name = image_name + "_png"
     return baked
 
 
-def _join(objs, name, image, extras):
+def _join(objs, name, image, extras, night=None):
     _select(objs)
     bpy.ops.object.join()
     ob = bpy.context.view_layer.objects.active
@@ -550,6 +586,9 @@ def _join(objs, name, image, extras):
     tex = nt.nodes.new('ShaderNodeTexImage'); tex.image = image
     nt.links.new(tex.outputs['Color'], bsdf.inputs['Base Color'])
     bsdf.inputs['Roughness'].default_value = 1.0
+    if night:                                          # travels as the emissive texture; the app blends the two
+        tn = nt.nodes.new('ShaderNodeTexImage'); tn.image = night
+        nt.links.new(tn.outputs['Color'], bsdf.inputs['Emission Color']); bsdf.inputs['Emission Strength'].default_value = 1.0
     ob.data.materials.clear(); ob.data.materials.append(mat)
     for k, v in extras.items(): ob[k] = v
     for c in list(ob.users_collection): c.objects.unlink(ob)
@@ -557,8 +596,45 @@ def _join(objs, name, image, extras):
     return ob
 
 
+def denoise(path):
+    """Run a saved bake through Blender's denoiser (compositor) in place."""
+    img = bpy.data.images.load(path, check_existing=False)
+    d = bpy.data.scenes.new("Denoise"); tree = bpy.data.node_groups.new("Denoise", 'CompositorNodeTree')
+    tree.interface.new_socket("Image", in_out='OUTPUT', socket_type='NodeSocketColor')
+    a, n, o = (tree.nodes.new(k) for k in ('CompositorNodeImage', 'CompositorNodeDenoise', 'NodeGroupOutput'))
+    a.image = img
+    tree.links.new(a.outputs[0], n.inputs[0]); tree.links.new(n.outputs[0], o.inputs[0])
+    d.compositing_node_group = tree
+    d.render.resolution_x, d.render.resolution_y, d.render.resolution_percentage = img.size[0], img.size[1], 100
+    d.render.engine = 'BLENDER_WORKBENCH'
+    d.camera = bpy.data.objects.new("DenoiseCam", bpy.data.cameras.new("DenoiseCam")); d.collection.objects.link(d.camera)
+    d.view_settings.view_transform = 'Standard'; d.view_settings.look = 'None'
+    d.render.image_settings.file_format = 'PNG'; d.render.image_settings.color_mode = 'RGB'; d.render.filepath = path
+    bpy.ops.render.render(write_still=True, scene=d.name)
+    cam = d.camera; bpy.data.scenes.remove(d); bpy.data.objects.remove(cam); bpy.data.node_groups.remove(tree); bpy.data.images.remove(img)
+    bpy.context.window.scene = sc()
+
+
+def _layout(objs, image_name, out_dir, load):
+    """Save or reload a group's bake layout. Smart UV packing is NOT repeatable between runs,
+    so a reused bake must come with the exact UVs it was baked on."""
+    import numpy as np
+    path = os.path.join(out_dir, image_name + "_uv.npz")
+    if load:
+        saved = np.load(path)
+        for ob in objs:
+            flat, layer = saved[ob.name], ob.data.uv_layers["Bake"]
+            assert len(flat) == 2 * len(layer.data), f"{ob.name} changed since its bake: re-bake {image_name}"
+            layer.data.foreach_set("uv", flat)
+    else:
+        out = {}
+        for ob in objs:
+            layer = ob.data.uv_layers["Bake"]; flat = np.empty(2 * len(layer.data), dtype=np.float32); layer.data.foreach_get("uv", flat); out[ob.name] = flat
+        np.savez_compressed(path, **out)
+
+
 def _reuse(image_name, out_dir):
-    """An earlier bake of the same geometry (smart UV projection is deterministic)."""
+    """An earlier bake of the same geometry. Only valid with the layout saved beside it (_layout)."""
     img = bpy.data.images.load(os.path.join(out_dir, image_name + ".png"), check_existing=False)
     img.name = image_name + "_png"
     return img
@@ -573,25 +649,45 @@ def bake_all(out_dir, samples=256, room_size=4096, tv_size=2048, reuse=()):
     for name in ("Ctl_Timer", "Ctl_DialGlass", "Disp_Labels"):
         bpy.data.objects[name].hide_render = True
     groups = [("room_bake", "Shell", room_size, "RoomBaked", {"baked": True}),
+              ("decorb_bake", "DecorB", room_size, "DecorBakedB", {"baked": True}),
+              ("decorl_bake", "DecorL", room_size, "DecorBakedL", {"baked": True}),
+              ("decorr_bake", "DecorR", room_size, "DecorBakedR", {"baked": True}),
               ("tv_bake", "TV", tv_size, "TVBaked", {"baked": True, "object_id": TV_ID})]
-    for image_name, collection, size, name, extras in groups:
+    done = []
+    for image_name, collection, size, name, extras in groups:        # everything is realized before anything is baked
         objs = [ob for ob in col(collection).objects if ob.type == 'MESH' and not ob.name.startswith("cut_")]
-        _realize(objs)
-        _unwrap(objs)
-        img = _reuse(image_name, out_dir) if image_name in reuse else _bake_group(objs, image_name, out_dir, size)
-        _join(objs, name, img, extras)
-        print("baked", name, len(objs), "objects ->", image_name)
-    for coll, node, _prefix, pivot, extras, size in CONTROL_GROUPS:
+        _realize(objs); _unwrap(objs, 0.003 if collection in ("Shell", "TV") else 0.0008)
+        ball = bpy.data.objects.get("GlobeBall")
+        if ball in objs:                                             # the globe bakes onto its own map's layout, in its own texture
+            objs.remove(ball)
+            src, dst = ball.data.uv_layers["Map"].data, ball.data.uv_layers["Bake"].data
+            for i in range(len(src)): dst[i].uv = src[i].uv
+            done.append(("globe_bake", [ball], 2048, "GlobeBaked", {"baked": True}))
+        done.append((image_name, objs, size, name, extras))
+    baked = []
+    for image_name, objs, size, name, extras in done:
+        imgs = []
+        _layout(objs, image_name, out_dir, load=image_name in reuse)
+        for which, suffix, px in (("Day", "", size), ("Night", "_night", size if name == "TVBaked" else size // 2)):
+            use_lights(which); n = image_name + suffix
+            sc().cycles.samples = samples * 4 if name == "TVBaked" else samples
+            imgs.append(_reuse(n, out_dir) if n in reuse else _bake_group(objs, n, out_dir, px, margin=(10 if px > 2048 else 6) if name in ("RoomBaked", "TVBaked") else (4 if px > 2048 else 2)))
+            print("BAKED", n, len(objs), "objects", flush=True)
+        baked.append((objs, name, imgs, extras))
+    use_lights("Day")
+    for coll, node, _prefix, pivot, extras, size in CONTROL_GROUPS:      # always baked fresh: seconds, and their domes don't rebuild in the same order
+        sc().cycles.samples = samples * 2
         objs = [ob for ob in col(coll).objects if ob.type == 'MESH']
         _realize(objs)
         _unwrap(objs)
         restore = _axis_light(pivot()) if node == "Ctl_Knob" else None
         name = node.lower() + "_bake"
-        img = _reuse(name, out_dir) if name in reuse else _bake_group(objs, name, out_dir, size, margin=4)
+        img = _bake_group(objs, name, out_dir, size, margin=4)
         if restore: restore()
         ob = _join(objs, node, img, {**extras, "object_id": TV_ID})
         _set_origin(ob, tv_point(*pivot(), stv["Y_FACE"]))
         print("baked", node, len(objs), "objects")
+    for objs, name, imgs, extras in baked: _join(objs, name, imgs[0], extras, imgs[1])
     for ob in [o for o in sc().collection.all_objects if o.name.startswith("cut_")]:
         bpy.data.objects.remove(ob, do_unlink=True)
     for name in ("Ctl_Timer", "Ctl_DialGlass", "Disp_Labels"):
@@ -631,7 +727,7 @@ def _axis_light(pivot_px):
 
 
 def export_glb(path):
-    names = ["RoomBaked", "TVBaked", "TVScreen", "Anchor_" + TV_ID, "Spawn", "SpawnTarget",
+    names = ["RoomBaked", "DecorBakedB", "DecorBakedL", "DecorBakedR", "GlobeBaked", "Clock_Hour", "Clock_Minute", "TVBaked", "TVScreen", "Anchor_" + TV_ID, "Spawn", "SpawnTarget",
              "Ctl_Knob", "Ctl_Menu", "Ctl_Settings", "Ctl_Timer", "Ctl_Dial", "Ctl_DialGlass", "Disp_Labels"]
     _select([bpy.data.objects[n] for n in names])
     bpy.ops.export_scene.gltf(filepath=path, export_format='GLB', use_selection=True, use_active_scene=True, export_extras=True,
