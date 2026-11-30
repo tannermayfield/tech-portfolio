@@ -27,6 +27,8 @@ jobs:
       - run: npm ci --prefix session-tv
       - run: npm run check --prefix session-tv
       - run: npm test --prefix session-tv
+      - run: npm ci --prefix room
+      - run: npm test --prefix room
       - uses: actions/configure-pages@v5
       - run: npm run typecheck
       - run: npm run build # Next export + Session TV static files to ./out

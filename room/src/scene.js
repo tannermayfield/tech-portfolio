@@ -27,8 +27,9 @@ export async function createScene(host, {onProgress = () => {}, onContextLost = 
   const camera = new PerspectiveCamera(ROOM_FOV, innerWidth / innerHeight, 0.05, 50);
 
   const manager = new LoadingManager();
-  const draco = new DRACOLoader(manager).setDecoderPath(`${BASE}draco/`);
-  const ktx2 = new KTX2Loader(manager).setTranscoderPath(`${BASE}basis/`).detectSupport(renderer);
+  // three (r180+) locates its Draco and Basis decoders itself; Vite bundles them.
+  const draco = new DRACOLoader(manager);
+  const ktx2 = new KTX2Loader(manager).detectSupport(renderer);
   const gltf = await new GLTFLoader(manager).setDRACOLoader(draco).setKTX2Loader(ktx2)
     .loadAsync(`${BASE}assets/room.glb`, event => { if (event.total) onProgress(Math.min(0.95, event.loaded / event.total)); });
   const poster = await new TextureLoader(manager).loadAsync(`${BASE}assets/tv-poster.jpg`);

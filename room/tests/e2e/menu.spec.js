@@ -1,5 +1,5 @@
 import {test, expect} from '@playwright/test';
-import {mode, openRoom} from './helpers.js';
+import {mode, openRoom, APP_TIMEOUT} from './helpers.js';
 
 test.describe('menu', () => {
   test('menu shows only Projects', async ({page}) => {
@@ -13,7 +13,7 @@ test.describe('menu', () => {
     await page.getByRole('button', {name: 'Projects'}).click();
     await expect(page.locator('#menu .area-toggle')).toHaveAttribute('aria-expanded', 'true');
     await page.getByRole('button', {name: 'SessionTV'}).click();
-    await expect(page.locator('#app')).toBeVisible({timeout: 2500});
+    await expect(page.locator('#app')).toBeVisible({timeout: APP_TIMEOUT});
     await expect.poll(() => mode(page)).toBe('app');
   });
 
@@ -28,7 +28,7 @@ test.describe('menu', () => {
     await page.keyboard.press('Tab');
     expect(await focused()).toBe('SessionTV');
     await page.keyboard.press('Enter');
-    await expect(page.locator('#app')).toBeVisible({timeout: 2500});
+    await expect(page.locator('#app')).toBeVisible({timeout: APP_TIMEOUT});
     await page.locator('#app-back').focus();
     await page.keyboard.press('Escape');
     await expect.poll(() => mode(page)).toBe('room');

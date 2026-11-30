@@ -1,5 +1,5 @@
 import {test, expect} from '@playwright/test';
-import {mode, openRoom, screenPoint} from './helpers.js';
+import {mode, openRoom, screenPoint, APP_TIMEOUT} from './helpers.js';
 
 const appBoxIsViewport = async page => {
   const box = await page.locator('#app').boundingBox(), vp = page.viewportSize();
@@ -8,7 +8,7 @@ const appBoxIsViewport = async page => {
 async function openTV(page) {
   const tv = await screenPoint(page);
   await page.mouse.click(tv.x, tv.y);
-  await expect(page.locator('#app')).toBeVisible({timeout: 2500});
+  await expect(page.locator('#app')).toBeVisible({timeout: APP_TIMEOUT});
   await expect.poll(() => mode(page)).toBe('app');
 }
 async function expectBackInRoom(page) {
@@ -78,7 +78,7 @@ test.describe('hand-off to SessionTV', () => {
     const before = await page.evaluate(() => history.length);
     const tv = await screenPoint(page);
     await page.mouse.dblclick(tv.x, tv.y);
-    await expect(page.locator('#app')).toBeVisible({timeout: 2500});
+    await expect(page.locator('#app')).toBeVisible({timeout: APP_TIMEOUT});
     await expect.poll(() => mode(page)).toBe('app');
     expect(await page.evaluate(() => history.length)).toBe(before + 1);
   });
