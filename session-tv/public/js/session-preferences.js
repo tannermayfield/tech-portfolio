@@ -39,7 +39,23 @@
  const dialog=document.createElement('dialog');dialog.id='preferences';dialog.className='confirm-dlg preferences-dlg';dialog.setAttribute('aria-labelledby','preferences-heading');
  const seg=([name,label,help,options])=>`<div class="prefs-row"><div class="prefs-row-text"><h4 id="pref-label-${name}">${label}</h4><p id="pref-help-${name}">${help}</p></div><div class="seg" role="group" aria-labelledby="pref-label-${name}" aria-describedby="pref-help-${name}">${options.map(([value,text])=>`<button type="button" data-pref="${name}" data-value="${value}" aria-pressed="false">${text}</button>`).join('')}</div></div>`;
  const body=key=>key==='appearance'?appearance.map(seg).join('')+'<p class="prefs-note" id="pref-private-note">Sign in to set section names, voices, music and connections.</p>'
-  :key==='ai'?`<section class="prefs-group"><h4>Status</h4><div class="connection-summary" data-connection-summary aria-live="polite"></div></section>
+  :key==='ai'?`<section class="prefs-group cloud-setup" aria-labelledby="cloud-setup-title">
+    <h4 id="cloud-setup-title">Cloud setup</h4>
+    <p id="cloud-setup-status" class="prefs-note">Cloud sign-in is unavailable until SessionTV’s cloud service is connected.</p>
+    <div class="cloud-setup-step">
+     <div><h5>GitHub</h5><p>Sign in to GitHub and choose which repositories SessionTV can access.</p></div>
+     <button class="btn" type="button" aria-describedby="cloud-setup-status" data-write="disable" disabled>Connect GitHub</button>
+    </div>
+    <div class="cloud-setup-step">
+     <div><h5>ChatGPT</h5><p>Sign in with your own account to check whether your plan supports cloud chat.</p></div>
+     <button class="btn" type="button" aria-describedby="cloud-setup-status" data-write="disable" disabled>Sign in with ChatGPT</button>
+    </div>
+    <div class="cloud-setup-step">
+     <div><h5>Project repository</h5><p>Link a GitHub repository to a SessionTV project before starting a cloud Work chat.</p></div>
+     <button class="btn" type="button" aria-describedby="cloud-setup-status" data-write="disable" disabled>Link a repository</button>
+    </div>
+   </section>
+   <section class="prefs-group"><h4>Local connections</h4><div class="connection-summary" data-connection-summary aria-live="polite"></div></section>
    <section class="prefs-group" id="chatgpt-connection"></section>
    <section class="prefs-group" id="ai-connections"><h4>Codex &amp; local AI companion</h4><p class="prefs-status" id="companion-status" role="status"></p>
     <form id="companion-controls" class="prefs-inline" data-write><label for="companion-code">Pairing code</label><div class="prefs-actions"><input id="companion-code" autocomplete="off" type="password"><button class="btn" id="companion-pair" type="submit">Pair companion</button><button class="btn" id="companion-check" type="button">Check status</button><button class="btn ghost" id="companion-guide" type="button">Setup guide</button></div></form></section>

@@ -2,6 +2,10 @@
 /* Static off: no snow, rolling bars or interference lines, and no scanlines; the glass vignette and reflections stay. */
 body[data-screen-static="off"] #tv-noise{display:none!important}
 body[data-screen-static="off"] .crt-fx{background:var(--crt-vignette)!important}
+.cloud-setup-step{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px 16px;padding:10px 0;border-top:1px solid var(--line)}
+.cloud-setup-step>div{flex:1 1 180px}
+.cloud-setup-step h5{margin:0 0 4px;font:inherit;font-weight:700}
+.cloud-setup-step p{margin:0;color:var(--muted)}
 /* The tube is black and white by default (styles.css); Color removes the grayscale filter. */
 body[data-screen-color="color"] .crt{filter:none}
 
