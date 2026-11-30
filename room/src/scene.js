@@ -66,11 +66,13 @@ export async function createScene(host, {onProgress = () => {}, onContextLost = 
   poster.anisotropy = renderer.capabilities.getMaxAnisotropy();
 
   const screenMaterial = crtMaterial(poster);
-  const nodes = {}, pickables = [];
+  const nodes = {}, pickables = [], controlMeshes = [];
   gltf.scene.traverse(node => {
     if (node.name) nodes[node.name] = node;
     if (!node.isMesh) return;
-    if (node.userData.baked) {
+    if (node.userData.control) controlMeshes.push(node);
+    // the turning/pressing controls carry their own bakes; display faces are drawn live (controls3d.js)
+    if (node.userData.baked || (node.userData.control && !node.userData.display)) {
       const map = node.material.map;
       if (map) { map.colorSpace = SRGBColorSpace; map.anisotropy = renderer.capabilities.getMaxAnisotropy(); }
       node.material = new MeshBasicMaterial({map});
@@ -121,6 +123,11 @@ export async function createScene(host, {onProgress = () => {}, onContextLost = 
     setLook,
     getLook: () => ({...look}),
     pickables: () => pickables,
+    controls: () => controlMeshes,
+    controlOf: hit => hit?.object?.userData?.control ?? null,
+    node: name => nodes[name] ?? null,
+    // screen position of a node's world-space centre
+    nodePoint: name => toScreen(new Box3().setFromObject(nodes[name]).getCenter(new Vector3())),
     objectIdOf: hit => {
       for (let node = hit?.object; node; node = node.parent) if (node.userData?.object_id) return node.userData.object_id;
       return null;
@@ -137,6 +144,13 @@ export async function createScene(host, {onProgress = () => {}, onContextLost = 
     screenPoint: id => {
       const screen = pickables.find(mesh => mesh.userData.object_id === id && mesh.userData.screen);
       return toScreen((screen ? new Box3().setFromObject(screen) : boxOf(id)).getCenter(new Vector3()));
+    },
+    // screen-space rectangle of the TV glass's flat edge (the bulge leans 12 mm toward the
+    // camera, so the whole bounding box would project a little too big)
+    screenRect: () => {
+      const box = new Box3().setFromObject(nodes.TVScreen);
+      const a = toScreen(new Vector3(box.min.x, box.max.y, box.min.z)), b = toScreen(new Vector3(box.max.x, box.min.y, box.min.z));
+      return {left: Math.min(a.x, b.x), right: Math.max(a.x, b.x), top: Math.min(a.y, b.y), bottom: Math.max(a.y, b.y)};
     },
     // screen-space rectangle of a node's world bounding box
     projectBox: name => {

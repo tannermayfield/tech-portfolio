@@ -5,6 +5,7 @@ import {handoffCamera} from './handoff.js';
 import {durations, easeInOutCubic, lerpPose} from './flight.js';
 import {getObject} from './objects.js';
 import {ROOM_FOV} from './scene.js';
+import {command, connect} from './stv.js';
 
 export const HANDOFF_FOV = 30;
 const TV_HALF_WIDTH = 0.68;                 // cabinet half-width plus a margin, metres
@@ -30,10 +31,53 @@ export function focusPose(anchor, viewport) {
   return {position: position.toArray(), target: target.toArray(), fov};
 }
 
-export function createFlow({room, dispatch, getState, onState}) {
+// SessionTV's CRT box in its desktop layout px: in the room its ?embed=room page is drawn
+// at this size and scaled onto the 3D glass.
+export const CRT_W = 1004.95, CRT_H = 490.58;
+const MOBILE_MAX = 860;
+
+// Development only: ?stv=stub|silent|late swaps SessionTV for tests/fixtures/stv-stub.html.
+function embedUrl(object) {
+  const stub = import.meta.env.DEV && new URLSearchParams(location.search).get('stv');
+  return stub ? `/__stv-stub/?${encodeURIComponent(stub)}` : `${object.open.url}?embed=room`;
+}
+
+export function createFlow({room, dispatch, getState, onState, controls = null}) {
   const app = $('app');
   let frame = $('app-frame');
   let flight = null, returnTo = null, savedLook = null;
+  // in the room: the stv/1 link to the app, whether it is shown on the 3D TV, and which visit this is
+  let link = null, inRoom = false, visit = 0, placing = 0;
+  const mirror = {knob: $('mirror-knob'), menu: $('mirror-menu'), settings: $('mirror-settings'), timer: $('mirror-timer')};
+
+  function applyAppState(state) {
+    controls?.applyState(state);
+    mirror.knob.setAttribute('aria-label', state.aria?.knob || 'Channel knob');
+    mirror.timer.setAttribute('aria-label', state.aria?.timer || 'Timer');
+    mirror.menu.setAttribute('aria-pressed', String(!!state.menu));
+    mirror.settings.setAttribute('aria-pressed', String(!!state.settings));
+  }
+
+  // A 3D control (or its keyboard twin) was used: show the press, then tell the app.
+  function send(control, dir) {
+    if (!link || !inRoom) return;
+    controls?.press(control);
+    if (control === 'timer') frame.focus();               // the app's own timer input takes the typing
+    link.send(command(control, control === 'knob-main' ? dir ?? 1 : undefined));
+  }
+  for (const button of Object.values(mirror)) button.addEventListener('click', () => send(button.dataset.control, 1));
+  mirror.knob.addEventListener('keydown', event => {
+    const dir = {ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1}[event.key];
+    if (dir) { event.preventDefault(); send('knob-main', dir); }
+  });
+
+  // Keep the frame exactly on the TV glass (the camera may still settle, or the window resize).
+  function place() {
+    const r = room.screenRect();
+    frame.style.width = `${CRT_W}px`; frame.style.height = `${CRT_H}px`;
+    frame.style.transform = `translate(${r.left}px, ${r.top}px) scale(${(r.right - r.left) / CRT_W}, ${(r.bottom - r.top) / CRT_H})`;
+    placing = requestAnimationFrame(place);
+  }
 
   const viewport = () => ({width: innerWidth, height: innerHeight});
   const currentPose = () => {
@@ -60,18 +104,23 @@ export function createFlow({room, dispatch, getState, onState}) {
   function showApp(object) {
     const {fade} = durations({reducedMotion: reducedMotion()});
     app.style.setProperty('--fade', `${fade}ms`);
+    app.classList.toggle('in-room', inRoom);
+    if (inRoom) place();
     app.hidden = false;
     requestAnimationFrame(() => app.classList.add('shown'));
     $('app-newtab').href = object.open.url;
     $('app-back').focus({preventScroll: true});
   }
   function hideApp() {
-    app.classList.remove('shown');
+    app.classList.remove('shown', 'in-room');
     app.hidden = true;
+    cancelAnimationFrame(placing);
+    link?.close(); link = null; inRoom = false; visit++;
     // A fresh element, not just a cleared src: removing the old frame stops the app (and
     // any sound) and drops the history entries it added, so browser Back can't revive it.
     const fresh = frame.cloneNode(false);
     fresh.removeAttribute('src');
+    fresh.removeAttribute('style');
     frame.replaceWith(fresh);
     frame = fresh;
   }
@@ -81,7 +130,17 @@ export function createFlow({room, dispatch, getState, onState}) {
     if (event.type === 'focus') {
       const object = getObject(state.focusId);
       savedLook = room.getLook(); returnTo = currentPose();
-      if (object.open?.type === 'app') { frame.title = object.open.title; frame.src = object.open.url; }
+      if (object.open?.type === 'app') {
+        frame.title = object.open.title;
+        // Desktop: load the app's room mode and ask (stv/1) whether it can be used on the 3D TV;
+        // the 3 s answer window starts now, while the camera flies. Phones: the full-window app.
+        if (innerWidth > MOBILE_MAX) {
+          frame.src = embedUrl(object);
+          const target = frame;
+          link = connect(target.contentWindow, {onState: applyAppState});
+          target.addEventListener('load', () => { if (frame === target) link?.retry(); });
+        } else frame.src = object.open.url;
+      }
       if (!event.restore) {
         history.pushState({room: object.id}, '', `#${object.id}`);
       }
@@ -89,11 +148,22 @@ export function createFlow({room, dispatch, getState, onState}) {
     }
     if (event.type === 'arrived' && state.mode === 'focused') {
       const object = getObject(state.focusId);
-      if (object.open?.type === 'app') dispatch({type: 'open'});
+      if (object.open?.type === 'app') {
+        // open on the 3D TV if the app answered the handshake, else full-window as before
+        const thisVisit = visit, id = state.focusId;
+        const open = ok => {
+          const now = getState();
+          if (visit !== thisVisit || now.mode !== 'focused' || now.focusId !== id) return;
+          inRoom = ok;
+          dispatch({type: 'open'});
+        };
+        if (link) link.ready.then(open); else open(false);
+      }
     }
     if (event.type === 'open') {
       showApp(getObject(state.focusId));
-      setTimeout(() => { if (getState().mode === 'app') room.setPaused(true); }, durations({reducedMotion: reducedMotion()}).fade + 50);
+      // nothing in the room shows behind a full-window app, so drawing pauses; in the room it can't
+      if (!inRoom) setTimeout(() => { if (getState().mode === 'app' && !inRoom) room.setPaused(true); }, durations({reducedMotion: reducedMotion()}).fade + 50);
     }
     if (event.type === 'back') {
       room.setPaused(false);
@@ -145,7 +215,7 @@ export function createFlow({room, dispatch, getState, onState}) {
     }
   });
 
-  return {openFromUrl, leave};
+  return {openFromUrl, leave, send, inRoom: () => inRoom && getState().mode === 'app'};
 }
 
 // The area menu: one disclosure per area that has something to open, listing its objects.

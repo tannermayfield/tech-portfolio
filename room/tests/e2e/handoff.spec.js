@@ -39,7 +39,7 @@ test.describe('hand-off to SessionTV', () => {
     await openTV(page);
     await appBoxIsViewport(page);
     const frame = page.locator('#app-frame');
-    expect(await frame.getAttribute('src')).toMatch(/\/session-tv\/$/);
+    expect(await frame.getAttribute('src')).toMatch(/\/session-tv\/\?embed=room$/);   // asked for room mode, fell back
     await expect(frame).toHaveAttribute('title', 'SessionTV');
     expect(await page.evaluate(() => location.hash)).toBe('#sessiontv');
     // focus moves into the overlay: the Back button, or the app once it takes focus itself
@@ -159,9 +159,10 @@ test.describe('hand-off to SessionTV', () => {
     await expectBackInRoom(page);
   });
 
+  // with an app that answers stv/1; one that doesn't is held to the 3 s handshake instead
   test('reduced motion opens within a second', async ({page}) => {
     await page.emulateMedia({reducedMotion: 'reduce'});
-    await openRoom(page);
+    await openRoom(page, '?stv=stub');
     const tv = await screenPoint(page);
     await page.mouse.click(tv.x, tv.y);
     await expect(page.locator('#app')).toBeVisible({timeout: 1000});

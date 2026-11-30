@@ -1,0 +1,38 @@
+<!doctype html>
+<!-- A stand-in for SessionTV's ?embed=room mode, for the room's browser tests only. It speaks
+     stv/1 (room/src/stv.js): answers hello with ready, applies commands, posts its state.
+     ?silent never answers; ?late answers 3.5 s after the first hello. Served in dev only. -->
+<html lang="en"><head><meta charset="utf-8"><title>stv stub</title>
+<style>html, body { margin: 0; height: 100%; background: transparent; } body { display: grid; place-items: center; font: 700 64px monospace; color: #7f7; }
+input { position: absolute; left: -999px; }</style></head>
+<body><div id="face">STUB</div><input id="timer-in" aria-label="Finish time">
+<script>
+const mode = location.search.slice(1);
+const KEYS = ['class', 'skill', 'project'], LABEL = {class: 'Classes', skill: 'Skills', project: 'Projects'};
+const stub = window.stub = {index: 0, menu: false, settings: false, typed: '', editing: false, commands: []};
+const state = () => ({
+  dial: {index: stub.index, active: KEYS[stub.index], labels: {class: 'CLASSES', skill: 'SKILLS', project: 'PROJECTS'}},
+  menu: stub.menu, settings: stub.settings,
+  timer: {text: stub.editing ? ('----' + stub.typed).slice(-4).replace(/^(..)(..)$/, '$1:$2') : '--:--', caption: stub.editing ? 'Type Finish Time' : 'Set Timer', blink: [], live: false, expired: false, editing: stub.editing},
+  aria: {knob: `Channel knob: ${LABEL[KEYS[stub.index]]}`, timer: 'Timer not set. Click to set your finish time'},
+});
+const post = message => parent.postMessage({stv: 1, ...message}, location.origin);
+let answered = false;
+addEventListener('message', event => {
+  if (event.origin !== location.origin || event.source !== parent || event.data?.stv !== 1) return;
+  const {type, cmd, dir} = event.data;
+  if (type === 'hello' && !answered && mode !== 'silent') {
+    answered = true;
+    setTimeout(() => { post({type: 'ready'}); post({type: 'state', state: state()}); }, mode === 'late' ? 3500 : 0);
+  }
+  if (type === 'cmd') {
+    stub.commands.push({cmd, dir});
+    if (cmd === 'knob-main') stub.index = (stub.index + dir + 3) % 3;
+    if (cmd === 'menu') { stub.menu = !stub.menu; stub.settings = false; }
+    if (cmd === 'settings') { stub.settings = !stub.settings; stub.menu = false; }
+    if (cmd === 'timer') { stub.editing = true; stub.typed = ''; document.getElementById('timer-in').focus(); }
+    post({type: 'state', state: state()});
+  }
+});
+document.getElementById('timer-in').addEventListener('input', event => { stub.typed = event.target.value.replace(/\D/g, '').slice(-4); post({type: 'state', state: state()}); });
+</script></body></html>

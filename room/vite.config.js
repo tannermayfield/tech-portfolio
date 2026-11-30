@@ -29,9 +29,25 @@ function serveSessionTV() {
   };
 }
 
+// Dev only: /__stv-stub/ is a stand-in SessionTV for the browser tests (tests/fixtures).
+// It is never part of the build output, and the room only points at it in dev (?stv=).
+function serveStub() {
+  const stub = resolve(here, 'tests/fixtures/stv-stub.html');
+  return {
+    name: 'serve-stv-stub',
+    configureServer: server => {
+      server.middlewares.use((req, res, next) => {
+        if (new URL(req.url, 'http://x').pathname !== '/__stv-stub/') return next();
+        res.setHeader('Content-Type', TYPES['.html']); res.setHeader('Cache-Control', 'no-store');
+        createReadStream(stub).pipe(res);
+      });
+    },
+  };
+}
+
 export default defineConfig({
   base: '/room/',
   server: {port: 4180, strictPort: true},
   preview: {port: 4180, strictPort: true},
-  plugins: [serveSessionTV()],
+  plugins: [serveSessionTV(), serveStub()],
 });

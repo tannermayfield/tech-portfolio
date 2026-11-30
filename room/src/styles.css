@@ -56,6 +56,18 @@ a { color: var(--accent); }
 .app-bar > * { pointer-events: auto; font-size: 13px; }
 #app-newtab { margin-left: auto; }
 
+/* In the room: the app is used on the 3D TV. The overlay is see-through and lets clicks
+   reach the room (the TV's knob and buttons); only the screen frame and the chips take them.
+   ui.js sizes the frame to SessionTV's CRT box and places it on the 3D glass. */
+#app.in-room { background: transparent; pointer-events: none; }
+#app.in-room .app-bar > *, #app.in-room #app-frame, #app.in-room #mirror button { pointer-events: auto; }
+/* color-scheme must match the app's (normal), or the browser paints an opaque backdrop behind
+   a see-through frame; the room page itself is dark */
+#app.in-room #app-frame { inset: auto; left: 0; top: 0; transform-origin: 0 0; background: transparent; color-scheme: normal; }
+#mirror { display: none; }
+#app.in-room #mirror { display: block; }
+.visually-hidden { position: absolute !important; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
+
 #menu { position: fixed; top: max(14px, env(safe-area-inset-top)); left: 16px; z-index: 30; display: flex; gap: 8px; align-items: flex-start; }
 #menu .area { position: relative; }
 #menu .area-toggle { font-size: 13px; }

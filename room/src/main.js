@@ -2,6 +2,7 @@
 import {initialState, reduce} from './state.js';
 import {dragLook, edgePan} from './look.js';
 import {initialPower, powerStep, screenAt} from './power.js';
+import {createControls} from './controls3d.js';
 import {createScene} from './scene.js';
 import {tapAction, labelFor} from './picking.js';
 import {getObject, menuAreas, OBJECTS} from './objects.js';
@@ -73,7 +74,8 @@ function wireLook(stage) {
 }
 
 export let lookInput = null;
-let hoveredId = null;                 // what the cursor rests on (or what a first tap named)
+let tvControls = null;                // the 3D TV's knob, buttons and displays (controls3d.js)
+let hoveredId = null;                // what the cursor rests on (or what a first tap named)
 
 // The TV is off until the cursor rests on it; it is held on while flying in and using the app.
 let power = initialPower, powerChange = null, screen = null;
@@ -119,6 +121,38 @@ function wirePicking(stage) {
   });
 }
 
+// Using the app on the 3D TV: the knob and buttons work as SessionTV's own do — click for
+// next, right-click or Shift-click for previous, scroll to turn (SessionTV's 350 ms lock).
+function wireControls(stage, flow) {
+  const raycaster = new Raycaster(), ndc = new Vector2();
+  const controlAt = event => {
+    ndc.set((event.clientX / innerWidth) * 2 - 1, -(event.clientY / innerHeight) * 2 + 1);
+    raycaster.setFromCamera(ndc, room.camera);
+    return room.controlOf(raycaster.intersectObjects(room.controls(), false)[0]);
+  };
+  let wheelLock = false;
+  stage.addEventListener('pointermove', event => {
+    if (flow.inRoom()) stage.classList.toggle('can-open', !!controlAt(event));
+  });
+  stage.addEventListener('click', event => {
+    if (!flow.inRoom() || event.button !== 0) return;
+    const control = controlAt(event);
+    if (control) flow.send(control, event.shiftKey ? -1 : 1);
+  });
+  stage.addEventListener('contextmenu', event => {
+    if (!flow.inRoom() || controlAt(event) !== 'knob-main') return;
+    event.preventDefault();
+    flow.send('knob-main', -1);
+  });
+  stage.addEventListener('wheel', event => {
+    if (!flow.inRoom() || controlAt(event) !== 'knob-main') return;
+    event.preventDefault();
+    if (wheelLock) return;
+    wheelLock = true; setTimeout(() => { wheelLock = false; }, 350);
+    flow.send('knob-main', event.deltaY > 0 ? 1 : -1);
+  }, {passive: false});
+}
+
 async function boot() {
   if (!hasWebGL()) { showOnly('no-webgl'); dispatch({type: 'failed'}); return; }
   const stage = $('stage');
@@ -139,7 +173,10 @@ async function boot() {
   lookInput = wireLook(stage);
   wirePicking(stage);
   wirePower();
-  const flow = createFlow({room, dispatch, getState, onState});
+  tvControls = createControls(room, {reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches});
+  room.onFrame(now => tvControls.tick(now));
+  const flow = createFlow({room, dispatch, getState, onState, controls: tvControls});
+  wireControls(stage, flow);
   renderMenu($('menu'), menuAreas(OBJECTS), {onChoose: object => dispatch({type: 'focus', id: object.id})});
   showOnly(null);
   dispatch({type: 'loaded'});
@@ -154,6 +191,9 @@ if (import.meta.env.DEV) {
     projectBox: name => room?.projectBox(name),
     frames: () => room?.frames(),
     tv: () => ({on: power.on, screen}),
+    controls: () => tvControls?.debug(),
+    nodePoint: name => room?.nodePoint(name),
+    screenRect: () => room?.screenRect(),
   };
 }
 

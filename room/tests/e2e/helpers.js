@@ -1,8 +1,9 @@
 import {expect} from '@playwright/test';
 
-// The flight is 1400 ms + a 400 ms fade (pinned in tests/camera.test.mjs). Headless browsers
-// render WebGL in software at 1-6 fps, so allow a few slow frames on top of that.
-export const APP_TIMEOUT = 5000;
+// The flight is 1400 ms + a 400 ms fade (pinned in tests/camera.test.mjs). A SessionTV that
+// doesn't answer stv/1 (today's) opens full-window 3 s after the click (HANDSHAKE_MS).
+// Headless browsers render WebGL in software at 1-6 fps, so allow slow frames on top.
+export const APP_TIMEOUT = 8000;
 
 export const mode = page => page.evaluate(() => window.__room?.state().mode);
 export const look = page => page.evaluate(() => window.__room.look());

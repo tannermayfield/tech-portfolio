@@ -8,6 +8,9 @@
 <title>Tanner Mayfield · The Room</title>
 <meta name="description" content="A 3D room of Tanner Mayfield's projects.">
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
+<!-- the TV panel's captions and timer use SessionTV's own type -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&display=swap">
 <link rel="stylesheet" href="/src/styles.css">
 </head>
 <body>
@@ -37,6 +40,13 @@
     <button id="app-back" class="chip" type="button">← Back to the room</button>
     <a id="app-newtab" class="chip" target="_blank" rel="noopener">Open in a new tab</a>
   </header>
+  <!-- keyboard and screen-reader twins of the 3D TV's controls (shown only in the room) -->
+  <div id="mirror" class="visually-hidden" role="group" aria-label="TV controls">
+    <button id="mirror-knob" type="button" data-control="knob-main">Channel knob</button>
+    <button id="mirror-menu" type="button" data-control="menu" aria-pressed="false">Menu</button>
+    <button id="mirror-settings" type="button" data-control="settings" aria-pressed="false">Settings</button>
+    <button id="mirror-timer" type="button" data-control="timer">Timer</button>
+  </div>
   <iframe id="app-frame" title="" allow="clipboard-write; fullscreen; autoplay"></iframe>
 </section>
 
