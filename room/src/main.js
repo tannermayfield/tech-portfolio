@@ -1,6 +1,6 @@
 // Boot: check WebGL, load the scene, then hand input to the room.
 import {initialState, reduce} from './state.js';
-import {dragLook} from './look.js';
+import {dragLook, edgePan} from './look.js';
 import {createScene} from './scene.js';
 import {tapAction, labelFor} from './picking.js';
 import {getObject, menuAreas, OBJECTS} from './objects.js';
@@ -32,16 +32,33 @@ function showOnly(id) {
   for (const other of ['loader', 'load-error', 'no-webgl']) $(other).hidden = other !== id;
 }
 
-// Drag (mouse) or swipe (touch) to look around, only while standing in the room.
+// Mouse: rest the pointer near an edge of the screen to turn that way.
+// Touch: swipe to look around. Both only while standing in the room.
 function wireLook(stage) {
-  let last = null, moved = 0;
+  let last = null, moved = 0, pointer = null, frame = 0, then = 0;
+  const tick = now => {
+    frame = 0;
+    if (!pointer || state.mode !== 'room') return;
+    const look = room.getLook(), next = edgePan(look, {...pointer, w: innerWidth, h: innerHeight}, Math.min(now - then, 50), LOOK_LIMITS);
+    then = now;
+    if (next !== look) room.setLook(next);
+    frame = requestAnimationFrame(tick);
+  };
+  const stop = () => { pointer = null; cancelAnimationFrame(frame); frame = 0; };
+  stage.addEventListener('pointermove', event => {
+    if (event.pointerType !== 'mouse') return;
+    pointer = {x: event.clientX, y: event.clientY};
+    if (!frame && state.mode === 'room') { then = performance.now(); frame = requestAnimationFrame(tick); }
+  });
+  stage.addEventListener('pointerleave', stop);
+  addEventListener('blur', stop);
   stage.addEventListener('pointerdown', event => {
-    if (state.mode !== 'room' || event.button > 0) return;
+    if (state.mode !== 'room' || event.pointerType === 'mouse') return;
     last = {x: event.clientX, y: event.clientY}; moved = 0;
     stage.setPointerCapture(event.pointerId);
   });
   stage.addEventListener('pointermove', event => {
-    if (!last) return;
+    if (!last || event.pointerType === 'mouse') return;
     const dx = event.clientX - last.x, dy = event.clientY - last.y;
     moved += Math.abs(dx) + Math.abs(dy);
     last = {x: event.clientX, y: event.clientY};

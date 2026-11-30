@@ -43,16 +43,44 @@ test.describe('scene and loading', () => {
     await expect(page.locator('#loader')).toBeHidden();
   });
 
-  test('drag looks around', async ({page}) => {
+  test('resting the mouse near an edge turns the view that way', async ({page}) => {
     await openRoom(page);
-    const centre = {x: 720, y: 450};
-    const before = await look(page);
-    await drag(page, centre, 200);
-    const after = await look(page);
-    expect(after.yaw).toBeLessThan(before.yaw);
-    await drag(page, {x: 200, y: 450}, 1000);
-    for (let i = 0; i < 6; i++) await drag(page, {x: 100, y: 450}, 1200);
-    expect((await look(page)).yaw).toBeCloseTo(-70 * Math.PI / 180, 4);
+    const start = await look(page);
+    await page.mouse.move(720, 450);                          // the middle holds still
+    await page.waitForTimeout(600);
+    expect(await look(page)).toEqual(start);
+    await page.mouse.move(1435, 450);                         // right edge turns right
+    await expect.poll(async () => (await look(page)).yaw, {timeout: 10_000}).toBeLessThan(start.yaw - 0.05);
+    await page.mouse.move(720, 450);
+    const held = await look(page);
+    await page.waitForTimeout(600);
+    expect(await look(page)).toEqual(held);
+    await page.mouse.move(720, 5);                            // top edge looks up
+    await expect.poll(async () => (await look(page)).pitch, {timeout: 10_000}).toBeGreaterThan(held.pitch + 0.03);
+  });
+
+  test('mouse drag no longer turns the view', async ({page}) => {
+    await openRoom(page);
+    const start = await look(page);
+    await drag(page, {x: 620, y: 450}, 200);
+    expect(await look(page)).toEqual(start);
+  });
+
+  test('touch swipe still looks around', async ({browser}) => {
+    const context = await browser.newContext({hasTouch: true, isMobile: true, viewport: {width: 390, height: 844}});
+    const page = await context.newPage();
+    try {
+      await openRoom(page);
+      const start = await look(page);
+      const cdp = await context.newCDPSession(page);
+      const touch = (type, x) => cdp.send('Input.dispatchTouchEvent', {type, touchPoints: type === 'touchEnd' ? [] : [{x, y: 600}]});
+      await touch('touchStart', 150);
+      for (let x = 170; x <= 330; x += 20) await touch('touchMove', x);
+      await touch('touchEnd');
+      expect((await look(page)).yaw).toBeLessThan(start.yaw);
+    } finally {
+      await context.close();
+    }
   });
 
   test('no WebGL shows the fallback links', async ({page}) => {

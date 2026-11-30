@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {clampLook, dragLook} from '../src/look.js';
+import {clampLook, dragLook, edgePan, EDGE} from '../src/look.js';
 import {handoffCamera} from '../src/handoff.js';
 import {easeInOutCubic, lerpPose, durations, FLIGHT_MS, FADE_MS} from '../src/flight.js';
 
@@ -48,6 +48,25 @@ test('drag direction', () => {
   near(dragLook({yaw: 0, pitch: 0}, 100, 0, wide).yaw, -0.5);
   near(dragLook({yaw: 0, pitch: 0}, 0, 100, wide).pitch, 0.5);
   assert.deepEqual(dragLook({yaw: 0, pitch: 0}, 1e6, 0, {yawMin: -1, yawMax: 1, pitchMin: 0, pitchMax: 0}), {yaw: -1, pitch: 0});
+});
+
+test('edge pan: still in the middle, turns toward the edge the pointer is near', () => {
+  const view = {w: 1000, h: 800}, look0 = {yaw: 0, pitch: 0};
+  assert.deepEqual(edgePan(look0, {x: 500, y: 400, ...view}, 16, wide), look0);
+  assert.ok(edgePan(look0, {x: 999, y: 400, ...view}, 16, wide).yaw < 0);   // right edge turns right
+  assert.ok(edgePan(look0, {x: 0, y: 400, ...view}, 16, wide).yaw > 0);     // left edge turns left
+  assert.ok(edgePan(look0, {x: 500, y: 0, ...view}, 16, wide).pitch > 0);   // top edge looks up
+  assert.ok(edgePan(look0, {x: 500, y: 799, ...view}, 16, wide).pitch < 0); // bottom edge looks down
+});
+
+test('edge pan: faster the closer to the edge, scaled by frame time, clamped', () => {
+  const view = {w: 1000, h: 800}, look0 = {yaw: 0, pitch: 0};
+  const at = x => -edgePan(look0, {x, y: 400, ...view}, 1000, wide).yaw;
+  const inner = 1000 - EDGE.margin * 1000 + 1;                              // just inside the zone
+  assert.ok(at(inner) > 0 && at(inner) < at(950) && at(950) < at(1000));
+  near(at(1000), EDGE.yawSpeed);                                            // full speed at the edge, per second
+  near(-edgePan(look0, {x: 1000, y: 400, ...view}, 500, wide).yaw, EDGE.yawSpeed / 2);
+  assert.deepEqual(edgePan(look0, {x: 1000, y: 400, ...view}, 1e6, {yawMin: -1, yawMax: 1, pitchMin: 0, pitchMax: 0}), {yaw: -1, pitch: 0});
 });
 
 test('easing endpoints', () => {
