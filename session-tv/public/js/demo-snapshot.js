@@ -5,7 +5,7 @@
 (function(root){
  'use strict';
  const KEY='sessiontv.database.v1';
- const TASK_FIELDS=['track','title','course','cat','goal','status','order','due','dueTime','leadDays','level','phase','reps','lastPracticed','doneAt'];
+ const TASK_FIELDS=['track','title','course','cat','goal','status','order','due','dueTime','leadDays','level','phase','reps','lastPracticed','doneAt','projectAssignee'];
  const SPRINT_FIELDS=['num','goal','start','end','status','step'];
  const SPRINT_ITEM_FIELDS=['id','pts','who'];
  const SESSION_FIELDS=['date','minutes','track'];
@@ -65,7 +65,11 @@
  function database(original){
   if(!isObject(original))fail('Invalid database.');
   return {
-   tasks:collection(original.tasks,'tasks',task=>select(task,TASK_FIELDS)),
+   tasks:collection(original.tasks,'tasks',task=>{
+    const record=select(task,TASK_FIELDS);
+    if(record.track!=='project'||!['me','ai'].includes(record.projectAssignee))delete record.projectAssignee;
+    return record;
+   }),
    projects:collection(original.projects,'projects',project),
    sessions:collection(original.sessions,'sessions',session),
    state:{},

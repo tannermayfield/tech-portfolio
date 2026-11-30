@@ -41,7 +41,7 @@
     if(SessionWorkspace.mode === 'demo')throw new Error('Sign in to save records.');
     if(kind === 'project') {
      if(!values.name || !values.folder)throw new Error('Enter a project name and choose a computer folder.');
-     dialog.querySelector('[role=status]').textContent='Preparing Plan, Apply and Work chats…';
+     dialog.querySelector('[role=status]').textContent='Preparing Apply and Work chats…';
      await SessionProjectChats.create(values.name,values.folder);
     } else if(kind === 'skill') {
      SessionSkills.addSkill(values.title,values.category);

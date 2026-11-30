@@ -4,10 +4,23 @@ import {readFileSync} from 'node:fs';
 import {JSDOM} from 'jsdom';
 const source=readFileSync(new URL('../public/js/composer.js',import.meta.url),'utf8');
 const wait=()=>new Promise(r=>setTimeout(r,15));
-function boot(section='project',mode='work'){
+function boot(section='project',mode='work',user='owner',saved=[]){
  const dom=new JSDOM('<form id="coach-form"><textarea id="coach-input"></textarea><div class="project-model-controls"><button type="button" id="model">Medium</button></div><div class="speech-controls"><button type="button" data-speech="mic">Mic</button></div><button type="submit" id="coach-send">Send</button><button id="project-stop" type="button" hidden>Stop</button></form>',{runScripts:'dangerously',url:'https://session.test'}),w=dom.window;
- w.SessionWorkspace={mode:'private'};w.current={mood:section,active:'task'};w.T=()=>({id:'task'});w.projMode=()=>mode;w.toast=value=>w.lastToast=value;w.SessionStudyChats={state:{effort:'medium',ready:true,busy:false},setEffort(value){this.state.effort=value},stop(){this.stopped=true}};w.eval(source);return {dom,w};
+ for(const [key,value] of saved)w.sessionStorage.setItem(key,value);
+ w.SessionCloud={user:{id:user}};w.SessionWorkspace={mode:'private'};w.current={mood:section,active:'task'};w.T=()=>({id:'task'});w.projMode=()=>mode;w.toast=value=>w.lastToast=value;w.SessionStudyChats={state:{effort:'medium',ready:true,busy:false},setEffort(value){this.state.effort=value},stop(){this.stopped=true}};w.eval(source);return {dom,w};
 }
+test('project draft text survives a reload in the same tab and stays scoped to its mode and account',()=>{
+ const original=boot();
+ const type=(w,text)=>{const input=w.document.getElementById('coach-input');input.value=text;input.dispatchEvent(new w.Event('input'))};
+ const value=w=>w.document.getElementById('coach-input').value;
+ let saved;
+ try{type(original.w,'Unsent work');saved=Object.entries(original.w.sessionStorage)}finally{original.dom.window.close()}
+ const restored=boot('project','work','owner',saved),plan=boot('project','plan','owner',saved),other=boot('project','work','other',saved);
+ try{
+  assert.equal(value(restored.w),'Unsent work');assert.equal(value(plan.w),'');assert.equal(value(other.w),'');
+  type(restored.w,'');assert.equal(restored.w.sessionStorage.length,0);
+ }finally{for(const instance of [restored,plan,other])instance.dom.window.close()}
+});
 test('Work composer preserves existing textarea, model and speech listeners through stable rerenders',async()=>{
  const {dom,w}=boot();try{const input=w.document.getElementById('coach-input'),model=w.document.getElementById('model');let clicks=0;model.onclick=()=>clicks++;input.value='Draft';await wait();assert.ok(w.document.getElementById('coach-form').classList.contains('composer-work'));assert.equal(input.parentElement.className,'composer-input-row');assert.equal(model.closest('.composer-right')!==null,true);model.click();assert.equal(clicks,1);w.document.body.append(w.document.createElement('span'));await wait();assert.equal(input.value,'Draft');assert.equal(w.document.querySelectorAll('.composer-bottom').length,1);assert.equal(w.document.querySelector('.composer-access').hidden,false);w.document.querySelector('.composer-access').click();assert.match(w.document.querySelector('.composer-access-popup').textContent,/Approve for me/)}finally{dom.window.close()}
 });

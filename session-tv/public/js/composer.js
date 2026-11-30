@@ -4,7 +4,22 @@
  const limit=10000,imageLimit=2*1024*1024;
  const imageTypes=new Set(['image/png','image/jpeg','image/webp']);
  let files=[],context='',scheduled=false,accessPopup=null;
+ const drafts=new Map();
+ const draftPrefix='sessiontv.projectDraft.';
+ let draftChat;
  const privateUser=()=>globalThis.SessionWorkspace?.mode==='private';
+ function saveDraft(chat,text){
+  if(text)drafts.set(chat,text);else drafts.delete(chat);
+  if(!chat?.startsWith(draftPrefix))return;
+  try{if(text)sessionStorage.setItem(chat,text);else sessionStorage.removeItem(chat)}catch{}
+ }
+ function loadDraft(chat){
+  if(drafts.has(chat))return drafts.get(chat);
+  if(chat?.startsWith(draftPrefix)){
+   try{return sessionStorage.getItem(chat)||''}catch{}
+  }
+  return '';
+ }
  function state(){
   const task=typeof current!=='undefined'&&typeof T==='function'?T(current?.active):null;
   const section=typeof current!=='undefined'&&current?current.mood:'class';
@@ -60,7 +75,19 @@
  }
  function mount(){
   const form=document.getElementById('coach-form'),input=document.getElementById('coach-input'),send=document.getElementById('coach-send');if(!form||!input||!send)return;
-  const info=state();if(context!==info.key){context=info.key;files=[];accessPopup?.remove();accessPopup=null}
+  const info=state();
+  const owner=privateUser()?globalThis.SessionCloud?.user?.id:null;
+  const chat=info.section==='project'&&info.task
+   ?(owner?draftPrefix:'project.')+JSON.stringify([owner,info.task.course||'Project',info.mode])
+   :null;
+  if(draftChat!==chat){
+   if(draftChat!==undefined)saveDraft(draftChat,input.value);
+   input.value=loadDraft(chat);
+   input.style.height='auto';
+   if(input.value&&input.scrollHeight)input.style.height=Math.min(160,input.scrollHeight)+'px';
+   draftChat=chat;
+  }
+  if(context!==info.key){context=info.key;files=[];accessPopup?.remove();accessPopup=null}
   let main=form.querySelector('.composer-input-row');
   if(!main){
    form.classList.add('session-composer');main=document.createElement('div');main.className='composer-input-row';
@@ -95,7 +122,7 @@
    const section=state().section,study=globalThis.SessionStudyChats?.state,stop=form.querySelector('#project-stop');const busy=section==='project'?!!stop&&!stop.hidden:!!study?.busy;
    if(busy){event.preventDefault();event.stopImmediatePropagation();if(section==='project')globalThis.SessionCompanion?.cancel();else globalThis.SessionStudyChats?.stop();return}
    if(!input.value.trim()&&!files.length){event.preventDefault();event.stopImmediatePropagation()}
-  },true);input.addEventListener('input',schedule)}  chips();
+  },true);input.addEventListener('input',()=>{if(draftChat!==undefined)saveDraft(draftChat,input.value);schedule()})}  chips();
  }
  // Avoid rebuilding chips or inputs during unrelated DOM changes.
  function schedule(){if(scheduled)return;scheduled=true;queueMicrotask(()=>{scheduled=false;mount()})}
@@ -103,5 +130,10 @@
  // Rendering attachments must not itself restart the observer indefinitely.
  const originalChips=chips;let fileSignature='';chips=()=>{const signature=context+'|'+files.map(f=>f.name+':'+f.size).join('|');if(signature===fileSignature)return;fileSignature=signature;originalChips()};
  globalThis.SessionComposer={approvalMode,peekAttachments(){return files.map(({name,text,image})=>image?{name,image}:{name,text})},consumeAttachments(){const result=files.map(({name,text,image})=>image?{name,image}:{name,text});files=[];chips();return result},get attachments(){return files.map(({name,text,image})=>image?{name,image}:{name,text})},attach};
- addEventListener('sessiontv:auth',()=>{files=[];context='';fileSignature='';accessPopup?.remove();accessPopup=null;schedule()});mount();
+ globalThis.SessionTV?.hooks.after('work:render',mount);
+ addEventListener('sessiontv:auth',()=>{
+  drafts.clear();draftChat=undefined;
+  const input=document.getElementById('coach-input');if(input){input.value='';input.style.height='auto'}
+  files=[];context='';fileSignature='';accessPopup?.remove();accessPopup=null;schedule();
+ });mount();
 })();

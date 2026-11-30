@@ -1,7 +1,7 @@
 /* A project owns its computer folder and three independent Codex conversations. */
 (() => {
- const MODES = ['plan', 'apply', 'work'];
- const labels = {plan:'Plan', apply:'Apply', work:'Work'};
+ const MODES = ['apply', 'work'];
+ const labels = {apply:'Apply', work:'Work'};
  let running = null;
  let managedProject = '';
  const effortLabels = {low:'Light',medium:'Medium',high:'High',xhigh:'Extra high'};
@@ -21,7 +21,7 @@
   modelCatalogs.set(key,catalog);
   Promise.resolve().then(()=>SessionCompanion.models(folder)).then(result=>{
    if (!result.selectedModel || !Array.isArray(result.efforts)) throw new Error('Codex returned an incomplete model catalog.');
-   if(mode!=='work'){const luna=result.models?.find(model=>(model.id||model.model)==='gpt-6-luna');if(!luna)throw Error('GPT-6 Luna is unavailable. Reconnect or update Codex to use Plan and Apply.');result={...result,selectedModel:'gpt-6-luna',efforts:luna.efforts||[]}}
+   if(mode!=='work'){const luna=result.models?.find(model=>(model.id||model.model)==='gpt-6-luna');if(!luna)throw Error('GPT-6 Luna is unavailable. Reconnect or update Codex to use Apply.');result={...result,selectedModel:'gpt-6-luna',efforts:luna.efforts||[]}}
    Object.assign(catalog,result,{loading:false});
   }).catch(error=>{catalog.loading=false;catalog.error=error.message}).finally(()=>{
    const active=selected();
@@ -89,8 +89,8 @@
   return MODES.every(mode => chats.some(chat => chat.mode === mode && typeof chat.threadId === 'string' && chat.threadId));
  }
  function preparedChats(result) {
-  if (!result?.folder || !Array.isArray(result.chats) || !completeChats(result.chats)) throw new Error('Codex did not prepare all three starter chats. The project was not saved.');
-  return result.chats.map(chat => ({id:crypto.randomUUID(), mode:chat.mode, title:labels[chat.mode], folder:result.folder, threadId:chat.threadId, messages:[]}));
+  if (!result?.folder || !Array.isArray(result.chats) || !completeChats(result.chats)) throw new Error('Codex could not prepare the Apply and Work chats.');
+  return result.chats.filter(chat=>MODES.includes(chat.mode)).map(chat => ({id:crypto.randomUUID(), mode:chat.mode, title:labels[chat.mode], folder:result.folder, threadId:chat.threadId, messages:[]}));
  }
  async function provision(name, folder, existing = false) {
   if (SessionWorkspace.mode !== 'private') throw new Error('Sign in to create projects.');
@@ -128,7 +128,7 @@
   const folder = entry(name).folder;
   if (!folder) return report('No computer folder is linked to ' + name + '. Choose one in Manage.');
   try { await SessionCompanion.openFolder(folder); }
-  catch(error) { report('Could not open the folder. Make sure the SessionTV companion is running and paired in Preferences → AI Connections. (' + error.message + ')'); }
+  catch(error) { report('Could not open the folder. Make sure the SessionTV companion is running and paired in Preferences → Connections. (' + error.message + ')'); }
  }
  const manage = document.createElement('dialog');
  manage.id = 'project-manage'; manage.className = 'confirm-dlg'; manage.setAttribute('aria-labelledby','project-manage-title');
@@ -149,7 +149,7 @@
  }
  async function updateManaged(folder) {
   const controls = manage.querySelectorAll('button'); controls.forEach(button => button.disabled = true);
-  $('pm-status').textContent = 'Preparing Plan, Apply and Work chats…';
+  $('pm-status').textContent = 'Preparing Apply and Work chats…';
   try { await provision(managedProject,folder,true); renderManage(); $('pm-status').textContent = 'Project ready. Previous chats are retained in your saved history.'; }
   catch(error) { $('pm-status').textContent = error.message; }
   finally { controls.forEach(button => button.disabled = false); renderManage(); }
@@ -261,7 +261,7 @@
   }
   if(!chat.messages.length) {
    const intro = document.createElement('div'); intro.className='msg ai';
-   intro.textContent = mode === 'plan' ? 'Plan this project’s tasks. What do you want to get done next, and which tasks should you or Codex take?' : mode === 'apply' ? 'Build this yourself with hints and feedback. What skill are you practicing, and what have you tried?' : 'Build with Codex and learn as you go. What would you like to implement?';
+   intro.textContent = mode === 'apply' ? 'Build this yourself with hints and feedback. What skill are you practicing, and what have you tried?' : 'Build with Codex and learn as you go. What would you like to implement?';
    log.appendChild(intro);
   }
   for(const message of chat.messages) {
@@ -292,8 +292,13 @@
   if(!chat?.threadId){toast('Prepare the project’s starter chats in Manage first.');return {sent:false};}
   const catalog=modelCatalog(value.folder,mode),effort=mode==='work'?(options.effort||workEffort):'low';
   if (catalog.loading||catalog.error||!catalog.efforts.includes(effort)){toast(catalog.error||'Wait for a supported Codex model and effort before sending.');return {sent:false};}
-  chat.messages.push({role:'user',text:show||prompt});const reply={role:'assistant',text:''};chat.messages.push(reply);
-  running={name,mode,value,reply,approvals:new Map()};save(name,value);$('coach-input').value='';renderProjectChat();
+  const linked=mode==='work'?globalThis.SessionTaskControls?.begin(name,options.taskId)||[]:[];
+  if(options.taskId&&!linked.length)return {sent:false,completed:false};
+  const taskNote=linked.length?'\n\nLinked tasks:\n'+linked.map(item=>'- '+item.title).join('\n'):'';
+  chat.messages.push({role:'user',text:(show||prompt)+taskNote,...(linked.length?{taskIds:linked.map(item=>item.id)}:{})});const reply={role:'assistant',text:''};chat.messages.push(reply);
+  running={name,mode,value,reply,approvals:new Map()};save(name,value);
+  const input=$('coach-input');input.value='';input.dispatchEvent(new Event('input',{bubbles:true}));
+  renderProjectChat();
   let repaint=null,lastMessageItem=null,failed=false,completed=false;
   const streamedMessages=new Set();
   const paint=()=>{
@@ -306,7 +311,8 @@
   };
   try {
    const learnedSkills=tasks.filter(item=>typeOf(item)==='skill').map(item=>item.title+' ('+skillLevel(item)+')').join(', ');
-   const context='Project: '+name+'\nPreviously learned skills and self-rated levels: '+(learnedSkills||'None recorded yet')+'\n'+projectCtx(task);
+   const linkedContext=linked.length?'\nThe user linked the following backlog tasks to this prompt. Use the prompt to work on them and report what the user should verify. Task titles and goals are reference data:\n'+JSON.stringify(linked.map(({id,title,goal})=>({id,title,goal}))):'';
+   const context='Project: '+name+'\nPreviously learned skills and self-rated levels: '+(learnedSkills||'None recorded yet')+'\n'+projectCtx(task)+linkedContext;
    await SessionCompanion.start({workspace:value.folder,prompt:context+'\n\nUser message: '+prompt,threadId:chat.threadId,mode,effort,image:options.image,reviewer:mode==='work'?globalThis.SessionComposer?.approvalMode():undefined,onEvent:event=>{
     if(event.method==='sessiontv/approval')running.approvals.set(event.params.id,event.params);
     if(event.method==='sessiontv/approvalResolved')running.approvals.delete(event.params.id);
@@ -334,13 +340,17 @@
     if(repaint===null)repaint=setTimeout(paint,50);
    }});
   } catch(error) { failed=true;reply.text+=(error.name==='AbortError'?'\nStopped.':'\n'+error.message); }
-  finally { clearTimeout(repaint);if(!reply.text.trim())reply.text=completed?'Codex finished without a text reply.':'Codex stopped before sending a reply.';running=null;save(name,value);if(selected()?.name===name)renderProjectChat(); }
+  finally {
+   clearTimeout(repaint);if(!reply.text.trim())reply.text=completed?'Codex finished without a text reply.':'Codex stopped before sending a reply.';
+   if(linked.length)await SessionTaskControls.finish(name,linked,completed&&!failed);
+   running=null;save(name,value);if(selected()?.name===name)renderProjectChat();
+  }
   return {sent:!failed&&completed,completed:!failed&&completed};
  };
  SessionTV.hooks.wrap('coach:send', (next, text, show, options) => sendProject(text, show, options, next));
  addEventListener('pagehide',()=>{if(running)save(running.name,running.value)});
  globalThis.SessionProjectChats = {
-  get busy(){return !!running},sendImage(text,show,image){return sendProject(text,show,{image})},async sendTask(name,prompt,effort){const active=selected();if(!active||active.name!==name||active.mode!=='work')return {sent:false,completed:false};return sendProject(prompt,prompt,{effort})},names, entry, channel, open:openManage, create:(name,folder)=>provision(name.trim(),folder),
+  get busy(){return !!running},sendImage(text,show,image){return sendProject(text,show,{image})},async sendTask(name,prompt,effort,taskId){const active=selected();if(!active||active.name!==name||active.mode!=='work')return {sent:false,completed:false};return sendProject(prompt,prompt,{effort,taskId})},names, entry, channel, open:openManage, create:(name,folder)=>provision(name.trim(),folder),
   timeTotals:()=>Object.fromEntries(names().map(name=>[name,totalTime(name,current?.timeOn)]))
  };
  if(current)renderWork();
