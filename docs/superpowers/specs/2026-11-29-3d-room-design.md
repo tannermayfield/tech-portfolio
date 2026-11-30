@@ -199,7 +199,105 @@ Each step ends with something presentable and deployable.
 8. Polish: sound design, mobile pass, performance pass; set `profile.links.funPortfolio`
    and un-hide the `#fun` section on the main site.
 
-## 12. Content Tanner provides
+## 12. Revision: SessionTV is used inside the room (2026-11-29)
+
+Replaces the full-window hand-off from §4 and §9 for desktop. Tanner's words: after
+flying in, "it should not switch to the browser view of sessiontv. Using sessiontv from
+inside this 3D room should make you use it from that zoomed in view", and the Blender
+knobs and buttons must have "all the functionality of sessiontv" and "look just as good".
+
+### What the visitor gets
+
+- The room never goes away. Clicking the TV turns it on (§ TV power below) and the camera
+  flies in to a straight-on view with the whole set in frame. The screen is live SessionTV;
+  the knobs, Menu and Settings buttons, timer and channel-name window are parts of the 3D
+  set that work exactly as SessionTV's own controls do.
+- Controls behave as in SessionTV today:
+  - Channel knob and sub-channel knob: click for next, right-click or Shift-click for
+    previous, scroll to turn. They rotate to the new position, with the dial disc
+    (CLASSES / SKILLS / PROJECTS) turning behind its glass.
+  - Menu and Settings: press in when clicked and stay lit while their sheet is open.
+  - Timer: shows SessionTV's 7-segment countdown. Clicking it starts editing, which
+    SessionTV shows on screen.
+  - Channel name: shows the current sub-channel.
+- Keyboard and screen readers: an invisible row of real buttons mirrors the 3D controls
+  (same names as SessionTV's aria-labels, arrow keys turn knobs), so nothing is mouse-only.
+- "← Back to the room" and "Open in a new tab" stay. Leaving flies back. The TV stays on,
+  then the usual 2 s rule turns it off.
+- Phones (≤ 860 px wide): unchanged full-window hand-off, because at that width the 3D
+  knobs would be about 20 px across. *(Claude's call.)*
+
+### TV power (built)
+
+Off until the cursor rests on it for 0.75 s; off again 2 s after the cursor leaves, if it
+was turned on by hovering. CRT animations: on = dot → line → raster opens → picture warms
+up; off = raster squeezes to a bright line → dot → fades. Held on while flying in and in use.
+
+### How it is built
+
+- **Screen:** an iframe of `/session-tv/?embed=room`, placed on the TV's screen plane with
+  CSS3DRenderer and drawn over the canvas, shown once the camera arrives (the WebGL poster
+  carries the screen during the flight, and matches SessionTV's start screen). In this mode
+  SessionTV draws only what is inside its CRT box (about 1005 × 491 layout px), with its own
+  CRT styling, and no cabinet, panel or page background.
+- **Controls in 3D:** the SessionTV model exports the main knob, dial disc, sub knob, the
+  two buttons, the timer window and the channel-name window as separate nodes. Per §9
+  ("things that rotate in place"), they are baked on their own and left out of the
+  cabinet bake. The dial labels, the 7-segment digits and the channel name are drawn into
+  canvas textures from the state SessionTV reports, using SessionTV's own segment shapes
+  and type.
+- **Control channel** (versioned `stv/1`, `postMessage` between same-origin windows, with
+  origin checked):
+  - Room → SessionTV: `hello`, then commands: `knob-main ±1`, `knob-sub ±1`, `menu`,
+    `settings` and `timer`.
+  - SessionTV → room: `ready`, then the state after every change: channel, sub-channel
+    index and count, Menu/Settings open or closed, and the timer text, caption and
+    whether it is being edited.
+- **Graceful until SessionTV supports it:** in-room mode starts only if SessionTV
+  answers `hello` with `stv/1` within 3 s. Otherwise the room uses today's full-window
+  hand-off. The room side can therefore ship before the SessionTV side.
+- **End pose:** no longer tied to SessionTV's desktop skin, so the CSS-zoom offset
+  workaround goes. The set fills about 90% of the view height. *(Claude's call.)*
+
+### Music
+
+- Everything Apple Music goes: MusicKit, its token, settings, UI, CSS and tests.
+- The now-playing plate under the speaker goes, from both the model and SessionTV.
+- TV Radio stays, playing approved MP3s listed in `session-tv/public/music/playlist.json`
+  as `{title, artist, file}` entries.
+- Now-playing shows briefly in the on-screen display (`#tv-osd`) when a track starts.
+- Tanner supplies the files and has the rights to use them.
+
+### Sequencing (Tanner's choice)
+
+1. **Room side now:**
+   - Split the controls out of the model, remove the plate, and re-bake.
+   - Build the 3D controls, canvas displays, mirror buttons, the `stv/1` client and
+     the fallback.
+   - Test against a small stand-in page that speaks `stv/1`.
+2. **SessionTV side after the other session's SessionTV work is committed:**
+   - Add `?embed=room`, `stv/1`, and timer editing on screen.
+   - Remove Apple Music and the plate, and add the MP3 radio.
+   - These changes sit on top of the other session's work, with no conflicts.
+
+### Refinements found while planning (supersede the lines above where they differ)
+
+- **No sub-channel knob or channel-name window.** SessionTV's desktop layout hides them
+  (`#kw-sub, #sub-name {display: none}`), so the 3D set has exactly what the desktop skin
+  shows: the channel knob with its dial window, Menu, Settings and the timer, plus the
+  printed "Menu" and "Settings" captions. The protocol has no `knob-sub` command.
+- **Timer editing shows on the 3D timer display**, as it does on SessionTV's own panel: the
+  dashes flash and the typed digits appear, from the `blink` and `editing` fields in the
+  state. The typing goes to SessionTV's own timer input inside the frame.
+- **No CSS3DRenderer.** The end pose is straight-on, so a plain CSS translate and scale
+  places the frame exactly on the screen. It is the same `#app-frame`, placed over the
+  screen or stretched full-window, so falling back never reloads SessionTV.
+- **The end pose is unchanged** (replacing the "90% of the view height" call), so the
+  full-window fallback still lines up with SessionTV's skin.
+- **The handshake starts at the click.** The frame loads hidden during the flight, and
+  the 3 s window counts from the click.
+
+## 13. Content Tanner provides
 
 Next after the room (Tanner's plan): ERDs for the app projects, then the Airline
 Intelligence pipeline. Those turn on the rack's drawers. BravOS and Polybot become
