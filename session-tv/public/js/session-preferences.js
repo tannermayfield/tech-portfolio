@@ -1,4 +1,4 @@
-/* Preferences: one tabbed popup for appearance, section identity, voices, music, connections and
+/* Preferences: one tabbed popup for appearance, section identity, voices, TV Radio, connections and
    the coach profile. Appearance works for every visitor; the other tabs need a private workspace. */
 (() => {
  const sections=[['class','Classes','Class tutor'],['skill','Skills','Skills coach'],['project','Projects','Project partner']];
@@ -31,14 +31,14 @@
   ['appearance','Appearance','Light or dark mode, the picture tube and channel cutscenes.',false],
   ['sections','Sections','The character name and background theme for each section.',true],
   ['voices','Voices','Voicebox voices for reading replies aloud in each section.',true],
-  ['music','Apple Music','Playlists for TV Radio in each section.',true],
+  ['music','TV Radio','Approved songs to play while you work.',false],
   ['ai','Connections','Connect ChatGPT, Codex and Canvas.',true],
   ['coach','Coach','What your coach knows about you and how it helps.',false]
  ];
  const inner={sections:'session-sections',voices:'session-voices',music:'session-music'};
  const dialog=document.createElement('dialog');dialog.id='preferences';dialog.className='confirm-dlg preferences-dlg';dialog.setAttribute('aria-labelledby','preferences-heading');
  const seg=([name,label,help,options])=>`<div class="prefs-row"><div class="prefs-row-text"><h4 id="pref-label-${name}">${label}</h4><p id="pref-help-${name}">${help}</p></div><div class="seg" role="group" aria-labelledby="pref-label-${name}" aria-describedby="pref-help-${name}">${options.map(([value,text])=>`<button type="button" data-pref="${name}" data-value="${value}" aria-pressed="false">${text}</button>`).join('')}</div></div>`;
- const body=key=>key==='appearance'?appearance.map(seg).join('')+'<p class="prefs-note" id="pref-private-note">Sign in to set section names, voices, music and connections.</p>'
+ const body=key=>key==='appearance'?appearance.map(seg).join('')+'<p class="prefs-note" id="pref-private-note">Sign in to set section names, voices and connections.</p>'
   :key==='ai'?`<section class="prefs-group"><h4>Status</h4><div class="connection-summary" data-connection-summary aria-live="polite"></div></section>
    <section class="prefs-group" id="chatgpt-connection"></section>
    <section class="prefs-group" id="ai-connections"><h4>Codex &amp; local AI companion</h4><p class="prefs-status" id="companion-status" role="status"></p>
@@ -124,10 +124,10 @@
   for(const button of tabButtons)button.hidden=!available(button.dataset.prefTab);
   $('pref-private-note').hidden=signedIn;
   syncAppearance();
+  globalThis.SessionMusic?.mountSettings($('session-music'));   // TV Radio is for everyone
   if(signedIn){
    renderSections();
    globalThis.SessionSpeech?.mountSettings($('session-voices'));
-   globalThis.SessionMusic?.mountSettings($('session-music'));
    globalThis.SessionChatGPT?.mountSettings($('chatgpt-connection'));
    globalThis.SessionCanvas?.mountSettings($('session-canvas'));
   }

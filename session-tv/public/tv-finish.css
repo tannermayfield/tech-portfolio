@@ -129,12 +129,6 @@ body.tv .timer {
   background: linear-gradient(155deg, #111410, #050705 65%);
   box-shadow: inset 0 3px 6px #000, 0 0 0 2px #81765e, 0 1px 0 3px #f6edd7a6;
 }
-body.tv .song-note {
-  background:
-    repeating-linear-gradient(0deg, #ffffff0d 0 1px, transparent 1px 3px),
-    linear-gradient(160deg, #d3bc82, #b39b63 58%, #907949);
-  box-shadow: inset 0 1px 0 #fff2c99c, inset 0 -1px 1px #53401e80, 0 2px 4px #32210f59;
-}
 @media (max-width: 860px) {
   body.tv .tv-panel {
     box-shadow: inset 0 1px 0 #fff8df8c, inset 0 -2px 3px #35261663, 0 0 0 2px #2d2017;

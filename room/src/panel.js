@@ -74,8 +74,7 @@ export function drawTimer(ctx, {text = '--:--', caption = 'Set Timer', blink = [
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   if ('letterSpacing' in ctx) ctx.letterSpacing = `${0.16 * CAPTION_PX * k}px`;
   ctx.fillStyle = expired ? '#FF6A55' : '#8C8070';
-  ctx.fillText(caption.toUpperCase(), w / 2, CAPTION_Y * k);
-  if (editing) { ctx.strokeStyle = '#A8381A'; ctx.lineWidth = 2 * k; ctx.strokeRect(k, k, w - 2 * k, h - 2 * k); }
+  ctx.fillText(caption.toUpperCase(), w / 2, CAPTION_Y * k);   // no border while editing: the blinking dashes say it
   ctx.restore();
 }
 

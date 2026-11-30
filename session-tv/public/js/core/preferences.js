@@ -31,7 +31,7 @@
   ['sb.projectCodingChats',{},'Apply and Work Codex chats per project.'],
   ['sb.codexApproval:',null,'Prefix: Codex approval mode per project task (sb.codexApproval:<task>).'],
   // Integrations
-  ['sb.music',{},'TV Radio playlists, player and autoplay choices.'],
+  ['sb.music',{},'TV Radio volume and last song played.'],
   ['sb.voice',{baseUrl:'http://127.0.0.1:17493',voices:{}},'Voicebox endpoint and voices per section.'],
   ['sb.canvasAccount',null,'Canvas account id the synced data belongs to.'],
   ['sb.canvasCourses',{},'Canvas course id to class name.'],

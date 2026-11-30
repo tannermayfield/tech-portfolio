@@ -108,8 +108,16 @@ test('enter switches to the room layout; before it, the normal TV stays', async 
     w.SessionTVRoom.onChange(state => seen.push(state.layout));
     w.SessionTVRoom.enter();
     assert.equal(w.document.body.classList.contains('room-embed'), true);
+    // the tube-only layout needs room-embed.css: until it has loaded, the room is told 'tv'
+    assert.equal(w.SessionTVRoom.readState().layout, 'tv');
+    w.document.querySelector('link[href^="room-embed.css"]').dispatchEvent(new w.Event('load'));
     assert.equal(w.SessionTVRoom.readState().layout, 'room');
-    assert.deepEqual([...seen], ['room']);                 // the room learns at once that only the tube shows
+    // and only while SessionTV is booted into its TV layout (body.tv), which room-embed.css builds on
+    w.document.body.classList.remove('tv');
+    assert.equal(w.SessionTVRoom.readState().layout, 'tv');
+    w.document.body.classList.add('tv');
+    assert.equal(seen.at(-1), 'room');                     // the room hears it as soon as it is true…
+    assert.equal(seen.slice(0, -1).includes('room'), false);   // …and never before
     assert.equal(w.document.querySelectorAll('link[href^="room-embed.css"]').length, 1);
   } finally { close(); }
 });

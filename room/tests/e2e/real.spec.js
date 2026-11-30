@@ -22,6 +22,14 @@ test.describe('the real SessionTV on the 3D TV', () => {
   test('opens on the TV, drawing only its tube, exactly in the frame', async ({page}) => {
     await openOnTV(page);
     await expect.poll(() => app(page).evaluate(() => document.body.classList.contains('room-embed'))).toBe(true);
+    // measured the moment the room shows the frame: it must already be laid out tube-only
+    await expect(page.locator('#app')).toHaveClass(/tube-ready/);
+    const path = [];                                       // the tube's left edge, sampled from the moment it shows
+    for (let i = 0; i < 20; i++) {
+      path.push(await app(page).evaluate(() => +document.querySelector('.crt').getBoundingClientRect().left.toFixed(2)));
+      await page.waitForTimeout(50);
+    }
+    expect(path.every(x => Math.abs(x) < 1), `tube left edge over 1 s: ${path.join(', ')}`).toBe(true);
     const crt = await app(page).evaluate(() => { const r = document.querySelector('.crt').getBoundingClientRect(); return [r.left, r.top, r.width, r.height]; });
     const size = await app(page).evaluate(() => [innerWidth, innerHeight]);
     expect(Math.abs(crt[0])).toBeLessThan(1);

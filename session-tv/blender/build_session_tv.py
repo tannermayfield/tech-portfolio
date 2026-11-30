@@ -345,7 +345,8 @@ def build():
     for me in [m for m in bpy.data.meshes if not m.users]:
         bpy.data.meshes.remove(me)
     sc = bpy.data.scenes.new(SCENE)
-    bpy.context.window.scene = sc
+    if bpy.context.window:                      # none when run headless (blender -b)
+        bpy.context.window.scene = sc
     col = bpy.data.collections.new(COL)
     sc.collection.children.link(col)
     sc.unit_settings.system = 'METRIC'

@@ -10,6 +10,13 @@ body.tv.room-embed {
   background: transparent !important;
   overflow: hidden !important;
 }
+/* Always the desktop layout at scale 1. display-scale.js measures the window, and a frame
+   loaded while hidden measures 0 wide and gets the phone values until its next resize. */
+html:has(body.room-embed) {
+  --tv-scale: 1 !important;
+  --tv-vw: 12.8px !important;
+  --tv-vh: 6.28px !important;
+}
 body.tv.room-embed .room {
   zoom: 1 !important;
   left: -68.71px !important;

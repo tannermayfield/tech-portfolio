@@ -23,7 +23,7 @@
   'coach:send':'sendCoach(text, show, options): a chat message is sent. Wrap it to route it to another chat provider; resolve to the result.',
   'subs:list':'subsOf(kind): the sub-channels of a section (class courses, skill categories, projects) are listed.',
   'theme:pick':'pickTheme(section): the cutscene theme for a section is chosen. Wrap it to return a different theme.',
-  'song:render':'renderSong(): the song plate beside the speaker is drawn.',
+  'song:render':'renderSong(): the channel or menu changed; anything that follows it with music can update.',
   'project:panel':'projectPanel(task, name, mode): the project side panel body was drawn for Apply or Work mode.'
  };
  const layers=new Map(Object.keys(points).map(name=>[name,[]]));

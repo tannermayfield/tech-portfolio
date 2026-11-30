@@ -49,7 +49,9 @@
       aria: {knob: $('knob-main')?.getAttribute('aria-label') ?? '', timer: $('tv-timer')?.getAttribute('aria-label') ?? ''},
       // what the frame shows: only the tube, or (before 'enter') the whole TV. The room keeps
       // the frame hidden unless it is 'room', so a TV never shows inside the 3D TV.
-      layout: document.body.classList.contains('room-embed') ? 'room' : 'tv',
+      // 'room' needs all three: the room said enter, room-embed.css has loaded, and SessionTV
+      // has booted into its TV layout (body.tv, which both stylesheets build on)
+      layout: ['room-embed', 'tv'].every(c => document.body.classList.contains(c)) && cssReady ? 'room' : 'tv',
     };
   }
 
@@ -70,11 +72,16 @@
   const flush = () => { if (ready()) while (waiting.length) apply(waiting.shift()); else if (waiting.length) setTimeout(flush, 100); };
 
   // Loaded now, so 'enter' switches at once (its rules only apply under body.room-embed).
-  if (!document.querySelector('link[href^="room-embed.css"]')) {
+  // The room layout only counts once this stylesheet has loaded: before that, the page
+  // would still be laid out as the whole TV, and the room keeps the frame hidden.
+  let cssReady = false;
+  const sheet = document.querySelector('link[href^="room-embed.css"]') || (() => {
     const link = document.createElement('link');
     link.rel = 'stylesheet'; link.href = 'room-embed.css';
-    document.head.appendChild(link);
-  }
+    return document.head.appendChild(link);
+  })();
+  sheet.addEventListener('load', () => { cssReady = true; report(); });
+  if (sheet.sheet) cssReady = true;
   const enter = () => { document.body.classList.add('room-embed'); report(); };
 
   // report the panel whenever it changes (knob, dial labels, buttons, timer)
@@ -88,8 +95,9 @@
     for (const fn of listeners) fn(state);
   };
   const panel = document.querySelector('.tv-panel');
-  if (panel) new MutationObserver(() => { if (!queued) { queued = true; setTimeout(report, 0); } })
-    .observe(panel, {subtree: true, childList: true, attributes: true, characterData: true});
+  const changed = new MutationObserver(() => { if (!queued) { queued = true; setTimeout(report, 0); } });
+  if (panel) changed.observe(panel, {subtree: true, childList: true, attributes: true, characterData: true});
+  changed.observe(document.body, {attributes: true, attributeFilter: ['class']});   // body.tv arrives when SessionTV boots
 
   globalThis.SessionTVRoom = Object.freeze({
     readState, apply, enter,

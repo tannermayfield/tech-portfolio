@@ -6,6 +6,7 @@ import {KNOB_EASE, KNOB_MS, nextAngle, cubicBezier, drawTimer, drawDial, drawDia
 
 export const PRESS_DEPTH = 0.002;          // metres a button travels in
 export const PRESS_FLASH_MS = 120;         // a click shows even when the sheet doesn't stay open
+export const FOCUS_BRIGHT = 1.18;          // keyboard focus, as SessionTV's :focus-visible brightness
 
 const DEFAULT_STATE = Object.freeze({
   dial: {index: 0, active: 'class', labels: {class: 'CLASSES', skill: 'SKILLS', project: 'PROJECTS'}},
@@ -43,6 +44,9 @@ export function createControls(room, {reducedMotion = false} = {}) {
   let state = DEFAULT_STATE;
   let turn = {from: 0, to: 0, start: 0}, shown = 0;
   const flashUntil = {menu: 0, settings: 0}, depth = {menu: 0, settings: 0};
+  let focused = null;                                   // keyboard focus (a twin): brighter, never an outline
+  const timerNode = room.node('Ctl_Timer');
+  const shade = (node, value) => node.material.color?.setScalar(value);
   let drawn = {timer: '', dial: '', labels: ''};
 
   const redraw = (now, force = false) => {
@@ -67,6 +71,7 @@ export function createControls(room, {reducedMotion = false} = {}) {
       state = {...DEFAULT_STATE, ...next, dial: {...DEFAULT_STATE.dial, ...next.dial}, timer: {...DEFAULT_STATE.timer, ...next.timer}};
       if (state.dial.index !== prevIndex) turn = {from: shown, to: nextAngle(turn.to, state.dial.index), start: now};
     },
+    focus(control) { focused = control || null; },
     press(control, now = performance.now()) { if (control in flashUntil) flashUntil[control] = now + PRESS_FLASH_MS; },
     // back to SessionTV's start state, at once (a fresh app opens on channel 0, nothing pressed)
     reset() {
@@ -85,11 +90,13 @@ export function createControls(room, {reducedMotion = false} = {}) {
         depth[key] = down ? PRESS_DEPTH : 0;
         const node = buttons[key];
         node.position.copy(rest[key]).addScaledVector(Z.clone().applyQuaternion(node.quaternion), -depth[key]);
-        node.material.color?.setScalar(down ? 0.8 : 1);      // SessionTV: brightness(.8) while pressed
+        shade(node, down ? 0.8 : focused === key ? FOCUS_BRIGHT : 1);   // SessionTV: brightness(.8) pressed, (1.18) focused
       }
+      shade(knob, focused === 'knob-main' ? FOCUS_BRIGHT : 1);
+      shade(timerNode, focused === 'timer' ? FOCUS_BRIGHT : 1);
       redraw(now);
     },
     state: () => state,
-    debug: () => ({knobDeg: Math.round(shown * 1000) / 1000, dialDeg: Math.round(shown * 1000) / 1000, menuDepth: depth.menu, settingsDepth: depth.settings, timerText: state.timer.text, timerEditing: !!state.timer.editing}),
+    debug: () => ({knobDeg: Math.round(shown * 1000) / 1000, dialDeg: Math.round(shown * 1000) / 1000, menuDepth: depth.menu, settingsDepth: depth.settings, timerText: state.timer.text, timerEditing: !!state.timer.editing, focused}),
   };
 }

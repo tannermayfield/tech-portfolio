@@ -1,6 +1,22 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {nextAngle, segmentsFor, cubicBezier, KNOB_EASE, KNOB_MS} from '../src/panel.js';
+import {nextAngle, segmentsFor, cubicBezier, KNOB_EASE, KNOB_MS, drawTimer} from '../src/panel.js';
+
+// a 2D context that records which drawing calls were made
+const recorder = () => {
+  const calls = [], gradient = {addColorStop() {}};
+  const ctx = new Proxy({}, {get: (_, key) => (key === 'createLinearGradient' || key === 'createRadialGradient' ? () => gradient : (...args) => calls.push(key)), set: () => true});
+  return {ctx, calls};
+};
+
+test('the 3D timer draws no border while editing or when time is up', () => {
+  for (const state of [{editing: true, blink: [0, 1]}, {expired: true}]) {
+    const {ctx, calls} = recorder();
+    drawTimer(ctx, {text: '--:--', caption: 'Type Finish Time', ...state}, 456, 198, 0);
+    assert.equal(calls.includes('strokeRect'), false, JSON.stringify(state));
+    assert.equal(calls.includes('stroke'), false, JSON.stringify(state));
+  }
+});
 
 test('the knob turns the short way forward, like SessionTV', () => {
   assert.equal(nextAngle(0, 1), 120);

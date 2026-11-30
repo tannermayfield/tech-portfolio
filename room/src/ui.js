@@ -52,10 +52,10 @@ export function createFlow({room, dispatch, getState, onState, controls = null})
   let link = null, inRoom = false, visit = 0, placing = 0;
   const mirror = {knob: $('mirror-knob'), menu: $('mirror-menu'), settings: $('mirror-settings'), timer: $('mirror-timer')};
 
-  let editing = false;
+  let editing = false, quietFocus = false;              // quietFocus: the room moved focus, not the visitor
   function applyAppState(state) {
     // the timer edit just ended inside the app: bring focus back to the room, so Esc leaves again
-    if (editing && !state.timer?.editing && inRoom) mirror.timer.focus({preventScroll: true});
+    if (editing && !state.timer?.editing && inRoom) { quietFocus = true; mirror.timer.focus({preventScroll: true}); quietFocus = false; }
     editing = !!state.timer?.editing;
     // only SessionTV's screen may show on the 3D glass: the frame stays hidden until the app
     // reports its tube-only layout (and again while a reloaded page gets back to it)
@@ -81,18 +81,11 @@ export function createFlow({room, dispatch, getState, onState, controls = null})
     if (dir) { event.preventDefault(); send('knob-main', dir); }
   });
 
-  // The twins are invisible, so a focused one rings its 3D control instead (visible focus).
-  const ring = $('mirror-ring');
-  const NODE_OF = {'knob-main': 'Ctl_Knob', menu: 'Ctl_Menu', settings: 'Ctl_Settings', timer: 'Ctl_Timer'};
-  let ringed = null;
-  function placeRing() {
-    if (!ringed) return;
-    const b = room.projectBox(NODE_OF[ringed]), pad = 4;
-    Object.assign(ring.style, {left: `${b.left - pad}px`, top: `${b.top - pad}px`, width: `${b.right - b.left + 2 * pad}px`, height: `${b.bottom - b.top + 2 * pad}px`});
-  }
+  // The twins are invisible: keyboard focus on one brightens its 3D control (no outline,
+  // and nothing at all when focus got there by a click or by code).
   for (const button of Object.values(mirror)) {
-    button.addEventListener('focus', () => { ringed = button.dataset.control; ring.dataset.control = ringed; placeRing(); ring.hidden = false; });
-    button.addEventListener('blur', () => { ringed = null; ring.hidden = true; });
+    button.addEventListener('focus', () => controls?.focus(!quietFocus && button.matches(':focus-visible') ? button.dataset.control : null));
+    button.addEventListener('blur', () => controls?.focus(null));
   }
 
   // Keep the frame exactly on the TV glass (the camera may still settle, or the window resize).
@@ -100,7 +93,6 @@ export function createFlow({room, dispatch, getState, onState, controls = null})
     const r = room.screenRect();
     frame.style.width = `${CRT_W}px`; frame.style.height = `${CRT_H}px`;
     frame.style.transform = `translate(${r.left}px, ${r.top}px) scale(${(r.right - r.left) / CRT_W}, ${(r.bottom - r.top) / CRT_H})`;
-    placeRing();
     placing = requestAnimationFrame(place);
   }
 
@@ -109,7 +101,7 @@ export function createFlow({room, dispatch, getState, onState, controls = null})
     controls?.reset();
     editing = false;
     applyAppState({});
-    ring.hidden = true; ringed = null;
+    controls?.focus(null);
   }
 
   const viewport = () => ({width: innerWidth, height: innerHeight});

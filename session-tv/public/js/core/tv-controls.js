@@ -178,7 +178,7 @@ bindKnob($('knob-main'),turnMain);bindKnob($('knob-sub'),turnSub);
 $('btn-menu').onclick=()=>{if(TV.mode==='guide')closeSheets();else openGuide()};
 $('btn-set').onclick=()=>{if(TV.mode==='settings')closeSheets();else openSettings()};
 
-/* ---------- song plate by the speaker: TV Radio (music.js) draws it through the song:render hook ---------- */
+/* ---------- song:render: a point for anything that follows the channel's music (TV Radio is music.js) ---------- */
 function renderSong(){return SessionTV.hooks.run('song:render',arguments,()=>{})}
 setInterval(()=>{if(wrapping)renderSong()},15000);
 

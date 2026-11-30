@@ -6,8 +6,8 @@
  * the TV is a fixed 1280 x 628 layout scaled with `zoom` (local.css), so each image
  * covers its DOM box at 100% x 100% and lines up pixel for pixel.
  *
- * What stays HTML: everything on the screen, the dial window, the timer digits and
- * the radio card. The renders only replace the CSS-drawn hardware.
+ * What stays HTML: everything on the screen, the dial window and the timer digits.
+ * The renders only replace the CSS-drawn hardware.
  */
 @media (min-width: 861px) {
   /* Cabinet, face plate, tube surround, timer bezel, speaker, wells (2x render). */
@@ -40,7 +40,7 @@
   }
 
   /* The grille cloth is in the render; keep the box only for layout, at a fixed
-     height so a longer radio card can never slide the speaker off the opening. */
+     height so it always lines up with the rendered opening. */
   body.tv .speaker {
     flex: none;
     height: 289.1px; /* 213.93 layout px / panel zoom .74 */

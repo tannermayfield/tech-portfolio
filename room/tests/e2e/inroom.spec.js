@@ -62,17 +62,25 @@ test.describe('SessionTV on the 3D TV', () => {
     await expect.poll(() => mode(page), {timeout: APP_TIMEOUT}).toBe('room');
   });
 
-  test('a focused keyboard twin rings its 3D control', async ({page}) => {
+  // No outlines on the TV: keyboard focus brightens the 3D control instead, and a click
+  // (even one that leaves focus on a twin) never shows anything.
+  test('keyboard focus brightens its 3D control; no outline, and never after a click', async ({page}) => {
     await openOnTV(page);
-    const ring = page.locator('#mirror-ring');
-    await expect(ring).toBeHidden();
-    await page.locator('#mirror-knob').focus();
-    await expect(ring).toBeVisible();
-    const box = await ring.boundingBox(), knob = await page.evaluate(() => window.__room.nodePoint('Ctl_Knob'));
-    expect(Math.abs(box.x + box.width / 2 - knob.x)).toBeLessThan(3);
-    expect(Math.abs(box.y + box.height / 2 - knob.y)).toBeLessThan(3);
-    await page.locator('#mirror-knob').blur();
-    await expect(ring).toBeHidden();
+    expect(await page.locator('#mirror-ring').count()).toBe(0);
+    await page.locator('#app-back').focus();
+    await page.keyboard.press('Tab'); await page.keyboard.press('Tab');          // Back → new tab → the knob's twin
+    await expect(page.locator('#mirror-knob')).toBeFocused();
+    await expect.poll(async () => (await controls(page)).focused).toBe('knob-main');
+    await page.keyboard.press('Tab');
+    await expect.poll(async () => (await controls(page)).focused).toBe('menu');
+    await page.mouse.click(5, 450);                                              // a click away clears it
+    await expect.poll(async () => (await controls(page)).focused).toBe(null);
+    await clickNode(page, 'Ctl_Timer');                                          // edit by mouse, then leave the edit
+    await expect.poll(async () => (await stub(page)).editing).toBe(true);
+    await page.keyboard.press('Escape');
+    await expect.poll(async () => (await stub(page)).editing).toBe(false);
+    await expect(page.locator('#mirror-timer')).toBeFocused();                   // focus is back in the room for Esc…
+    expect((await controls(page)).focused).toBe(null);                          // …but nothing lights up
   });
 
   test('the 3D knob turns the channel', async ({page}) => {
