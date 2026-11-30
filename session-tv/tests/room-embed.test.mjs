@@ -103,8 +103,13 @@ test('enter switches to the room layout; before it, the normal TV stays', async 
     // the stylesheet is already there (its rules need body.room-embed), so enter switches at once
     assert.ok(w.document.querySelector('link[href^="room-embed.css"]'));
     assert.equal(w.document.body.classList.contains('room-embed'), false);
+    assert.equal(w.SessionTVRoom.readState().layout, 'tv');
+    const seen = [];
+    w.SessionTVRoom.onChange(state => seen.push(state.layout));
     w.SessionTVRoom.enter();
     assert.equal(w.document.body.classList.contains('room-embed'), true);
+    assert.equal(w.SessionTVRoom.readState().layout, 'room');
+    assert.deepEqual([...seen], ['room']);                 // the room learns at once that only the tube shows
     assert.equal(w.document.querySelectorAll('link[href^="room-embed.css"]').length, 1);
   } finally { close(); }
 });

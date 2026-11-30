@@ -119,6 +119,37 @@ test('enter is sent only once ready, so a late SessionTV never switches to room 
   assert.deepEqual(h.frame.posted.at(-1), {message: {stv: 1, type: 'enter'}, target: ORIGIN});
 });
 
+test('if SessionTV reloads after entering, its new page is told to enter again', async () => {
+  const h = harness();
+  h.deliver({stv: 1, type: 'ready'});
+  await h.link.ready;
+  h.link.enter();
+  const enters = () => h.frame.posted.filter(p => p.message.type === 'enter').length;
+  assert.equal(enters(), 1);
+  h.deliver({stv: 1, type: 'ready'});                          // the reloaded page says hello
+  assert.equal(enters(), 2);
+});
+
+test('a ready after the handshake does not enter a link that never entered', async () => {
+  const h = harness();
+  h.deliver({stv: 1, type: 'ready'});
+  await h.link.ready;
+  h.deliver({stv: 1, type: 'ready'});
+  assert.equal(h.frame.posted.some(p => p.message.type === 'enter'), false);
+});
+
+test('SessionTV leaving its page is reported', async () => {
+  let left = 0;
+  const frame = {postMessage() {}};
+  let handler = null;
+  const link = connect(frame, {origin: ORIGIN, onLeaving: () => left++, setTimer: () => 1, clearTimer() {}, listen: fn => { handler = fn; }, unlisten() {}});
+  handler({origin: ORIGIN, source: frame, data: {stv: 1, type: 'ready'}});
+  await link.ready;
+  handler({origin: ORIGIN, source: frame, data: {stv: 1, type: 'leaving'}});
+  assert.equal(left, 1);
+  assert.deepEqual(readMessage({origin: ORIGIN, data: {stv: 1, type: 'leaving'}}, ORIGIN), {type: 'leaving'});
+});
+
 test('readMessage', () => {
   assert.deepEqual(readMessage({origin: ORIGIN, data: {stv: 1, type: 'ready'}}, ORIGIN), {type: 'ready'});
   assert.equal(readMessage({origin: ORIGIN, data: 'ready'}, ORIGIN), null);

@@ -55,8 +55,12 @@ test.describe('scene and loading', () => {
     const held = await look(page);
     await page.waitForTimeout(600);
     expect(await look(page)).toEqual(held);
-    await page.mouse.move(720, 5);                            // top edge looks up
-    await expect.poll(async () => (await look(page)).pitch, {timeout: 10_000}).toBeGreaterThan(held.pitch + 0.03);
+    await page.mouse.move(720, 5);                            // top and bottom edges: no tilt, ever
+    await page.waitForTimeout(1500);
+    expect((await look(page)).pitch).toBe(0);
+    await page.mouse.move(720, 895);
+    await page.waitForTimeout(1500);
+    expect((await look(page)).pitch).toBe(0);
   });
 
   test('mouse drag no longer turns the view', async ({page}) => {
@@ -78,6 +82,11 @@ test.describe('scene and loading', () => {
       for (let x = 170; x <= 330; x += 20) await touch('touchMove', x);
       await touch('touchEnd');
       expect((await look(page)).yaw).toBeLessThan(start.yaw);
+      // a vertical swipe never tilts the view
+      await cdp.send('Input.dispatchTouchEvent', {type: 'touchStart', touchPoints: [{x: 200, y: 300}]});
+      for (let y = 330; y <= 600; y += 30) await cdp.send('Input.dispatchTouchEvent', {type: 'touchMove', touchPoints: [{x: 200, y}]});
+      await cdp.send('Input.dispatchTouchEvent', {type: 'touchEnd', touchPoints: []});
+      expect((await look(page)).pitch).toBe(0);
     } finally {
       await context.close();
     }

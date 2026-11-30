@@ -57,6 +57,9 @@ export function createFlow({room, dispatch, getState, onState, controls = null})
     // the timer edit just ended inside the app: bring focus back to the room, so Esc leaves again
     if (editing && !state.timer?.editing && inRoom) mirror.timer.focus({preventScroll: true});
     editing = !!state.timer?.editing;
+    // only SessionTV's screen may show on the 3D glass: the frame stays hidden until the app
+    // reports its tube-only layout (and again while a reloaded page gets back to it)
+    app.classList.toggle('tube-ready', state.layout === 'room');
     controls?.applyState(state);
     mirror.knob.setAttribute('aria-label', state.aria?.knob || 'Channel knob');
     mirror.timer.setAttribute('aria-label', state.aria?.timer || 'Timer');
@@ -142,7 +145,7 @@ export function createFlow({room, dispatch, getState, onState, controls = null})
     $('app-back').focus({preventScroll: true});
   }
   function hideApp() {
-    app.classList.remove('shown', 'in-room');
+    app.classList.remove('shown', 'in-room', 'tube-ready');
     app.hidden = true;
     cancelAnimationFrame(placing);
     link?.close(); link = null; inRoom = false; visit++;
@@ -168,7 +171,7 @@ export function createFlow({room, dispatch, getState, onState, controls = null})
         if (innerWidth > MOBILE_MAX) {
           frame.src = embedUrl(object);
           const target = frame;
-          link = connect(target.contentWindow, {onState: applyAppState});
+          link = connect(target.contentWindow, {onState: applyAppState, onLeaving: () => app.classList.remove('tube-ready')});
           target.addEventListener('load', () => { if (frame === target) link?.loaded(); });
         } else frame.src = object.open.url;
       }

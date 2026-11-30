@@ -6,9 +6,11 @@
 //                                                         until then SessionTV keeps its normal layout,
 //                                                         so a full-window fallback stays usable)
 //   SessionTV -> room  {stv: 1, type: 'ready'}            yes (also allowed unprompted, on boot)
+//                      {stv: 1, type: 'leaving'}          its page is unloading (a reload or navigation)
 //                      {stv: 1, type: 'state', state}     after every change (shape below)
 // state = {dial: {index 0..2, active, labels: {class, skill, project}}, menu, settings,
-//          timer: {text, caption, blink, live, expired, editing, disabled}, aria: {knob, timer}}
+//          timer: {text, caption, blink, live, expired, editing, disabled}, aria: {knob, timer},
+//          layout: 'room' (only the tube) | 'tv' (the whole TV)}
 // If SessionTV doesn't answer within HANDSHAKE_MS, the room uses the full-window hand-off.
 export const STV_VERSION = 1;
 export const HANDSHAKE_MS = 3000;
@@ -27,6 +29,7 @@ export function readMessage(event, origin) {
   const data = event.data;
   if (!data || typeof data !== 'object' || data.stv !== STV_VERSION) return null;
   if (data.type === 'ready') return {type: 'ready'};
+  if (data.type === 'leaving') return {type: 'leaving'};
   if (data.type === 'state' && validState(data.state)) return {type: 'state', state: data.state};
   return null;
 }
@@ -34,23 +37,28 @@ export function readMessage(event, origin) {
 export function connect(frameWindow, {
   origin = location.origin,
   onState = () => {},
+  onLeaving = () => {},
   setTimer = setTimeout,
   clearTimer = clearTimeout,
   listen = fn => addEventListener('message', fn),
   unlisten = fn => removeEventListener('message', fn),
   now = () => performance.now(),
 } = {}) {
-  let phase = 'waiting', settle, timer;                  // waiting -> ready | failed | closed
+  let phase = 'waiting', settle, timer, entered = false; // waiting -> ready | failed | closed
   const deadline = now() + HANDSHAKE_MS;
   const ready = new Promise(resolve => { settle = resolve; });
   const finish = ok => { if (phase !== 'waiting') return; phase = ok ? 'ready' : 'failed'; clearTimer(timer); settle(ok); };
+  const sendEnter = () => frameWindow.postMessage({stv: STV_VERSION, type: 'enter'}, origin);
   const hello = () => { if (phase === 'waiting') frameWindow.postMessage({stv: STV_VERSION, type: 'hello'}, origin); };
   const onMessage = event => {
     if (event.source !== frameWindow) return;
     const message = readMessage(event, origin);
     if (!message) return;
-    if (message.type === 'ready') finish(true);
+    // a ready after the handshake is SessionTV's page reloading in the frame: if it was in
+    // its room layout, tell the new page too, or the full TV would show inside the 3D TV
+    if (message.type === 'ready') { if (phase === 'ready' && entered) sendEnter(); finish(true); }
     else if (message.type === 'state' && phase === 'ready') onState(message.state);
+    else if (message.type === 'leaving' && phase === 'ready') onLeaving();
   };
   listen(onMessage);
   timer = setTimer(() => finish(false), HANDSHAKE_MS);
@@ -67,7 +75,7 @@ export function connect(frameWindow, {
       clearTimer(timer);
       timer = setTimer(() => finish(false), Math.max(0, Math.min(LOADED_GRACE_MS, deadline - now())));
     },
-    enter: () => { if (phase === 'ready') frameWindow.postMessage({stv: STV_VERSION, type: 'enter'}, origin); },
+    enter: () => { if (phase === 'ready') { entered = true; sendEnter(); } },
     close: () => { finish(false); phase = 'closed'; unlisten(onMessage); },
   };
 }

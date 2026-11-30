@@ -47,6 +47,9 @@
       settings: $('btn-set')?.getAttribute('aria-pressed') === 'true',
       timer: readTimer(),
       aria: {knob: $('knob-main')?.getAttribute('aria-label') ?? '', timer: $('tv-timer')?.getAttribute('aria-label') ?? ''},
+      // what the frame shows: only the tube, or (before 'enter') the whole TV. The room keeps
+      // the frame hidden unless it is 'room', so a TV never shows inside the 3D TV.
+      layout: document.body.classList.contains('room-embed') ? 'room' : 'tv',
     };
   }
 
@@ -72,7 +75,7 @@
     link.rel = 'stylesheet'; link.href = 'room-embed.css';
     document.head.appendChild(link);
   }
-  const enter = () => document.body.classList.add('room-embed');
+  const enter = () => { document.body.classList.add('room-embed'); report(); };
 
   // report the panel whenever it changes (knob, dial labels, buttons, timer)
   const listeners = new Set();
@@ -105,5 +108,16 @@
     else if (type === 'cmd') apply(event.data);
   });
   listeners.add(state => post({type: 'state', state}));
+  // A reload or navigation inside the frame: the room hides the frame until the new page is
+  // back in its room layout (the room says 'enter' again when it hears the new 'ready').
+  // beforeunload comes while this page still shows only the tube, so the new page's whole
+  // TV never flashes on the 3D glass. If the navigation is cancelled, this page is still
+  // here a moment later and says so.
+  const leaving = () => {
+    post({type: 'leaving'});
+    setTimeout(() => { last = ''; report(); }, 1000);
+  };
+  addEventListener('beforeunload', leaving);
+  addEventListener('pagehide', () => post({type: 'leaving'}));
   hello();                                              // unprompted, as soon as we can answer
 })();

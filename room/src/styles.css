@@ -64,6 +64,12 @@ a { color: var(--accent); }
 /* color-scheme must match the app's (normal), or the browser paints an opaque backdrop behind
    a see-through frame; the room page itself is dark */
 #app.in-room #app-frame { inset: auto; left: 0; top: 0; transform-origin: 0 0; background: transparent; color-scheme: normal; }
+/* the tube's own corners (SessionTV's .crt border-radius), so nothing inside the app — not
+   even a modal's backdrop in the browser's top layer — shows past the 3D tube's rounded edge */
+#app.in-room #app-frame { clip-path: inset(0 round 7% / 10%); }
+/* never a TV inside the TV: until SessionTV reports its tube-only layout (on entering, and
+   again after it reloads in the frame) the 3D screen shows through instead */
+#app.in-room:not(.tube-ready) #app-frame { visibility: hidden; }
 #mirror { display: none; }
 /* visible focus for the invisible twins: SessionTV's own focus colour around the 3D control */
 #mirror-ring { position: fixed; z-index: 2; pointer-events: none; border: 3px solid #FFE7A8; border-radius: 50%; box-shadow: 0 0 0 1px rgba(0,0,0,.45); }

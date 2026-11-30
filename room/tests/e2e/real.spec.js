@@ -32,6 +32,15 @@ test.describe('the real SessionTV on the 3D TV', () => {
     expect(bg).toBe('none|rgba(0, 0, 0, 0)');
   });
 
+  // A modal's backdrop (the browser's top layer) covers the whole frame and ignores the
+  // tube's rounded clip, so the frame itself is clipped to the tube's corners.
+  test("everything in the app, even a modal's backdrop, stays inside the tube's rounded corners", async ({page}) => {
+    await openOnTV(page);
+    const tubeRadius = await app(page).evaluate(() => getComputedStyle(document.querySelector('.crt')).borderRadius);
+    expect(tubeRadius).toBe('7% / 10%');
+    expect(await page.locator('#app-frame').evaluate(el => getComputedStyle(el).clipPath)).toBe('inset(0px round 7% / 10%)');
+  });
+
   test('the 3D knob changes the channel, and the dial follows', async ({page}) => {
     await openOnTV(page);
     const order = ['class', 'skill', 'project'];
@@ -68,6 +77,29 @@ test.describe('the real SessionTV on the 3D TV', () => {
     await page.waitForTimeout(800);
     expect((await controls(page)).timerEditing).toBe(false);
     expect((await controls(page)).timerText).toBe('--:--');
+  });
+
+  // Sampled through a reload inside the frame (sign-in, "return to demo", a workspace
+  // switch): the frame is never visible while SessionTV shows its whole TV.
+  test('never a TV inside the TV, even when SessionTV reloads in the frame', async ({page}) => {
+    await openOnTV(page);
+    const sample = () => page.evaluate(() => {
+      const frame = document.getElementById('app-frame');
+      let layout = 'unknown';
+      try { layout = frame.contentDocument?.body?.classList.contains('room-embed') ? 'room' : 'tv'; } catch {}
+      return {visible: getComputedStyle(frame).visibility === 'visible', layout, cls: document.getElementById('app').className, t: Math.round(performance.now())};
+    });
+    await expect.poll(async () => (await sample()).visible).toBe(true);
+    const bad = [];
+    await app(page).evaluate(() => setTimeout(() => location.reload(), 50));
+    for (let i = 0; i < 75; i++) {                              // ~3 s at 40 ms
+      const s = await sample().catch(() => null);
+      if (s?.visible && s.layout !== 'room') bad.push(s);
+      await page.waitForTimeout(40);
+    }
+    expect(bad, 'frame visible while SessionTV showed its whole TV').toEqual([]);
+    await expect.poll(async () => (await sample()).visible, {timeout: 10_000}).toBe(true);      // back, tube only
+    expect((await sample()).layout).toBe('room');
   });
 
   test('SessionTV on its own (or without enter) keeps its normal TV', async ({page}) => {

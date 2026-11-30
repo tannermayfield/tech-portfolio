@@ -23,9 +23,10 @@ export function cubicBezier(x1, y1, x2, y2) {
   };
 }
 
-// Copied verbatim from session-tv/public/js/core/tv-controls.js (segSvg's tables).
-const SEGS = {a: 'M6 2h28l-5 6H11z', b: 'M35 4v29l-6-5V10z', c: 'M35 37v29l-6-5V43z', d: 'M6 68h28l-5-6H11z', e: 'M5 37v29l6-5V43z', f: 'M5 4v29l6-5V10z', g: 'M8 35l4-4h16l4 4-4 4H12z'};
-const DIG = {'0': 'abcdef', '1': 'bc', '2': 'abged', '3': 'abgcd', '4': 'fgbc', '5': 'afgcd', '6': 'afgedc', '7': 'abc', '8': 'abcdefg', '9': 'abcdfg', '-': 'g', ' ': ''};
+// Copied verbatim from session-tv/public/js/core/tv-controls.js (segSvg's tables);
+// tests/sessiontv-sync.test.mjs fails if the two ever differ.
+export const SEGS = {a: 'M6 2h28l-5 6H11z', b: 'M35 4v29l-6-5V10z', c: 'M35 37v29l-6-5V43z', d: 'M6 68h28l-5-6H11z', e: 'M5 37v29l6-5V43z', f: 'M5 4v29l6-5V10z', g: 'M8 35l4-4h16l4 4-4 4H12z'};
+export const DIG = {'0': 'abcdef', '1': 'bc', '2': 'abged', '3': 'abgcd', '4': 'fgbc', '5': 'afgcd', '6': 'afgedc', '7': 'abc', '8': 'abcdefg', '9': 'abcdfg', '-': 'g', ' ': ''};
 
 export const segmentsFor = text => [...text].map(ch => (ch === ':' ? ':' : DIG[ch] || ''));
 
@@ -80,7 +81,7 @@ export function drawTimer(ctx, {text = '--:--', caption = 'Set Timer', blink = [
 
 // ---- dial: the canvas spans the disc (r 75 of SessionTV's 152-unit SVG, centre 76,76)
 const toDial = (ctx, size) => { const k = size / 150; ctx.translate(size / 2, size / 2); ctx.scale(k, k); ctx.translate(-76, -76); };
-const LABEL_AT = {class: 0, skill: 240, project: 120};     // degrees clockwise from the top, unrotated
+export const LABEL_AT = {class: 0, skill: 240, project: 120};   // degrees clockwise from the top, unrotated
 
 export function drawDial(ctx, {labels = {class: 'CLASSES', skill: 'SKILLS', project: 'PROJECTS'}} = {}, size) {
   ctx.save();

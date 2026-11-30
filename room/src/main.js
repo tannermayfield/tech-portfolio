@@ -11,7 +11,8 @@ import {createFlow, renderMenu} from './ui.js';
 
 const $ = id => document.getElementById(id);
 const deg = d => (d * Math.PI) / 180;
-export const LOOK_LIMITS = {yawMin: deg(-70), yawMax: deg(70), pitchMin: deg(-25), pitchMax: deg(20)};
+// Left and right only: there is nothing to see by tilting up to the ceiling or down to the floor.
+export const LOOK_LIMITS = {yawMin: deg(-70), yawMax: deg(70), pitchMin: 0, pitchMax: 0};
 
 let state = initialState, room = null;
 const listeners = new Set();
