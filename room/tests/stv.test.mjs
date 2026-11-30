@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {connect, command, readMessage, STV_VERSION, HANDSHAKE_MS} from '../src/stv.js';
+import {connect, command, readMessage, STV_VERSION, HANDSHAKE_MS, LOADED_GRACE_MS} from '../src/stv.js';
 
 const ORIGIN = 'http://localhost:4180';
 const goodState = {dial: {index: 1, active: 'skill', labels: {class: 'CLASSES', skill: 'SKILLS', project: 'PROJECTS'}}, menu: false, settings: true,
@@ -88,6 +88,35 @@ test('retry says hello again; close stops listening', async () => {
   h.link.close();
   h.deliver({stv: 1, type: 'ready'});
   assert.equal(await settled(h.link.ready), false);              // closing settles the handshake as failed
+});
+
+test('once the frame has loaded, no answer within 500 ms means not ready (no full 3 s wait)', async () => {
+  const h = harness();
+  h.link.loaded();
+  assert.equal(h.frame.posted.length, 2);                       // hello again on load
+  assert.equal(h.timerMs(), LOADED_GRACE_MS);
+  assert.equal(LOADED_GRACE_MS, 500);
+  h.timeout();
+  assert.equal(await h.link.ready, false);
+});
+
+test('an answer inside the grace after load still counts', async () => {
+  const h = harness();
+  h.link.loaded();
+  h.deliver({stv: 1, type: 'ready'});
+  assert.equal(await h.link.ready, true);
+});
+
+test('enter is sent only once ready, so a late SessionTV never switches to room mode', async () => {
+  const late = harness();
+  late.timeout();
+  late.link.enter();
+  assert.equal(late.frame.posted.some(p => p.message.type === 'enter'), false);
+  const h = harness();
+  h.deliver({stv: 1, type: 'ready'});
+  await h.link.ready;
+  h.link.enter();
+  assert.deepEqual(h.frame.posted.at(-1), {message: {stv: 1, type: 'enter'}, target: ORIGIN});
 });
 
 test('readMessage', () => {

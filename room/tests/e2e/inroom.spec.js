@@ -32,6 +32,47 @@ test.describe('SessionTV on the 3D TV', () => {
     await page.waitForTimeout(1000);
     expect(await page.evaluate(() => window.__room.frames())).toBeGreaterThan(a);
     expect(await page.evaluate(() => window.__room.tv().on)).toBe(true);
+    await expect.poll(async () => (await stub(page)).entered).toBe(true);   // told to switch to room mode
+  });
+
+  test('leaving resets the 3D panel', async ({page}) => {
+    await openOnTV(page);
+    await clickNode(page, 'Ctl_Knob');
+    await clickNode(page, 'Ctl_Settings');
+    await expect.poll(async () => (await controls(page)).settingsDepth).toBe(0.002);
+    await clickNode(page, 'Ctl_Timer');
+    await expect.poll(async () => (await controls(page)).timerEditing).toBe(true);
+    await page.locator('#app-back').click();
+    await expect.poll(() => mode(page), {timeout: APP_TIMEOUT}).toBe('room');
+    expect(await controls(page)).toMatchObject({knobDeg: 0, settingsDepth: 0, menuDepth: 0, timerText: '--:--', timerEditing: false});
+    await expect(page.locator('#mirror-settings')).toHaveAttribute('aria-pressed', 'false');
+  });
+
+  test('after editing the timer, Esc still leaves', async ({page}) => {
+    await openOnTV(page);
+    await page.locator('#mirror-timer').focus();
+    await page.keyboard.press('Enter');
+    await expect.poll(async () => (await stub(page)).editing).toBe(true);
+    await page.keyboard.type('43');
+    await page.keyboard.press('Escape');                      // the app's own Esc: cancels the edit
+    await expect.poll(async () => (await stub(page)).editing).toBe(false);
+    expect(await mode(page)).toBe('app');
+    await expect(page.locator('#mirror-timer')).toBeFocused();   // focus comes back to the room
+    await page.keyboard.press('Escape');
+    await expect.poll(() => mode(page), {timeout: APP_TIMEOUT}).toBe('room');
+  });
+
+  test('a focused keyboard twin rings its 3D control', async ({page}) => {
+    await openOnTV(page);
+    const ring = page.locator('#mirror-ring');
+    await expect(ring).toBeHidden();
+    await page.locator('#mirror-knob').focus();
+    await expect(ring).toBeVisible();
+    const box = await ring.boundingBox(), knob = await page.evaluate(() => window.__room.nodePoint('Ctl_Knob'));
+    expect(Math.abs(box.x + box.width / 2 - knob.x)).toBeLessThan(3);
+    expect(Math.abs(box.y + box.height / 2 - knob.y)).toBeLessThan(3);
+    await page.locator('#mirror-knob').blur();
+    await expect(ring).toBeHidden();
   });
 
   test('the 3D knob turns the channel', async ({page}) => {
@@ -106,6 +147,7 @@ test.describe('SessionTV on the 3D TV', () => {
     await page.waitForTimeout(5000);
     await expect(page.locator('#app')).not.toHaveClass(/in-room/);
     await expect(page.locator('#mirror-knob')).toBeHidden();
+    expect((await stub(page)).entered).toBe(false);           // stays in its normal, full-window layout
   });
 
   test('resize while in-room keeps the frame on the screen', async ({page}) => {

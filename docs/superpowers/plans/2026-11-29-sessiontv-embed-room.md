@@ -7,11 +7,18 @@ after the click.
 
 ## 1. `?embed=room`
 
-- Draw only what is inside `.crt` (1004.95 × 490.58 CSS px at desktop layout scale 1),
+- **Keep the normal layout until the room sends `{stv: 1, type: 'enter'}`.** The room
+  always loads `?embed=room`. If the handshake fails, or SessionTV answers late, the room
+  shows that same page full-window, and it must still be the whole app. Switch to the
+  room layout below only on `enter`, which the room sends once, and only when it shows the
+  app on the 3D TV.
+- In the room layout, draw only what is inside `.crt` (1004.95 × 490.58 CSS px at desktop layout scale 1),
   with SessionTV's own CRT styling: the rounded tube corners, the noise canvas and the
   glass sheen.
 - Hide the cabinet, the panel (knob, dial, buttons, timer, speaker) and the page background.
   `html` and `body` must be transparent, because the room places the frame over its 3D glass.
+- Leave `color-scheme` at its default. The room sets `color-scheme: normal` on the frame,
+  and a mismatch makes the browser paint an opaque backdrop.
 - The room sizes the frame to exactly 1004.95 × 490.58 and scales it with CSS, so lay the
   CRT box out at that size, not at the window size.
 - Keep every on-screen feature: the guide and settings sheets, the work view, the log and
@@ -23,6 +30,11 @@ after the click.
   `data.stv === 1`.
 - On `{type: 'hello'}`: answer `{stv: 1, type: 'ready'}` and then a `state` message. Answer
   every hello, because the room says hello again on the frame's `load`.
+- Also post `ready` (and a `state`) unprompted as soon as the listener is attached in
+  embed mode.
+- Attach the listener before `load`. The room gives up 500 ms after the frame's `load`
+  if nothing has answered (`LOADED_GRACE_MS`), rather than waiting the full 3 s.
+- On `{type: 'enter'}`: switch to the room layout (§1).
 - After every `renderDial()`, `renderClock()`, timer edit and sheet open or close, post
   `{stv: 1, type: 'state', state}`, with this shape:
 

@@ -50,7 +50,11 @@ export function createFlow({room, dispatch, getState, onState, controls = null})
   let link = null, inRoom = false, visit = 0, placing = 0;
   const mirror = {knob: $('mirror-knob'), menu: $('mirror-menu'), settings: $('mirror-settings'), timer: $('mirror-timer')};
 
+  let editing = false;
   function applyAppState(state) {
+    // the timer edit just ended inside the app: bring focus back to the room, so Esc leaves again
+    if (editing && !state.timer?.editing && inRoom) mirror.timer.focus({preventScroll: true});
+    editing = !!state.timer?.editing;
     controls?.applyState(state);
     mirror.knob.setAttribute('aria-label', state.aria?.knob || 'Channel knob');
     mirror.timer.setAttribute('aria-label', state.aria?.timer || 'Timer');
@@ -71,12 +75,35 @@ export function createFlow({room, dispatch, getState, onState, controls = null})
     if (dir) { event.preventDefault(); send('knob-main', dir); }
   });
 
+  // The twins are invisible, so a focused one rings its 3D control instead (visible focus).
+  const ring = $('mirror-ring');
+  const NODE_OF = {'knob-main': 'Ctl_Knob', menu: 'Ctl_Menu', settings: 'Ctl_Settings', timer: 'Ctl_Timer'};
+  let ringed = null;
+  function placeRing() {
+    if (!ringed) return;
+    const b = room.projectBox(NODE_OF[ringed]), pad = 4;
+    Object.assign(ring.style, {left: `${b.left - pad}px`, top: `${b.top - pad}px`, width: `${b.right - b.left + 2 * pad}px`, height: `${b.bottom - b.top + 2 * pad}px`});
+  }
+  for (const button of Object.values(mirror)) {
+    button.addEventListener('focus', () => { ringed = button.dataset.control; ring.dataset.control = ringed; placeRing(); ring.hidden = false; });
+    button.addEventListener('blur', () => { ringed = null; ring.hidden = true; });
+  }
+
   // Keep the frame exactly on the TV glass (the camera may still settle, or the window resize).
   function place() {
     const r = room.screenRect();
     frame.style.width = `${CRT_W}px`; frame.style.height = `${CRT_H}px`;
     frame.style.transform = `translate(${r.left}px, ${r.top}px) scale(${(r.right - r.left) / CRT_W}, ${(r.bottom - r.top) / CRT_H})`;
+    placeRing();
     placing = requestAnimationFrame(place);
+  }
+
+  // Back to SessionTV's start state: a fresh app opens on channel 0 with nothing pressed.
+  function resetPanel() {
+    controls?.reset();
+    editing = false;
+    applyAppState({});
+    ring.hidden = true; ringed = null;
   }
 
   const viewport = () => ({width: innerWidth, height: innerHeight});
@@ -116,6 +143,7 @@ export function createFlow({room, dispatch, getState, onState, controls = null})
     app.hidden = true;
     cancelAnimationFrame(placing);
     link?.close(); link = null; inRoom = false; visit++;
+    resetPanel();
     // A fresh element, not just a cleared src: removing the old frame stops the app (and
     // any sound) and drops the history entries it added, so browser Back can't revive it.
     const fresh = frame.cloneNode(false);
@@ -138,7 +166,7 @@ export function createFlow({room, dispatch, getState, onState, controls = null})
           frame.src = embedUrl(object);
           const target = frame;
           link = connect(target.contentWindow, {onState: applyAppState});
-          target.addEventListener('load', () => { if (frame === target) link?.retry(); });
+          target.addEventListener('load', () => { if (frame === target) link?.loaded(); });
         } else frame.src = object.open.url;
       }
       if (!event.restore) {
@@ -155,6 +183,7 @@ export function createFlow({room, dispatch, getState, onState, controls = null})
           const now = getState();
           if (visit !== thisVisit || now.mode !== 'focused' || now.focusId !== id) return;
           inRoom = ok;
+          if (ok) link.enter();                            // only now does the app switch to its room layout
           dispatch({type: 'open'});
         };
         if (link) link.ready.then(open); else open(false);

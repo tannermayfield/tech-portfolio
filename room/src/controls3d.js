@@ -68,6 +68,13 @@ export function createControls(room, {reducedMotion = false} = {}) {
       if (state.dial.index !== prevIndex) turn = {from: shown, to: nextAngle(turn.to, state.dial.index), start: now};
     },
     press(control, now = performance.now()) { if (control in flashUntil) flashUntil[control] = now + PRESS_FLASH_MS; },
+    // back to SessionTV's start state, at once (a fresh app opens on channel 0, nothing pressed)
+    reset() {
+      state = DEFAULT_STATE;
+      turn = {from: 0, to: 0, start: 0}; shown = 0;
+      flashUntil.menu = flashUntil.settings = 0;
+      redraw(performance.now(), true);
+    },
     tick(now) {
       const t = reducedMotion ? 1 : Math.min(1, (now - turn.start) / KNOB_MS);
       shown = turn.from + (turn.to - turn.from) * ease(t);
@@ -83,6 +90,6 @@ export function createControls(room, {reducedMotion = false} = {}) {
       redraw(now);
     },
     state: () => state,
-    debug: () => ({knobDeg: Math.round(shown * 1000) / 1000, dialDeg: Math.round(shown * 1000) / 1000, menuDepth: depth.menu, settingsDepth: depth.settings, timerText: state.timer.text}),
+    debug: () => ({knobDeg: Math.round(shown * 1000) / 1000, dialDeg: Math.round(shown * 1000) / 1000, menuDepth: depth.menu, settingsDepth: depth.settings, timerText: state.timer.text, timerEditing: !!state.timer.editing}),
   };
 }
