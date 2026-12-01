@@ -22,6 +22,7 @@ Exported nodes (the web app relies on these names):
                       (base colour = daylight bake, emissive = lamplight bake; the app blends them)
     Clock_Hour, Clock_Minute  the wall clock's hands, pivot at the centre   extras: clock
     TVBaked           SessionTV cabinet, baked into tv_bake          extras: baked, object_id
+    Ctl_*, TVHardware the TV's knob, buttons, trim and antennas: real materials, lit live (hardware.py)
     TVScreen          CRT face, UV 0..1 over SessionTV's .crt box    extras: object_id, screen
     Anchor_sessiontv  layout (640, 314) on the cabinet's front plane; its -Y is the TV front
     Spawn             the visitor's eye;  SpawnTarget  what they look at first
@@ -252,11 +253,6 @@ DIAL_C = (1168.07, 181.43)
 DIAL_SCALE = 0.74
 DIAL = dict(r_disc=75 * DIAL_SCALE, r_in=46 * DIAL_SCALE, r_out=74 * DIAL_SCALE, half=55.0)
 LABELS_BOX = (1111.09, 249.5, 1225.05, 269.5)                # "Menu" / "Settings" captions + their lamps
-CONTROL_GROUPS = [                                           # (collection, node, prefix, pivot px, extras, bake size)
-    ("CtlKnob", "Ctl_Knob", "TV_Knob_", lambda: stv["KNOB_C"], {"control": "knob-main"}, 512),
-    ("CtlMenu", "Ctl_Menu", "TV_Button_0_", lambda: stv["BTN_CS"][0], {"control": "menu"}, 128),
-    ("CtlSettings", "Ctl_Settings", "TV_Button_1_", lambda: stv["BTN_CS"][1], {"control": "settings"}, 128),
-]
 
 
 def tv_point(px, py, y):
@@ -314,12 +310,7 @@ def flat(name, outline_px, uv_of, pivot_px, y, mat, collection):
 
 
 def add_controls():
-    """Move the knob and buttons out of the cabinet into their own collections, cut the dial
-    window, and add the flat display faces (dial disc, dial glass, timer, captions)."""
-    tv = col("TV")
-    for coll, _node, prefix, _pivot, _extras, _size in CONTROL_GROUPS:
-        for ob in [o for o in tv.objects if o.name.startswith(prefix)]:
-            tv.objects.unlink(ob); col(coll).objects.link(ob)
+    """Cut the dial window and add the flat display faces (dial disc, dial glass, timer, captions)."""
     # dial window: cut through the face plate, brass rim around it, red index mark above
     face = bpy.data.objects["TV_FacePlate"]
     d = DIAL
@@ -346,7 +337,7 @@ def add_controls():
     R = d["r_disc"]
     disc_uv = lambda px, py: ((px - DIAL_C[0]) / (2 * R) + 0.5, (DIAL_C[1] - py) / (2 * R) + 0.5)
     circle_pts = [(DIAL_C[0] + R * math.cos(2 * math.pi * i / 96), DIAL_C[1] + R * math.sin(2 * math.pi * i / 96)) for i in range(96)]
-    disc = flat("Ctl_Dial", circle_pts, disc_uv, DIAL_C, -0.007, plain, "Export")
+    disc = flat("Ctl_Dial", circle_pts, disc_uv, DIAL_C, stv["Y_FACE"] + 0.0026, plain, "Export")      # shallow: just behind the face plate
     disc["display"] = "dial"
     # glass over the window: a quad strip between the two arcs (the band is concave)
     y = stv["Y_FACE"] - 0.0006
@@ -444,10 +435,10 @@ def add_lights():
     light("DayBounce", 'AREA', (0.4, -0.6, ROOM_H - 0.02), 92, '#fdfaf4', shape='DISK', size=3.4)
     o = light("DayFront", 'AREA', (0.5, y0 + 0.15, 1.9), 58, '#fdfaf4', shape='RECTANGLE', size=4.0, size_y=1.4)
     o.rotation_euler = (math.radians(90), 0, 0)                   # from behind the visitor (+Y)
-    light("NightPendant", 'AREA', (0, -0.1, ROOM_H - 0.77), 52, '#ffd2a0', shape='DISK', size=0.42)
-    light("NightGlow", 'AREA', (0, -0.6, ROOM_H - 0.03), 14, '#ffd9ae', shape='DISK', size=3.0)
-    light("NightLamp", 'POINT', (2.75, -1.62, 1.48), 24, '#ffc27d', shadow_soft_size=0.10)
-    light("NightDesk", 'POINT', (x1 - 0.38, -3.0, 1.10), 6, '#ffd7a0', shadow_soft_size=0.05)
+    light("NightPendant", 'AREA', (0, -0.1, ROOM_H - 0.77), 78, '#ffd2a0', shape='DISK', size=0.42)
+    light("NightBulb", 'POINT', (0, -0.1, ROOM_H - 0.60), 16, '#ffcf93', shadow_soft_size=0.06)      # inside the shade: lights it and the ceiling
+    light("NightGlow", 'AREA', (0, -0.6, ROOM_H - 0.03), 20, '#ffd9ae', shape='DISK', size=3.0)
+    light("NightDesk", 'POINT', (x1 - 0.40, -1.82, 1.06), 8, '#ffd7a0', shadow_soft_size=0.05)
     light("NightSideboard", 'POINT', (1.8, y1 - 0.45, 1.25), 7, '#ffc98a', shadow_soft_size=0.10)
     o = light("NightMoon", 'AREA', ((bw["a0"] + bw["a1"]) / 2, y1 + 0.02, 1.55), 5, '#8fb0e6', shape='RECTANGLE', size=2.0, size_y=1.3)
     o.rotation_euler = (math.radians(-90), 0, 0)
@@ -457,14 +448,16 @@ def add_lights():
 def use_lights(which):
     for o in col("Lights").objects:
         if o.type == 'LIGHT' and o.name.startswith(("Day", "Night")): o.hide_render = not o.name.startswith(which)
-    shade = bpy.data.materials.get("F_linen")                    # the floor lamp's shade glows when it is on
-    if shade:
-        b = next(n for n in shade.node_tree.nodes if n.type == 'BSDF_PRINCIPLED')
-        b.inputs['Emission Color'].default_value = hexc('#ffc680'); b.inputs['Emission Strength'].default_value = 0.0 if which == "Day" else 0.75
+    for name, colour, night in (("F_rattan", '#e8a257', 0.42), ("F_bulb", '#ffe2b0', 5.0)):      # the ceiling light really turns on
+        m = bpy.data.materials.get(name)
+        if m:
+            b = next(n for n in m.node_tree.nodes if n.type == 'BSDF_PRINCIPLED')
+            b.inputs['Emission Color'].default_value = hexc(colour); b.inputs['Emission Strength'].default_value = 0.0 if which == "Day" else night
     bg = next(n for n in sc().world.node_tree.nodes if n.type == 'BACKGROUND')
     bg.inputs['Strength'].default_value = 0.22 if which == "Day" else 0.015
 
 
+exec(compile(open(os.path.join(HERE, 'hardware.py'), encoding='utf8').read(), os.path.join(HERE, 'hardware.py'), 'exec'), globals())
 exec(compile(open(os.path.join(HERE, 'furnish.py'), encoding='utf8').read(), os.path.join(HERE, 'furnish.py'), 'exec'), globals())
 
 
@@ -512,6 +505,7 @@ def build_room():
     reset_scene()
     add_tv()
     add_controls()
+    build_hardware()
     add_shell()
     furnish()
     add_lights()
@@ -640,13 +634,13 @@ def _reuse(image_name, out_dir):
     return img
 
 
-def bake_all(out_dir, samples=256, room_size=4096, tv_size=2048, reuse=()):
+def bake_all(out_dir, samples=256, room_size=4096, tv_size=4096, reuse=()):
     """reuse: image names ("room_bake", "tv_bake") to take from out_dir instead of baking
     again, e.g. to re-bake only the controls in a minute instead of the room in twenty."""
     os.makedirs(out_dir, exist_ok=True)
     setup_render(samples)
-    # faces drawn live in the browser (mostly see-through) must not shadow what is behind them
-    for name in ("Ctl_Timer", "Ctl_DialGlass", "Disp_Labels"):
+    # faces drawn live in the browser, and the clock's moving hands, must not leave shadows in the bake
+    for name in ("Ctl_Timer", "Ctl_DialGlass", "Disp_Labels", "Clock_Hour", "Clock_Minute"):
         bpy.data.objects[name].hide_render = True
     groups = [("room_bake", "Shell", room_size, "RoomBaked", {"baked": True}),
               ("decorb_bake", "DecorB", room_size, "DecorBakedB", {"baked": True}),
@@ -668,29 +662,18 @@ def bake_all(out_dir, samples=256, room_size=4096, tv_size=2048, reuse=()):
     for image_name, objs, size, name, extras in done:
         imgs = []
         _layout(objs, image_name, out_dir, load=image_name in reuse)
-        for which, suffix, px in (("Day", "", size), ("Night", "_night", size if name == "TVBaked" else size // 2)):
+        for which, suffix, px in (("Day", "", size), ("Night", "_night", size // 2)):
             use_lights(which); n = image_name + suffix
             sc().cycles.samples = samples * 4 if name == "TVBaked" else samples
             imgs.append(_reuse(n, out_dir) if n in reuse else _bake_group(objs, n, out_dir, px, margin=(10 if px > 2048 else 6) if name in ("RoomBaked", "TVBaked") else (4 if px > 2048 else 2)))
             print("BAKED", n, len(objs), "objects", flush=True)
         baked.append((objs, name, imgs, extras))
     use_lights("Day")
-    for coll, node, _prefix, pivot, extras, size in CONTROL_GROUPS:      # always baked fresh: seconds, and their domes don't rebuild in the same order
-        sc().cycles.samples = samples * 2
-        objs = [ob for ob in col(coll).objects if ob.type == 'MESH']
-        _realize(objs)
-        _unwrap(objs)
-        restore = _axis_light(pivot()) if node == "Ctl_Knob" else None
-        name = node.lower() + "_bake"
-        img = _bake_group(objs, name, out_dir, size, margin=4)
-        if restore: restore()
-        ob = _join(objs, node, img, {**extras, "object_id": TV_ID})
-        _set_origin(ob, tv_point(*pivot(), stv["Y_FACE"]))
-        print("baked", node, len(objs), "objects")
+    join_hardware()
     for objs, name, imgs, extras in baked: _join(objs, name, imgs[0], extras, imgs[1])
     for ob in [o for o in sc().collection.all_objects if o.name.startswith("cut_")]:
         bpy.data.objects.remove(ob, do_unlink=True)
-    for name in ("Ctl_Timer", "Ctl_DialGlass", "Disp_Labels"):
+    for name in ("Ctl_Timer", "Ctl_DialGlass", "Disp_Labels", "Clock_Hour", "Clock_Minute"):
         bpy.data.objects[name].hide_render = False
 
 
@@ -702,33 +685,9 @@ def _set_origin(ob, p):
     ob.location = p
 
 
-AXIS_LIGHTS = dict(count=6, radius=0.22, distance=0.30, energy=1.2)
-
-
-def _axis_light(pivot_px):
-    """For a part that turns in place (spec §9): six small lights evenly spaced around its
-    axis, plus the world. The knob only rests at multiples of 120°, which map that ring of
-    lights onto itself, so its highlights look the same at every stop. Returns undo."""
-    hidden = [o for o in col("Lights").objects if o.type == 'LIGHT' and not o.hide_render]
-    for o in hidden: o.hide_render = True
-    a = AXIS_LIGHTS
-    added = []
-    for i in range(a["count"]):
-        t = 2 * math.pi * i / a["count"]
-        data = bpy.data.lights.new(f"AxisKey{i}", 'POINT'); data.energy = a["energy"]; data.shadow_soft_size = 0.03
-        data.color = hexc('#fff1dc')[:3]
-        ob = put(bpy.data.objects.new(f"AxisKey{i}", data), "Lights")
-        ob.location = tv_point(*pivot_px, -a["distance"]) + Vector((a["radius"] * math.cos(t), 0, a["radius"] * math.sin(t)))
-        added.append((ob, data))
-    def restore():
-        for ob, data in added: bpy.data.objects.remove(ob, do_unlink=True); bpy.data.lights.remove(data)
-        for o in hidden: o.hide_render = False
-    return restore
-
-
 def export_glb(path):
     names = ["RoomBaked", "DecorBakedB", "DecorBakedL", "DecorBakedR", "GlobeBaked", "Clock_Hour", "Clock_Minute", "TVBaked", "TVScreen", "Anchor_" + TV_ID, "Spawn", "SpawnTarget",
-             "Ctl_Knob", "Ctl_Menu", "Ctl_Settings", "Ctl_Timer", "Ctl_Dial", "Ctl_DialGlass", "Disp_Labels"]
+             "TVHardware", "Ctl_Knob", "Ctl_Menu", "Ctl_Settings", "Ctl_Timer", "Ctl_Dial", "Ctl_DialGlass", "Disp_Labels"]
     _select([bpy.data.objects[n] for n in names])
     bpy.ops.export_scene.gltf(filepath=path, export_format='GLB', use_selection=True, use_active_scene=True, export_extras=True,
                               export_yup=True, export_apply=True, export_lights=False, export_cameras=False,

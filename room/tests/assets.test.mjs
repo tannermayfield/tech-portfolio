@@ -93,5 +93,15 @@ test('the furnished room: baked groups with both lightings, and the clock hands 
 
 test('nothing but the TV carries an object id', () => {
   const withId = room.names.filter(name => room.extras(name).object_id);
-  assert.deepEqual(withId.sort(), ['Ctl_Knob', 'Ctl_Menu', 'Ctl_Settings', 'Ctl_Timer', 'TVBaked', 'TVScreen']);
+  assert.deepEqual(withId.sort(), ['Ctl_Knob', 'Ctl_Menu', 'Ctl_Settings', 'Ctl_Timer', 'TVBaked', 'TVHardware', 'TVScreen']);
+});
+test('the TV hardware keeps real materials, the dial is shallow, and the set has antennas', () => {
+  for (const name of ['Ctl_Knob', 'Ctl_Menu', 'Ctl_Settings', 'TVHardware']) {
+    const prims = room.doc.getRoot().listNodes().find(n => n.getName() === name).getMesh().listPrimitives();
+    for (const p of prims) assert.ok(p.getMaterial().getBaseColorTexture() === null, name + ' should not be a bake');   // not assert.equal: a failure would print the whole model
+  }
+  const anchor = room.position('Anchor_sessiontv');                          // on the cabinet front; the face plate is 12 mm behind it
+  const behind = anchor[2] - 0.012 - room.position('Ctl_Dial')[2];
+  assert.ok(behind > 0 && behind < 0.004, `dial is ${(behind * 1000).toFixed(1)} mm behind the face`);
+  assert.ok(room.bounds('TVHardware').max[1] > room.bounds('TVBaked').max[1] + 0.35, 'antennas rise above the set');
 });

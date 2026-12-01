@@ -1,12 +1,13 @@
 // The 3D side: renderer, loading the baked room, and the camera. It knows node names from
 // blender/build_room.py, nothing about menus or app overlays.
 import {
-  Box3, Color, LoadingManager, MeshBasicMaterial, PerspectiveCamera, Quaternion, Scene, SRGBColorSpace,
+  Box3, Color, LoadingManager, PMREMGenerator, MeshBasicMaterial, PerspectiveCamera, Quaternion, Scene, SRGBColorSpace,
   NoToneMapping, ShaderMaterial, TextureLoader, Vector3, WebGLRenderer,
 } from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {DRACOLoader} from 'three/addons/loaders/DRACOLoader.js';
 import {KTX2Loader} from 'three/addons/loaders/KTX2Loader.js';
+import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
 import {createBeach} from './beach.js';
 import {handAngles} from './daycycle.js';
 
@@ -83,12 +84,24 @@ export async function createScene(host, {onProgress = () => {}, onContextLost = 
   const screenMaterial = crtMaterial(poster);
   const nodes = {}, pickables = [], controlMeshes = [];
   const light = {day: {value: new Color(1, 1, 1)}, night: {value: new Color(0, 0, 0)}};
+  // The TV's knob, buttons, trim and antennas are seen close up: real materials, lit by a
+  // soft studio environment rather than baked. A part with several materials is a group.
+  const pmrem = new PMREMGenerator(renderer), studio = pmrem.fromScene(new RoomEnvironment(), 0.03).texture;
+  pmrem.dispose();
+  const hardware = [];
+  const own = (node, key) => { for (let n = node; n; n = n.parent) if (n.userData?.[key] !== undefined) return n.userData[key]; return undefined; };
   gltf.scene.traverse(node => {
     if (node.name) nodes[node.name] = node;
     if (!node.isMesh) return;
-    if (node.userData.control) controlMeshes.push(node);
-    // the turning/pressing controls carry their own bakes; display faces are drawn live (controls3d.js)
-    if (node.userData.baked || (node.userData.control && !node.userData.display)) {
+    const control = own(node, 'control'), display = own(node, 'display');
+    if (control) controlMeshes.push(node);
+    if (own(node, 'hardware') || (control && !display)) {
+      node.material = node.material.clone();
+      node.material.envMap = studio;
+      node.userData.tint = node.material.color.clone();
+      hardware.push(node);
+    }
+    if (node.userData.baked) {
       const map = node.material.map;
       if (map) { map.colorSpace = SRGBColorSpace; map.anisotropy = renderer.capabilities.getMaxAnisotropy(); }
       const night = node.material.emissiveMap;
@@ -97,7 +110,7 @@ export async function createScene(host, {onProgress = () => {}, onContextLost = 
     }
     if (node.userData.clock) node.material = new MeshBasicMaterial({color: '#1d1a17'});
     if (node.userData.screen) node.material = screenMaterial;
-    if (node.userData.object_id) pickables.push(node);
+    if (own(node, 'object_id')) pickables.push(node);
   });
   scene.add(gltf.scene);
   const beach = createBeach();
@@ -114,10 +127,12 @@ export async function createScene(host, {onProgress = () => {}, onContextLost = 
     look = {...next};
     camera.position.fromArray(spawn.position);
     camera.rotation.set(base.pitch + look.pitch, base.yaw + look.yaw, 0, 'YXZ');
+    camera.updateMatrixWorld();          // clicks between now and the next draw must use this view
   }
   function setPose(pose, fov = camera.fov) {
     camera.position.fromArray(pose.position);
     camera.lookAt(new Vector3().fromArray(pose.target));
+    camera.updateMatrixWorld();
     if (fov !== camera.fov) { camera.fov = fov; camera.updateProjectionMatrix(); }
   }
   function resize() {
@@ -125,7 +140,7 @@ export async function createScene(host, {onProgress = () => {}, onContextLost = 
     camera.aspect = innerWidth / innerHeight;
     camera.updateProjectionMatrix();
   }
-  const boxOf = id => pickables.filter(mesh => mesh.userData.object_id === id)
+  const boxOf = id => pickables.filter(mesh => own(mesh, 'object_id') === id)
     .reduce((box, mesh) => box.union(new Box3().setFromObject(mesh)), new Box3());
   const toScreen = v => {
     const p = v.clone().project(camera);
@@ -145,7 +160,8 @@ export async function createScene(host, {onProgress = () => {}, onContextLost = 
     getLook: () => ({...look}),
     pickables: () => pickables,
     controls: () => controlMeshes,
-    controlOf: hit => hit?.object?.userData?.control ?? null,
+    controlOf: hit => own(hit?.object, 'control') ?? null,
+    nodeNameOf: mesh => { for (let n = mesh; n; n = n.parent) if (n.userData?.object_id) return n.name; return mesh.name; },
     node: name => nodes[name] ?? null,
     // screen position of a node's world-space centre
     nodePoint: name => toScreen(new Box3().setFromObject(nodes[name]).getCenter(new Vector3())),
@@ -163,7 +179,7 @@ export async function createScene(host, {onProgress = () => {}, onContextLost = 
     spawnPose: () => ({position: [...spawn.position], target: [...spawn.target]}),
     // the screen centre of the object's visible face: what a person would click
     screenPoint: id => {
-      const screen = pickables.find(mesh => mesh.userData.object_id === id && mesh.userData.screen);
+      const screen = pickables.find(mesh => own(mesh, 'object_id') === id && mesh.userData.screen);
       return toScreen((screen ? new Box3().setFromObject(screen) : boxOf(id)).getCenter(new Vector3()));
     },
     // screen-space rectangle of the TV glass's flat edge (the bulge leans 12 mm toward the
@@ -181,6 +197,25 @@ export async function createScene(host, {onProgress = () => {}, onContextLost = 
     },
     setPose,
     resize,
+    // Resolves once the graphics card has every texture (in view or not) and has drawn a frame.
+    // Uploading can hold a slow one for seconds; that belongs behind the loader, not after it.
+    warmUp: async () => {
+      renderer.setAnimationLoop(null);         // frames queued meanwhile would only be a backlog
+      const textures = new Set();
+      scene.traverse(node => {
+        for (const material of [node.material ?? []].flat()) {
+          for (const value of [...Object.values(material), ...Object.values(material.uniforms ?? {}).map(u => u?.value)]) if (value?.isTexture) textures.add(value);
+        }
+      });
+      for (const texture of textures) if (!texture.isRenderTargetTexture && texture.image) renderer.initTexture(texture);
+      draw(performance.now());
+      const gl = renderer.getContext(), fence = gl.fenceSync?.(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
+      if (!fence) { renderer.setAnimationLoop(draw); return; }
+      gl.flush();
+      while (!gl.isContextLost() && gl.clientWaitSync(fence, 0, 0) === gl.TIMEOUT_EXPIRED) await new Promise(resolve => setTimeout(resolve, 30));
+      gl.deleteSync(fence);
+      renderer.setAnimationLoop(draw);
+    },
     onFrame: fn => beforeDraw.add(fn),
     // The time of day: sky and sea, the two baked lightings, and the wall clock's hands.
     // Returns the ambient tint for the few parts with a single bake (the TV's controls).
@@ -192,7 +227,13 @@ export async function createScene(host, {onProgress = () => {}, onContextLost = 
       const hands = handAngles(hour);
       if (nodes.Clock_Hour) nodes.Clock_Hour.rotation.z = (-hands.hour * Math.PI) / 180;
       if (nodes.Clock_Minute) nodes.Clock_Minute.rotation.z = (-hands.minute * Math.PI) / 180;
-      return new Color(day.r + night.r * 0.50, day.g + night.g * 0.40, day.b + night.b * 0.30);
+      const ambient = new Color(day.r + night.r * 0.50, day.g + night.g * 0.40, day.b + night.b * 0.30);
+      const bright = Math.max(ambient.r, ambient.g, ambient.b);
+      for (const mesh of hardware) {                       // reflections dim with the room; colour follows its warmth
+        mesh.material.envMapIntensity = 0.12 + 0.68 * bright;
+        mesh.material.color.copy(mesh.userData.tint).multiply(new Color(ambient.r / bright, ambient.g / bright, ambient.b / bright));
+      }
+      return ambient;
     },
     outside: () => beach.state(),
     clock: () => ({hour: -(nodes.Clock_Hour?.rotation.z ?? 0) * 180 / Math.PI, minute: -(nodes.Clock_Minute?.rotation.z ?? 0) * 180 / Math.PI}),

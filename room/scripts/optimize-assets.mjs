@@ -21,6 +21,6 @@ if (!existsSync(input)) { console.error(`Missing ${input}. Bake and export the r
 
 const run = (...args) => execFileSync(process.execPath, [cli, ...args], {stdio: 'inherit'});
 mkdirSync(join(room, 'public/assets'), {recursive: true});
-run('etc1s', input, temp, '--quality', '255');
+run('etc1s', input, temp, '--quality', '235');
 run('draco', temp, output);
 console.log(`room.glb: ${(statSync(input).size / 1048576).toFixed(1)} MB -> ${(statSync(output).size / 1048576).toFixed(1)} MB`);

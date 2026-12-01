@@ -15,7 +15,7 @@ const deg = d => (d * Math.PI) / 180;
 // Left and right only: there is nothing to see by tilting up to the ceiling or down to the floor.
 // The view rests a little up from the TV (VIEW_PITCH above the spawn's line of sight to it).
 const VIEW_PITCH = deg(4);
-export const LOOK_LIMITS = {yawMin: deg(-70), yawMax: deg(70), pitchMin: VIEW_PITCH, pitchMax: VIEW_PITCH};
+export const LOOK_LIMITS = {yawMin: deg(-84), yawMax: deg(84), pitchMin: VIEW_PITCH, pitchMax: VIEW_PITCH};
 
 let state = initialState, room = null;
 const listeners = new Set();
@@ -98,8 +98,9 @@ let hoveredId = null;                // what the cursor rests on (or what a firs
 let power = initialPower, powerChange = null, screen = null;
 function wirePower() {
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
-  room.onFrame(now => {
-    const next = powerStep(power, {now, hovering: state.mode === 'room' && hoveredId === 'sessiontv', hold: state.mode !== 'room'});
+  room.onFrame(() => {
+    const now = performance.now();       // not the frame's timestamp: after a stall it predates the hover
+    const next = powerStep(power, {now, hovering: state.mode === 'room' && hoveredId === 'sessiontv', hold: !['room', 'loading'].includes(state.mode)});
     if (next.on !== power.on) powerChange = {kind: next.on ? 'on' : 'off', start: now};
     power = next;
     screen = screenAt(powerChange, now, {reducedMotion: reduced.matches});
@@ -197,6 +198,8 @@ async function boot() {
   const flow = createFlow({room, dispatch, getState, onState, controls: tvControls});
   wireControls(stage, flow);
   renderMenu($('menu'), menuAreas(OBJECTS), {onChoose: object => dispatch({type: 'focus', id: object.id})});
+  await room.warmUp();
+  if (contextLost) { dispatch({type: 'failed'}); return; }
   showOnly(null);
   dispatch({type: 'loaded'});
   flow.openFromUrl();
@@ -212,7 +215,7 @@ if (import.meta.env.DEV) {
     tv: () => ({on: power.on, screen}),
     day: () => ({hour: day.hour, clock: room.clock(), outside: room.outside()}),
     setHour: hour => { day.start = hour; day.since = performance.now(); },
-    pickable: () => room.pickables().map(node => node.name),
+    pickable: () => [...new Set(room.pickables().map(mesh => room.nodeNameOf(mesh)))],
     controls: () => tvControls?.debug(),
     nodePoint: name => room?.nodePoint(name),
     screenRect: () => room?.screenRect(),

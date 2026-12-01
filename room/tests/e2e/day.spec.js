@@ -3,7 +3,7 @@ import {mode, openRoom, screenPoint} from './helpers.js';
 
 const day = page => page.evaluate(() => window.__room.day());
 const at = (page, hour) => page.evaluate(h => window.__room.setHour(h), hour);
-const TV_PARTS = ['TVBaked', 'TVScreen', 'Ctl_Knob', 'Ctl_Menu', 'Ctl_Settings', 'Ctl_Timer'];
+const TV_PARTS = ['TVBaked', 'TVHardware', 'TVScreen', 'Ctl_Knob', 'Ctl_Menu', 'Ctl_Settings', 'Ctl_Timer'];
 
 test.describe('the furnished room', () => {
   test('only the TV can be picked: the furnishings do nothing yet', async ({page}) => {

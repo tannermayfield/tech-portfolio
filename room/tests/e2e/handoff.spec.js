@@ -171,8 +171,16 @@ test.describe('hand-off to SessionTV', () => {
     // second; what is timed here is opening the app, not that
     await expect.poll(() => page.evaluate(() => window.__room.frames()), {timeout: 15_000}).toBeGreaterThan(3);
     const tv = await screenPoint(page);
+    // timed inside the page: a slow paint can hold Playwright's own check for seconds
+    await page.evaluate(() => {
+      window.__opening = {};
+      addEventListener('click', () => { window.__opening.click ??= performance.now(); }, true);
+      new MutationObserver(() => { window.__opening.app ??= performance.now(); }).observe(document.getElementById('app'), {attributes: true, attributeFilter: ['hidden']});
+    });
     await page.mouse.click(tv.x, tv.y);
-    await expect(page.locator('#app')).toBeVisible({timeout: 1000});
+    await expect(page.locator('#app')).toBeVisible({timeout: APP_TIMEOUT});
+    const opening = await page.evaluate(() => window.__opening);
+    expect(opening.app - opening.click).toBeLessThan(1000);
   });
 
   test('resize while open keeps the overlay full-window', async ({page}) => {

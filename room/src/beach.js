@@ -1,4 +1,4 @@
-// Outside the windows: a beach on a point, with open sea out of both windows. Drawn live, so
+// Outside the windows: one long beach, running past both windows, and the open sea. Drawn live, so
 // it can be any time of day. World axes: the back window looks down -z, the left one down -x.
 import {
   BoxGeometry, BufferGeometry, Color, DoubleSide, Float32BufferAttribute, Group, InstancedBufferAttribute,
@@ -89,9 +89,9 @@ export function createBeach() {
         return sin(p.x * .31 + p.y * .12 + t * 1.1) * .34 + sin(p.y * .42 - p.x * .10 + t * 1.35) * .28 + (noise(p * .75 + t * vec2(.5, .35)) - .5) * .8 + (noise(p * 2.3 - t * vec2(.6, .8)) - .5) * .32; }
       void main() {
         vec3 toEye = cameraPosition - vWorld; float dist = length(toEye); vec3 V = toEye / dist; vec2 p = vWorld.xz;
-        // metres past the waterline: the shore bends round the point, so the sea lies out of both windows
-        float a = -p.y - 35., b = -p.x - 34., k = 14., hh = clamp(.5 + .5 * (a - b) / k, 0., 1.);
-        float shore = mix(b, a, hh) + k * hh * (1. - hh) + (noise(p * .13) - .5) * 3.4;
+        // metres past the waterline: one straight beach, square to the corner between the windows,
+        // so the line seen through one carries on through the other
+        float shore = dot(p, vec2(-.70711)) - 34. + (noise(p * .13) - .5) * 2.6;
         float swash = 1.5 * sin(uTime * .42 + noise(p * .09) * 5.) + .5 * sin(uTime * .77 + p.x * .2);   // each wave runs up the sand and drains
         float sea = shore + swash;
         vec3 light = mix(vec3(.055, .075, .13), vec3(1.), uDay); light = mix(light, vec3(1., .66, .46), uWarm * .7);

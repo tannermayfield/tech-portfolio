@@ -24,6 +24,7 @@ function face(node, w, h, {transparent = false} = {}) {
   const texture = new CanvasTexture(canvas);
   texture.colorSpace = SRGBColorSpace;
   texture.flipY = false;                   // glTF UV convention, as for the screen poster
+  texture.anisotropy = 8;
   node.material = new MeshBasicMaterial({map: texture, transparent, depthWrite: !transparent});
   return {ctx: canvas.getContext('2d'), texture, w, h};
 }
@@ -36,10 +37,10 @@ export function createControls(room, {reducedMotion = false} = {}) {
     menu: buttons.menu.position.clone(), settings: buttons.settings.position.clone(),
   };
   const faces = {
-    timer: face(room.node('Ctl_Timer'), 456, 198),
-    dial: face(dial, 512, 512),
+    timer: face(room.node('Ctl_Timer'), 912, 396),
+    dial: face(dial, 1024, 1024),
     glass: face(room.node('Ctl_DialGlass'), 512, 512, {transparent: true}),
-    labels: face(room.node('Disp_Labels'), 456, 80, {transparent: true}),
+    labels: face(room.node('Disp_Labels'), 912, 160, {transparent: true}),
   };
   let state = DEFAULT_STATE;
   let turn = {from: 0, to: 0, start: 0}, shown = 0;
@@ -48,7 +49,8 @@ export function createControls(room, {reducedMotion = false} = {}) {
   const timerNode = room.node('Ctl_Timer');
   const ambient = new Color(1, 1, 1);                   // the room's light on these parts, by time of day
   const dark = [room.node('Ctl_Dial'), room.node('Disp_Labels')];
-  const shade = (node, value) => node.material.color?.copy(ambient).multiplyScalar(value);
+  const shade = (node, value) => node.material.color?.copy(ambient).multiplyScalar(value);      // a drawn face
+  const polish = (node, value) => node.traverse(part => { if (part.isMesh) part.material.envMapIntensity *= value; });   // live hardware: scene.js sets its light each frame
   let drawn = {timer: '', dial: '', labels: ''};
 
   const redraw = (now, force = false) => {
@@ -56,7 +58,7 @@ export function createControls(room, {reducedMotion = false} = {}) {
     const timerKey = JSON.stringify(t) + (blinking ? Math.floor(now / 100) : '');
     if (force || timerKey !== drawn.timer) { drawTimer(faces.timer.ctx, t, faces.timer.w, faces.timer.h, now); faces.timer.texture.needsUpdate = true; drawn.timer = timerKey; }
     const dialKey = JSON.stringify(state.dial.labels);
-    if (force || dialKey !== drawn.dial) { drawDial(faces.dial.ctx, state.dial, 512); faces.dial.texture.needsUpdate = true; drawn.dial = dialKey; }
+    if (force || dialKey !== drawn.dial) { drawDial(faces.dial.ctx, state.dial, 1024); faces.dial.texture.needsUpdate = true; drawn.dial = dialKey; }
     const lit = {menu: state.menu, settings: state.settings}, labelsKey = JSON.stringify(lit);
     if (force || labelsKey !== drawn.labels) { drawLabels(faces.labels.ctx, lit, faces.labels.w, faces.labels.h); faces.labels.texture.needsUpdate = true; drawn.labels = labelsKey; }
   };
@@ -93,9 +95,9 @@ export function createControls(room, {reducedMotion = false} = {}) {
         depth[key] = down ? PRESS_DEPTH : 0;
         const node = buttons[key];
         node.position.copy(rest[key]).addScaledVector(Z.clone().applyQuaternion(node.quaternion), -depth[key]);
-        shade(node, down ? 0.8 : focused === key ? FOCUS_BRIGHT : 1);   // SessionTV: brightness(.8) pressed, (1.18) focused
+        polish(node, down ? 0.8 : focused === key ? FOCUS_BRIGHT : 1);   // SessionTV: brightness(.8) pressed, (1.18) focused
       }
-      shade(knob, focused === 'knob-main' ? FOCUS_BRIGHT : 1);
+      polish(knob, focused === 'knob-main' ? FOCUS_BRIGHT : 1);
       timerNode.material.color.setScalar(focused === 'timer' ? FOCUS_BRIGHT : 1);      // lit digits: the same day and night
       for (const node of dark) shade(node, 1);
       redraw(now);
