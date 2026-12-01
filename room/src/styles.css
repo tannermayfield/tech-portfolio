@@ -28,7 +28,16 @@ a { color: var(--accent); }
 .chip:hover { border-color: var(--accent); }
 .chip:focus-visible, #menu button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
-#skip { position: fixed; top: max(14px, env(safe-area-inset-top)); right: 16px; z-index: 30; font-size: 13px; }
+/* the room's own buttons belong to the room: not while loading, flying, or in a project */
+body:not([data-mode="room"]) :is(#menu, #times) { visibility: hidden; }
+
+#times { position: fixed; top: max(14px, env(safe-area-inset-top)); right: 16px; z-index: 30; display: flex; gap: 2px; padding: 3px;
+  border-radius: 999px; border: 1px solid var(--line); background: var(--glass); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+#times button { width: 34px; height: 34px; padding: 0; display: grid; place-items: center; border: 0; border-radius: 50%; background: none; color: var(--ink-soft); cursor: pointer; }
+#times button:hover { color: var(--ink); background: rgba(243, 236, 223, 0.1); }
+#times button[aria-pressed="true"] { color: #1c140d; background: var(--accent); }
+#times button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+#times svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 
 #label {
   position: fixed; left: 50%; bottom: max(28px, env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 20;
@@ -54,7 +63,6 @@ a { color: var(--accent); }
 #app-frame { position: absolute; inset: 0; width: 100%; height: 100%; border: 0; display: block; }
 .app-bar { position: absolute; top: max(10px, env(safe-area-inset-top)); left: 12px; right: 12px; z-index: 1; display: flex; gap: 8px; pointer-events: none; }
 .app-bar > * { pointer-events: auto; font-size: 13px; }
-#app-newtab { margin-left: auto; }
 
 /* In the room: the app is used on the 3D TV. The overlay is see-through and lets clicks
    reach the room (the TV's knob and buttons); only the screen frame and the chips take them.

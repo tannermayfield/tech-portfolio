@@ -1,20 +1,20 @@
-// Outside the windows: one long beach, running past both windows, and the open sea. Drawn live, so
-// it can be any time of day. World axes: the back window looks down -z, the left one down -x.
+// Outside the window: a long beach, square to the house, with breakers rolling in from the open sea.
+// Drawn live, so it can be any time of day. World axes: the window looks down -x, the TV wall is at -z.
 import {
-  BoxGeometry, BufferGeometry, Color, DoubleSide, Float32BufferAttribute, Group, InstancedBufferAttribute,
-  InstancedBufferGeometry, Mesh, MeshBasicMaterial, PlaneGeometry, ShaderMaterial, SphereGeometry, Vector3,
+  BufferGeometry, DoubleSide, Float32BufferAttribute, Group, Mesh, PlaneGeometry, Points, ShaderMaterial, SphereGeometry, Vector3,
 } from 'three';
 import {planeAt, skyAt} from './daycycle.js';
+import {createFlyers} from './flyers.js';
 
 export const SEA_LEVEL = -1.9;                             // the house stands a little above the beach
 const FAR = 900;
 
 const SKY = /* glsl */`
   uniform vec3 uSun, uMoon; uniform float uDay, uWarm, uStars, uTime;
-  float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+  float hash(vec2 p) { vec3 q = fract(vec3(p.xyx) * .1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
   float noise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
     return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
-  float fbm(vec2 p) { float a = .5, s = 0.; for (int i = 0; i < 4; i++) { s += a * noise(p); p = p * 2.03 + 7.1; a *= .5; } return s; }
+  float fbm(vec2 p) { float a = .5, s = 0.; for (int i = 0; i < 4; i++) { s += a * noise(p); p = p * 2.03 + 7.1; a *= .5; p = mat2(.8, -.6, .6, .8) * p; } return s; }
   vec3 skyBase(vec3 d) {
     float h = max(d.y, 0.), up = pow(h, .42);
     vec3 night = mix(vec3(.018, .032, .070), vec3(.004, .009, .026), up);
@@ -51,31 +51,113 @@ const SKY = /* glsl */`
 
 const passThrough = /* glsl */`varying vec3 vWorld; void main() { vec4 w = modelMatrix * vec4(position, 1.); vWorld = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`;
 
-function gullGeometry(count) {
-  // body + two wings; aWing is how far a vertex is out along its wing (signed)
-  const pos = [0, 0, -.5, .10, .02, 0, 0, 0, .55,  0, 0, -.5, 0, 0, .55, -.10, .02, 0], wing = [0, 0, 0, 0, 0, 0];
-  for (const s of [1, -1]) {
-    pos.push(0, .02, -.16, s * .62, .02, -.06, 0, .02, .20,   0, .02, .20, s * .62, .02, -.06, s * .60, .02, .16,
-      s * .62, .02, -.06, s * 1.35, .02, .24, s * .60, .02, .16);
-    wing.push(0, s * .62, 0, 0, s * .62, s * .60, s * .62, s * 1.35, s * .60);
+// Breakers: crests march toward the beach, steepen over the shallows, pitch forward and break.
+// s is metres out from the waterline, q metres along it; the same maths places the water's
+// surface, its foam and the spray.
+const SURF = /* glsl */`
+  const float WAVE = 17.;
+  float along(float q) { return (noise(vec2(q * .046, 3.7)) - .5) * 1.25 + (noise(vec2(q * .15, 9.1)) - .5) * .22; }
+  float phase(float s, float q) { return s / WAVE + uTime * .150 + along(q); }
+  float size(float s, float q, float cell) {
+    float grow = mix(.20, 1.55, smoothstep(58., 21., s)) * smoothstep(.6, 8., s) * smoothstep(70., 58., s);
+    return grow * mix(1., .62, smoothstep(15., 7., s)) * (.62 + .55 * hash(vec2(cell, 4.))) * (.34 + 1.02 * noise(vec2(q * .062, cell * 7.3)));
   }
-  const g = new InstancedBufferGeometry(); g.instanceCount = count;
-  g.setAttribute('position', new Float32BufferAttribute(pos, 3));
-  g.setAttribute('aWing', new Float32BufferAttribute(wing, 1));
-  const path = new Float32Array(count * 4), more = new Float32Array(count * 4);
-  for (let i = 0; i < count; i++) {
-    const r = k => { const v = Math.sin((i + 1) * 127.1 + k * 311.7) * 43758.5453; return v - Math.floor(v); };
-    path.set([-20 - 52 * r(1), 2 + 7 * r(2), -34 - 46 * r(3), 7 + 15 * r(4)], i * 4);    // centre x, height, centre z, radius
-    more.set([r(5) * 6.283, (.10 + .10 * r(6)) * (r(7) > .5 ? 1 : -1), .55 + .5 * r(8), 4 + 4 * r(9)], i * 4);   // phase, speed, size, flap
+  float breaking(float s, float q, float cell) { return smoothstep(28., 15., s + 18. * (noise(vec2(q * .075, cell * 3.1)) - .5)); }
+  // x: shoreward shift, y: height, z: 0..1 up the face, w: where in the wave (crest at .5)
+  vec4 wave(float s, float q) {
+    float ph = phase(s, q), cell = floor(ph), f = ph - cell, b = breaking(s, q, cell), a = size(s, q, cell);
+    float front = mix(.30, .41, b), g = f < .5 ? smoothstep(front, .5, f) : 1. - smoothstep(.5, .96, f);
+    return vec4(a * (.35 + 1.0 * b) * g * g * g, a * g, g, f);
+  }`;
+
+const SEA = /* glsl */`
+  float ripple(vec2 p) { float t = uTime;
+    return sin(p.x * .31 + p.y * .12 + t * 1.1) * .34 + sin(p.y * .42 - p.x * .10 + t * 1.35) * .28 + (noise(p * .75 + t * vec2(.5, .35)) - .5) * .8 + (noise(p * 2.3 - t * vec2(.6, .8)) - .5) * .32; }
+  // metres past the waterline: one long beach, straight in front of the window's wall
+  float shoreAt(vec2 p) { return -p.x - 24. + (noise(p * .13) - .5) * 2.2; }
+  float swashAt(vec2 p) { return 1.5 * sin(uTime * .42 + noise(p * .09) * 5.) + .5 * sin(uTime * .77 + p.y * .2); }    // each wave runs up the sand and drains
+  vec3 lightNow() { vec3 l = mix(vec3(.055, .075, .13), vec3(1.), uDay); return mix(l, vec3(1., .66, .46), uWarm * .7); }
+  vec3 waterColour(vec2 p, float sea, vec3 V, float dist, vec3 tilt, vec3 light) {
+    float calm = 1. / (1. + dist * .022), e = .35, h0 = ripple(p), hx = ripple(p + vec2(e, 0.)), hz = ripple(p + vec2(0., e));
+    vec3 N = normalize(vec3((h0 - hx) * calm * .55, 1., (h0 - hz) * calm * .55) + vec3(tilt.x, 0., tilt.z));
+    float fres = .03 + .97 * pow(1. - max(dot(N, V), 0.), 5.);
+    vec3 R = reflect(-V, N); R.y = abs(R.y);
+    vec3 deep = mix(vec3(.010, .13, .22), vec3(.006, .085, .17), smoothstep(30., 260., sea)), shallow = vec3(.16, .50, .50);
+    vec3 water = mix(shallow, deep, smoothstep(0., 34., sea)) * light;
+    water = mix(water, skyBase(normalize(R)), clamp(fres, 0., .92));
+    vec3 sunCol = mix(vec3(1., .95, .85), vec3(1., .52, .20), uWarm);
+    water += sunCol * pow(max(dot(R, uSun), 0.), 130.) * 1.5 * smoothstep(-.03, .04, uSun.y);                          // the sun's road on the sea
+    return water + vec3(.55, .63, .80) * pow(max(dot(R, uMoon), 0.), 90.) * .55 * (1. - uDay);
   }
-  g.setAttribute('aPath', new InstancedBufferAttribute(path, 4));
-  g.setAttribute('aMore', new InstancedBufferAttribute(more, 4));
-  return g;
+  float lace(vec2 p, float sea) { return smoothstep(1.5, .1, sea) * smoothstep(.22, .58, noise(p * 2.4 - uTime * .4) + .20); }
+  vec3 haze(vec3 col, vec3 V, float dist) { return mix(col, skyBase(normalize(vec3(-V.x, .012, -V.z))), smoothstep(140., 860., dist)); }`;
+
+function createSurf(uniforms) {
+  const NX = 150, NZ = 130, X0 = -22, X1 = -96, Z0 = 16, Z1 = -124, pos = [], index = [];
+  for (let j = 0; j <= NZ; j++) for (let i = 0; i <= NX; i++) pos.push(X0 + (X1 - X0) * (i / NX) ** 1.15, 0, Z0 + (Z1 - Z0) * (j / NZ));
+  for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) { const a = j * (NX + 1) + i, b = a + NX + 1; index.push(a, a + 1, b + 1, a, b + 1, b); }
+  const g = new BufferGeometry(); g.setAttribute('position', new Float32BufferAttribute(pos, 3)); g.setIndex(index);
+  const water = new Mesh(g, new ShaderMaterial({
+    uniforms, side: DoubleSide,
+    vertexShader: /* glsl */`varying vec3 vWorld, vTilt; varying vec4 vWave; varying float vS; ${SKY} ${SURF} ${SEA}
+      void main() {
+        vec2 p = position.xz; float s = shoreAt(p), e = .45; vec4 w = wave(s, p.y);
+        float edge = smoothstep(16., 6., p.y) * smoothstep(-124., -108., p.y);                  // flat where the patch ends
+        vTilt = vec3(wave(s + e, p.y).y - w.y, 0., w.y - wave(s, p.y + e).y) / e * edge * vec3(1.15, 0., 1.);
+        vWave = vec4(w.x * edge, w.y * edge, w.z * edge, w.w); vS = s;
+        vec4 world = modelMatrix * vec4(p.x + w.x * edge, w.y * edge + .03, p.y, 1.); vWorld = world.xyz;
+        gl_Position = projectionMatrix * viewMatrix * world;
+      }`,
+    fragmentShader: /* glsl */`varying vec3 vWorld, vTilt; varying vec4 vWave; varying float vS; ${SKY} ${SURF} ${SEA}
+      void main() {
+        vec3 toEye = cameraPosition - vWorld; float dist = length(toEye); vec3 V = toEye / dist; vec2 p = vWorld.xz;
+        float sea = vS + swashAt(p); if (sea < .3) discard;
+        vec3 light = lightNow(); float ph = phase(vS, p.y), cell = floor(ph), f = ph - cell, g = vWave.z, b = breaking(vS, p.y, cell), tall = smoothstep(.25, 1.1, vWave.y);
+        vec3 col = waterColour(p, sea, V, dist, vTilt * .55, light);
+        // light through the thin upper part of a rising face
+        float face = smoothstep(.5, .40, f) * smoothstep(.15, .8, g) * tall;
+        col = mix(col, vec3(.20, .62, .57) * light, face * .55);
+        float fine = noise(p * vec2(2.2, 1.5) + uTime * vec2(.9, .2)), coarse = noise(p * .55 + uTime * vec2(.25, .05)), streak = noise(vec2(p.x * .9 + uTime * 1.6, p.y * .22));
+        float froth = noise(p * 5.5 + uTime * vec2(1.6, .3)) * .5 + noise(p * 12. - uTime * vec2(.7, 1.1)) * .3 + fine * .2;
+        float lip = smoothstep(.58, .92, g) * b * tall * smoothstep(.34, .62, froth * .6 + fine * .3 + .24 * g);                                     // the lip throws
+        float tumble = step(f, .52) * smoothstep(.04, .5, g) * smoothstep(21., 12., vS + 9. * (coarse - .5)) * smoothstep(.30, .60, froth * .62 + coarse * .22 + .30 * g);   // white water tumbling in front
+        float wake = smoothstep(.5, .55, f) * (1. - smoothstep(.62, .98, f)) * b * smoothstep(.36, .70, fine * .55 + streak * .55) * smoothstep(1., 5., vS);    // torn foam left behind
+        float foam = clamp(max(max(lip, tumble), max(wake * .75, lace(p, sea))), 0., 1.);
+        vec3 white = vec3(.96, .975, .98) * light * (.70 + .34 * froth - .16 * smoothstep(.5, .3, f) * (1. - g));
+        col = mix(col, white, foam * .95);
+        gl_FragColor = vec4(haze(col, V, dist), 1.);
+        #include <colorspace_fragment>
+      }`,
+  }));
+  water.frustumCulled = false;
+
+  const N = 4200, seeds = new Float32Array(N * 4);
+  for (let i = 0; i < N * 4; i++) { const v = Math.sin((i + 1) * 78.233) * 43758.5453; seeds[i] = v - Math.floor(v); }
+  const sg = new BufferGeometry(); sg.setAttribute('position', new Float32BufferAttribute(new Float32Array(N * 3), 3)); sg.setAttribute('aSeed', new Float32BufferAttribute(seeds, 4));
+  const spray = new Points(sg, new ShaderMaterial({
+    uniforms, transparent: true, depthWrite: false,
+    vertexShader: /* glsl */`attribute vec4 aSeed; uniform float uPx; varying float vA; ${SKY} ${SURF}
+      void main() {
+        float q = mix(6., -116., aSeed.x), life = fract(uTime * (.42 + .25 * aSeed.y) + aSeed.z), K = uTime * .150 + along(q);
+        float j = floor(aSeed.w * 3.), c = ceil(K - .5) + j, s = WAVE * (c + .5 - K), b = breaking(s, q, c), a = size(s, q, c);
+        vA = b * smoothstep(6., 11., s) * smoothstep(.35, 1., a) * (1. - life) * smoothstep(0., .08, life) * .62;
+        float up = (.7 + 1.9 * fract(aSeed.w * 17.)) * a;
+        vec3 p = vec3(-24. - s + a * 1.2 + life * (.2 + 1.3 * aSeed.y), a * .90 + up * life - 2.6 * life * life, q + (aSeed.z - .5) * 1.2);
+        vec4 world = modelMatrix * vec4(p, 1.), mv = viewMatrix * world;
+        gl_Position = vA < .02 ? vec4(2., 2., 2., 1.) : projectionMatrix * mv;
+        gl_PointSize = uPx * (.045 + .15 * life * life) / -mv.z;
+      }`,
+    fragmentShader: /* glsl */`uniform float uDay, uWarm; varying float vA;
+      void main() { float d = length(gl_PointCoord - .5); if (d > .5) discard; vec3 l = mix(vec3(.055, .075, .13), vec3(1.), uDay); l = mix(l, vec3(1., .66, .46), uWarm * .7);
+        gl_FragColor = vec4(vec3(.97) * l, vA * smoothstep(.5, .1, d)); \n#include <colorspace_fragment>\n }`,
+  }));
+  spray.frustumCulled = false;
+  return {water, spray};
 }
 
 export function createBeach() {
   const group = new Group(); group.name = 'Beach';
-  const u = {uSun: {value: new Vector3(0, 1, 0)}, uMoon: {value: new Vector3(0, -1, 0)}, uDay: {value: 1}, uWarm: {value: 0}, uStars: {value: 0}, uTime: {value: 0}};
+  const u = {uSun: {value: new Vector3(0, 1, 0)}, uMoon: {value: new Vector3(0, -1, 0)}, uDay: {value: 1}, uWarm: {value: 0}, uStars: {value: 0}, uTime: {value: 0}, uPx: {value: 1000}};
 
   const sky = new Mesh(new SphereGeometry(FAR * 1.3, 48, 24), new ShaderMaterial({
     uniforms: u, side: DoubleSide, depthWrite: false, vertexShader: passThrough,
@@ -85,102 +167,46 @@ export function createBeach() {
   const ground = new Mesh(new PlaneGeometry(FAR * 2, FAR * 2).rotateX(-Math.PI / 2), new ShaderMaterial({
     uniforms: u, vertexShader: passThrough,
     fragmentShader: /* glsl */`varying vec3 vWorld; ${SKY}
-      float waveH(vec2 p) { float t = uTime;
-        return sin(p.x * .31 + p.y * .12 + t * 1.1) * .34 + sin(p.y * .42 - p.x * .10 + t * 1.35) * .28 + (noise(p * .75 + t * vec2(.5, .35)) - .5) * .8 + (noise(p * 2.3 - t * vec2(.6, .8)) - .5) * .32; }
+      ${SEA}
       void main() {
         vec3 toEye = cameraPosition - vWorld; float dist = length(toEye); vec3 V = toEye / dist; vec2 p = vWorld.xz;
-        // metres past the waterline: one straight beach, square to the corner between the windows,
-        // so the line seen through one carries on through the other
-        float shore = dot(p, vec2(-.70711)) - 34. + (noise(p * .13) - .5) * 2.6;
-        float swash = 1.5 * sin(uTime * .42 + noise(p * .09) * 5.) + .5 * sin(uTime * .77 + p.x * .2);   // each wave runs up the sand and drains
-        float sea = shore + swash;
-        vec3 light = mix(vec3(.055, .075, .13), vec3(1.), uDay); light = mix(light, vec3(1., .66, .46), uWarm * .7);
+        float shore = shoreAt(p), sea = shore + swashAt(p); vec3 light = lightNow();
         // sand, darker where the last wave wet it
         float grain = .90 + .10 * noise(p * 9.) + .08 * (noise(p * 1.3) - .5);
         vec3 sand = vec3(.80, .68, .48) * grain;
-        sand *= mix(1., .60, smoothstep(-4.2, -.1, shore + 1.6)) ;
+        sand *= mix(1., .60, smoothstep(-4.2, -.1, shore + 1.6));
         vec3 col = sand * light;
         if (sea > -.2) {
-          float calm = 1. / (1. + dist * .022), e = .35;
-          float h0 = waveH(p), hx = waveH(p + vec2(e, 0.)), hz = waveH(p + vec2(0., e));
-          vec3 N = normalize(vec3((h0 - hx) * calm * .55, 1., (h0 - hz) * calm * .55));
-          float fres = .03 + .97 * pow(1. - max(dot(N, V), 0.), 5.);
-          vec3 R = reflect(-V, N); R.y = abs(R.y);
-          vec3 deep = mix(vec3(.010, .13, .22), vec3(.006, .085, .17), smoothstep(30., 260., sea)), shallow = vec3(.16, .50, .50);
-          vec3 water = mix(shallow, deep, smoothstep(0., 34., sea)) * light;
-          water = mix(water, skyBase(normalize(R)), clamp(fres, 0., .92));
-          vec3 sunCol = mix(vec3(1., .95, .85), vec3(1., .52, .20), uWarm);
-          water += sunCol * pow(max(dot(R, uSun), 0.), 130.) * 1.5 * smoothstep(-.03, .04, uSun.y);   // the sun's road on the sea
-          water += vec3(.55, .63, .80) * pow(max(dot(R, uMoon), 0.), 90.) * .55 * (1. - uDay);
-          // breakers: crests rolling in, plus the lace at the waterline
-          float roll = fract(sea * .085 + uTime * .062 + noise(p * .06) * .55), crest = smoothstep(.80, .93, roll) * smoothstep(1., .955, roll);
-          float foam = crest * smoothstep(34., 8., sea) * smoothstep(1., 5., sea) * smoothstep(.30, .62, noise(p * 1.1 + uTime * .3));
-          foam = max(foam, smoothstep(1.5, .1, sea) * smoothstep(.22, .58, noise(p * 2.4 - uTime * .4) + .20));
-          water = mix(water, vec3(.95, .97, .98) * light, clamp(foam, 0., .92));
+          vec3 water = waterColour(p, sea, V, dist, vec3(0.), light);
+          float caps = smoothstep(.80, .90, noise(p * .16 + uTime * .22)) * smoothstep(.35, .7, noise(p * .9)) * smoothstep(60., 90., sea);      // a few whitecaps far out
+          water = mix(water, vec3(.95, .97, .98) * light, clamp(max(lace(p, sea), caps * .35), 0., .92));
           col = mix(col, water, smoothstep(-.2, .25, sea));
         }
-        vec3 far = skyBase(normalize(vec3(-V.x, .012, -V.z)));
-        col = mix(col, far, smoothstep(140., 860., dist));                                   // haze into the horizon
-        gl_FragColor = vec4(col, 1.);
+        gl_FragColor = vec4(haze(col, V, dist), 1.);
         #include <colorspace_fragment>
       }`,
   }));
   ground.position.y = SEA_LEVEL;
 
-  const gulls = new Mesh(gullGeometry(11), new ShaderMaterial({
-    uniforms: u, side: DoubleSide,
-    vertexShader: /* glsl */`attribute float aWing; attribute vec4 aPath, aMore; uniform float uTime; varying float vShade;
-      void main() {
-        float th = aMore.x + uTime * aMore.y, dir = sign(aMore.y);
-        vec3 c = vec3(aPath.x + cos(th) * aPath.w, aPath.y + sin(uTime * .35 + aMore.x) * 1.1, aPath.z + sin(th) * aPath.w);
-        float glide = smoothstep(-.2, .6, sin(uTime * .31 + aMore.x * 2.));                  // flap, then glide
-        vec3 q = position * aMore.z; float lift = abs(aWing) * aMore.z;
-        q.y += lift * (mix(.75, .12, glide) * sin(uTime * aMore.w + aMore.x) + .18) * (1. + .35 * step(1., abs(aWing)));
-        vec3 f = normalize(vec3(-sin(th) * dir, 0., cos(th) * dir)), r = normalize(cross(vec3(0., 1., 0.), f));
-        vec3 w = c + r * q.x + vec3(0., 1., 0.) * (q.y - q.x * .22 * dir) - f * q.z;
-        vShade = .78 + .22 * step(abs(aWing), .9);
-        gl_Position = projectionMatrix * viewMatrix * vec4(w, 1.);
-      }`,
-    fragmentShader: /* glsl */`uniform float uDay, uWarm; varying float vShade;
-      void main() { vec3 c = mix(vec3(.96), vec3(1., .74, .58), uWarm) * vShade * mix(.10, 1., uDay); gl_FragColor = vec4(c, 1.); \n#include <colorspace_fragment>\n }`,
-  }));
-  gulls.frustumCulled = false;
-
-  // a light aircraft with running lights
-  const plane = new Group(), hull = new MeshBasicMaterial({color: '#ffffff'});
-  const part = (w, h, d, x, y, z) => { const m = new Mesh(new BoxGeometry(w, h, d), hull); m.position.set(x, y, z); plane.add(m); };
-  part(6.4, .9, .9, 0, 0, 0); part(1.2, .14, 8.6, .5, .42, 0); part(.8, .12, 2.8, -2.9, .2, 0); part(.9, 1.3, .12, -2.9, .75, 0);
-  const lamp = (colour, x, y, z) => { const m = new Mesh(new SphereGeometry(.30, 8, 6), new MeshBasicMaterial({color: colour})); m.position.set(x, y, z); plane.add(m); return m; };
-  const lights = [lamp('#ff3b30', .5, .5, -4.3), lamp('#37e07b', .5, .5, 4.3), lamp('#ffffff', -3.4, .3, 0)];
-  const trailGeometry = new BufferGeometry();
-  trailGeometry.setAttribute('position', new Float32BufferAttribute([-4, 0, -.15, -4, 0, .15, -74, .5, 0], 3));
-  const trail = new Mesh(trailGeometry, new MeshBasicMaterial({color: '#ffffff', transparent: true, opacity: .22, side: DoubleSide, depthWrite: false}));
-  plane.add(trail);
-
-  group.add(sky, ground, gulls, plane);
-  sky.renderOrder = 10; ground.renderOrder = 9; gulls.renderOrder = 11;          // after the room, so only the windows' pixels cost anything
-  const dim = new Color('#59606b'), lit = new Color('#f7f8fa'), gold = new Color('#ffb98a');
+  let shownPlane = null;
+  const surf = createSurf(u), flyers = createFlyers(u), surfGroup = new Group();
+  surfGroup.position.y = SEA_LEVEL; surfGroup.add(surf.water, surf.spray);
+  group.add(sky, ground, surfGroup, flyers.group);
+  sky.renderOrder = 10; ground.renderOrder = 9; surf.water.renderOrder = 9; surf.spray.renderOrder = 12;          // after the room, so only the windows' pixels cost anything
 
   return {
     group,
-    update(hour, elapsedMs, {calm = false} = {}) {
+    update(hour, elapsedMs, {calm = false, pixels = 1000} = {}) {
       const s = skyAt(hour), t = elapsedMs / 1000;
       u.uSun.value.fromArray(s.sun); u.uMoon.value.fromArray(s.moon);
-      u.uDay.value = s.day; u.uWarm.value = s.warm; u.uStars.value = s.stars; u.uTime.value = calm ? 0 : t % 7200;
-      gulls.visible = !calm && s.day > .25;                                        // gulls roost at night
-      const p = calm ? null : planeAt(elapsedMs);
-      plane.visible = !!p;
-      if (p) {
-        const dir = p.n % 2 ? -1 : 1, x = dir * (p.along - .5) * 520 - 130;
-        plane.position.set(x, 27 + 7 * (p.n % 3) + 4 * p.along, -300);
-        plane.rotation.y = dir > 0 ? 0 : Math.PI;
-        hull.color.copy(dim).lerp(lit, s.day).lerp(gold, s.warm * .6);
-        trail.visible = s.day > .3;
-        for (const [i, m] of lights.entries()) m.visible = s.day < .5 && (i < 2 || (t * 1.1) % 1 < .18);
-      }
+      u.uDay.value = s.day; u.uWarm.value = s.warm; u.uStars.value = s.stars; u.uTime.value = calm ? 0 : t % 7200; u.uPx.value = pixels;
+      surf.spray.visible = !calm;
+      flyers.gulls.visible = !calm && s.day > .25;                                        // gulls roost at night
+      flyers.update(calm ? null : shownPlane ?? planeAt(elapsedMs), s.day, t);
       return s;
     },
-    state: () => ({gulls: gulls.visible, plane: plane.visible, stars: u.uStars.value, sun: u.uSun.value.toArray()}),
+    showPlane(along) { shownPlane = along === null ? null : {along, n: 0}; },                // for tests and screenshots
+    state: () => ({gulls: flyers.gulls.visible, plane: flyers.plane.visible, stars: u.uStars.value, sun: u.uSun.value.toArray()}),
     dispose() { group.traverse(n => { n.geometry?.dispose(); n.material?.dispose?.(); }); },
   };
 }

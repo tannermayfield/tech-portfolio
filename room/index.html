@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <meta name="robots" content="noindex">
 <meta name="theme-color" content="#14110e">
 <title>Tanner Mayfield · The Room</title>
@@ -13,9 +13,9 @@
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=DM+Mono:wght@400;500&display=swap">
 <link rel="stylesheet" href="/src/styles.css">
 </head>
-<body>
-<a id="skip" class="chip" href="/">Skip the room</a>
+<body data-mode="loading">
 <nav id="menu" aria-label="Room areas"></nav>
+<div id="times" role="group" aria-label="Time of day"></div>
 <main id="stage" aria-label="Tanner Mayfield's room"></main>
 <div id="label" role="status" aria-live="polite" hidden></div>
 
@@ -38,7 +38,6 @@
 <section id="app" aria-label="Project" hidden>
   <header class="app-bar">
     <button id="app-back" class="chip" type="button">← Back to the room</button>
-    <a id="app-newtab" class="chip" target="_blank" rel="noopener">Open in a new tab</a>
   </header>
   <!-- keyboard and screen-reader twins of the 3D TV's controls (shown only in the room) -->
   <div id="mirror" class="visually-hidden" role="group" aria-label="TV controls">

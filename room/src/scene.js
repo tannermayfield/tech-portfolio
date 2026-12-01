@@ -217,14 +217,14 @@ export async function createScene(host, {onProgress = () => {}, onContextLost = 
       renderer.setAnimationLoop(draw);
     },
     onFrame: fn => beforeDraw.add(fn),
-    // The time of day: sky and sea, the two baked lightings, and the wall clock's hands.
+    // The time of day: sky and sea, the two baked lightings, and the wall clock's hands (clockHour).
     // Returns the ambient tint for the few parts with a single bake (the TV's controls).
-    setTime: (hour, elapsedMs, options) => {
-      const s = beach.update(hour, elapsedMs, options), day = light.day.value, night = light.night.value;
+    setTime: (hour, elapsedMs, options = {}) => {
+      const s = beach.update(hour, elapsedMs, {...options, pixels: renderer.domElement.height / (2 * Math.tan((camera.fov * Math.PI) / 360))}), day = light.day.value, night = light.night.value;
       day.setRGB(1, 1, 1).lerp(new Color(1.0, 0.64, 0.42), s.warm * 0.8).multiplyScalar(0.05 + 0.95 * s.day);
       if (s.day < 0.5) day.lerp(new Color(0.030, 0.045, 0.085), (1 - s.day * 2) * 0.8);      // moonlit blue, not black
       night.setScalar(s.lamps * 1.15);
-      const hands = handAngles(hour);
+      const hands = handAngles(options.clockHour ?? hour);
       if (nodes.Clock_Hour) nodes.Clock_Hour.rotation.z = (-hands.hour * Math.PI) / 180;
       if (nodes.Clock_Minute) nodes.Clock_Minute.rotation.z = (-hands.minute * Math.PI) / 180;
       const ambient = new Color(day.r + night.r * 0.50, day.g + night.g * 0.40, day.b + night.b * 0.30);
@@ -236,6 +236,7 @@ export async function createScene(host, {onProgress = () => {}, onContextLost = 
       return ambient;
     },
     outside: () => beach.state(),
+    showPlane: along => beach.showPlane(along),
     clock: () => ({hour: -(nodes.Clock_Hour?.rotation.z ?? 0) * 180 / Math.PI, minute: -(nodes.Clock_Minute?.rotation.z ?? 0) * 180 / Math.PI}),
     // the CRT's state: {sx, sy, glow, image} from power.js crtFrame
     setScreen: frame => { for (const k of ['sx', 'sy', 'glow', 'image']) screenMaterial.uniforms[k].value = frame[k]; },

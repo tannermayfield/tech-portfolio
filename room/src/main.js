@@ -3,7 +3,9 @@ import {initialState, reduce} from './state.js';
 import {clampLook, dragLook, edgePan} from './look.js';
 import {initialPower, powerStep, screenAt} from './power.js';
 import {createControls} from './controls3d.js';
-import {hourAt} from './daycycle.js';
+import {chooseDay, dayHour, localHour, startDay} from './daycycle.js';
+import {wireTimes} from './times.js';
+import {blockZoom} from './nozoom.js';
 import {createScene} from './scene.js';
 import {tapAction, labelFor} from './picking.js';
 import {getObject, menuAreas, OBJECTS} from './objects.js';
@@ -15,7 +17,7 @@ const deg = d => (d * Math.PI) / 180;
 // Left and right only: there is nothing to see by tilting up to the ceiling or down to the floor.
 // The view rests a little up from the TV (VIEW_PITCH above the spawn's line of sight to it).
 const VIEW_PITCH = deg(4);
-export const LOOK_LIMITS = {yawMin: deg(-84), yawMax: deg(84), pitchMin: VIEW_PITCH, pitchMax: VIEW_PITCH};
+export const LOOK_LIMITS = {yawMin: deg(-100), yawMax: deg(100), pitchMin: VIEW_PITCH, pitchMax: VIEW_PITCH};
 
 let state = initialState, room = null;
 const listeners = new Set();
@@ -25,6 +27,7 @@ export function dispatch(event) {
   const next = reduce(state, event);
   if (next === state) return false;
   const prev = state; state = next;
+  document.body.dataset.mode = state.mode;              // the room's own buttons show only in the room (styles.css)
   for (const fn of listeners) fn(state, prev, event);
   return true;
 }
@@ -77,17 +80,19 @@ function wireLook(stage) {
   return {dragDistance: () => moved};
 }
 
-// A whole day passes in 15 minutes, starting at the visitor's own time. Wall-clock time, so it
-// keeps going while the drawing is paused behind a full-window app.
-let day = {start: 12, since: 0, hour: 12};
+// A whole day passes in 15 minutes, starting at the visitor's own time, or the visitor holds it at
+// morning, afternoon or evening. Wall-clock time, so it keeps going while the drawing is paused
+// behind a full-window app. The clock on the wall always shows the visitor's own time.
+let day = startDay(12, 0), hourNow = 12;
 function wireDay() {
-  const reduced = matchMedia('(prefers-reduced-motion: reduce)'), local = new Date();
-  day = {start: local.getHours() + local.getMinutes() / 60, since: performance.now(), hour: 0};
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)'), opened = performance.now();
+  day = startDay(localHour(), opened);
   room.onFrame(() => {
-    const elapsed = performance.now() - day.since;
-    day.hour = hourAt(elapsed, day.start);
-    tvControls.setAmbient(room.setTime(day.hour, elapsed, {calm: reduced.matches}));
+    const now = performance.now();
+    hourNow = dayHour(day, now);
+    tvControls.setAmbient(room.setTime(hourNow, now - opened, {calm: reduced.matches, clockHour: localHour()}));
   });
+  wireTimes($('times'), {onChoose: mode => { day = chooseDay(day, mode, performance.now(), {instant: reduced.matches}); }});
 }
 
 export let lookInput = null;
@@ -210,11 +215,13 @@ if (import.meta.env.DEV) {
     state: () => ({...state}),
     look: () => room?.getLook(),
     screenPoint: id => room?.screenPoint(id),
+    aim: (degrees, fov = 50) => { room.camera.fov = fov; room.camera.updateProjectionMatrix(); room.setLook({yaw: deg(degrees), pitch: fov < 40 ? 0 : VIEW_PITCH}); },
+    plane: along => room.showPlane(along),
     projectBox: name => room?.projectBox(name),
     frames: () => room?.frames(),
     tv: () => ({on: power.on, screen}),
-    day: () => ({hour: day.hour, clock: room.clock(), outside: room.outside()}),
-    setHour: hour => { day.start = hour; day.since = performance.now(); },
+    day: () => ({hour: hourNow, mode: day.mode, clock: room.clock(), outside: room.outside()}),
+    setHour: hour => { day = startDay(hour, performance.now()); },
     pickable: () => [...new Set(room.pickables().map(mesh => room.nodeNameOf(mesh)))],
     controls: () => tvControls?.debug(),
     nodePoint: name => room?.nodePoint(name),
@@ -223,4 +230,5 @@ if (import.meta.env.DEV) {
 }
 
 export const getRoom = () => room;
+blockZoom(window);
 boot();

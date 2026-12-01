@@ -1,6 +1,7 @@
 // The room's day: 24 hours pass in 15 minutes, starting at the visitor's own time of day.
-// Everything that follows the time (sky, sea, lamps, the wall clock) reads it from here.
-// Directions are three.js world axes: +x right, +y up, -z out of the back window.
+// Everything that follows the room's time (sky, sea, lamps) reads it from here. The wall clock
+// doesn't: it always shows the visitor's own time.
+// Directions are three.js world axes: +x right, +y up, -x out of the window, -z the TV wall.
 export const DAY_MS = 15 * 60 * 1000;
 
 const clamp01 = v => Math.min(1, Math.max(0, v));
@@ -9,11 +10,25 @@ const rad = d => (d * Math.PI) / 180;
 
 export const hourAt = (elapsedMs, startHour) => (((startHour + (elapsedMs / DAY_MS) * 24) % 24) + 24) % 24;
 
+// The visitor can hold the room at one time of day, or let it cycle.
+export const HELD = {morning: 7, afternoon: 14, evening: 18.85};
+export const DAY_MODES = [...Object.keys(HELD), 'cycle'];
+const CHANGE_MS = 2400;
+
+export const startDay = (hour, now) => ({mode: 'cycle', from: hour, since: now, ms: 0});
+export const chooseDay = (day, mode, now, {instant = false} = {}) => ({mode, from: dayHour(day, now), since: now, ms: instant ? 0 : CHANGE_MS});
+export function dayHour(day, now) {
+  if (day.mode === 'cycle') return hourAt(now - day.since, day.from);
+  const away = (((HELD[day.mode] - day.from + 12) % 24) + 24) % 24 - 12;                 // the short way round
+  return hourAt(0, day.from + away * (day.ms ? smooth(0, day.ms, now - day.since) : 1));
+}
+export const localHour = (date = new Date()) => date.getHours() + date.getMinutes() / 60 + date.getSeconds() / 3600;
+
 // degrees clockwise from 12
 export const handAngles = hour => ({hour: (hour % 12) * 30, minute: (hour % 1) * 360});
 
-// The sun rises behind the visitor and sets over the sea, in the back window (azimuth -24°).
-const SUNSET_AZIMUTH = -24, NOON = 12.5, HALF_DAY = 6.4, HIGHEST = 64, LOWEST = 34;
+// The sun rises behind the visitor and sets over the sea, in the window (azimuth -56°).
+const SUNSET_AZIMUTH = -56, NOON = 12.5, HALF_DAY = 6.4, HIGHEST = 64, LOWEST = 34;
 
 export function skyAt(hour) {
   let fromNoon = hour - NOON;                              // -12..12 hours
@@ -23,9 +38,9 @@ export function skyAt(hour) {
   const azimuth = SUNSET_AZIMUTH + 90 * (1 - fromNoon / HALF_DAY);
   const el = rad(elevation), az = rad(azimuth);
   const sun = [Math.cos(el) * Math.sin(az), Math.sin(el), -Math.cos(el) * Math.cos(az)];
-  // a low moon drifting over the water from the left window to the back one through the night
+  // a low moon drifting over the water across the window through the night
   const night = (((hour - 19) % 24) + 24) % 24 / 11;      // 0 at 19:00, 1 at 06:00
-  const mEl = rad(night <= 1 ? 3 + 6 * Math.sin(Math.PI * night) - (night < 0.04 || night > 0.96 ? 8 * (1 - Math.min(night, 1 - night) / 0.04) : 0) : -20), mAz = rad(-66 + 54 * Math.min(night, 1));
+  const mEl = rad(night <= 1 ? 3 + 6 * Math.sin(Math.PI * night) - (night < 0.04 || night > 0.96 ? 8 * (1 - Math.min(night, 1 - night) / 0.04) : 0) : -20), mAz = rad(-64 + 18 * Math.min(night, 1));
   return {
     elevation, sun,
     moon: [Math.cos(mEl) * Math.sin(mAz), Math.sin(mEl), -Math.cos(mEl) * Math.cos(mAz)],

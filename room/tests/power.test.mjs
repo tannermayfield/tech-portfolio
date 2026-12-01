@@ -6,30 +6,30 @@ import {powerStep, crtFrame, initialPower, HOVER_ON_MS, AWAY_OFF_MS, ON_MS, OFF_
 const run = (samples, s = initialPower) => samples.reduce((acc, [now, hovering, hold = false]) => powerStep(acc, {now, hovering, hold}), s);
 
 test('the timings are the ones asked for', () => {
-  assert.deepEqual([HOVER_ON_MS, AWAY_OFF_MS], [750, 2000]);
+  assert.deepEqual([HOVER_ON_MS, AWAY_OFF_MS], [150, 330]);
   assert.equal(initialPower.on, false);
 });
 
-test('hovering turns the TV on only after 0.75 s of continuous hover', () => {
-  assert.equal(run([[0, true], [749, true]]).on, false);
-  assert.equal(run([[0, true], [750, true]]).on, true);
-  assert.equal(run([[0, true], [500, false], [600, true], [1300, true]]).on, false);   // the break restarts the count
-  assert.equal(run([[0, true], [500, false], [600, true], [1350, true]]).on, true);
+test('hovering turns the TV on only after 0.15 s of continuous hover', () => {
+  assert.equal(run([[0, true], [149, true]]).on, false);
+  assert.equal(run([[0, true], [150, true]]).on, true);
+  assert.equal(run([[0, true], [100, false], [120, true], [260, true]]).on, false);   // the break restarts the count
+  assert.equal(run([[0, true], [100, false], [120, true], [270, true]]).on, true);
 });
 
-test('once on, it turns off after 2 s with the cursor away, and hovering again cancels that', () => {
-  const on = run([[0, true], [750, true]]);
-  assert.equal(run([[1000, false], [2999, false]], on).on, true);
-  assert.equal(run([[1000, false], [3000, false]], on).on, false);
-  assert.equal(run([[1000, false], [2500, true], [2600, false], [4500, false]], on).on, true);   // away again from 2600
-  assert.equal(run([[1000, false], [2500, true], [2600, false], [4600, false]], on).on, false);
+test('once on, it turns off after 0.33 s with the cursor away, and hovering again cancels that', () => {
+  const on = run([[0, true], [150, true]]);
+  assert.equal(run([[1000, false], [1329, false]], on).on, true);
+  assert.equal(run([[1000, false], [1330, false]], on).on, false);
+  assert.equal(run([[1000, false], [1250, true], [1300, false], [1620, false]], on).on, true);   // away again from 1300
+  assert.equal(run([[1000, false], [1250, true], [1300, false], [1630, false]], on).on, false);
 });
 
 test('hold keeps it on (opening the TV), and the away timer starts when hold ends', () => {
   const held = run([[0, false, true]]);
   assert.equal(held.on, true);
-  assert.equal(run([[5000, false, true], [5100, false], [7099, false]]).on, true);
-  assert.equal(run([[5000, false, true], [5100, false], [7100, false]]).on, false);
+  assert.equal(run([[5000, false, true], [5100, false], [5429, false]]).on, true);
+  assert.equal(run([[5000, false, true], [5100, false], [5430, false]]).on, false);
 });
 
 test('CRT curves: on ends at the full picture, off ends dark, both start where the other ends', () => {

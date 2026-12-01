@@ -6,6 +6,7 @@ import {durations, easeInOutCubic, lerpPose} from './flight.js';
 import {getObject} from './objects.js';
 import {ROOM_FOV} from './scene.js';
 import {command, connect} from './stv.js';
+import {blockZoom} from './nozoom.js';
 
 export const HANDOFF_FOV = 30;
 const TV_HALF_WIDTH = 0.68;                 // cabinet half-width plus a margin, metres
@@ -133,7 +134,6 @@ export function createFlow({room, dispatch, getState, onState, controls = null})
     if (inRoom) place();
     app.hidden = false;
     requestAnimationFrame(() => app.classList.add('shown'));
-    $('app-newtab').href = object.open.url;
     $('app-back').focus({preventScroll: true, focusVisible: false});   // no ring: the visitor didn't tab here
   }
   function hideApp() {
@@ -166,6 +166,7 @@ export function createFlow({room, dispatch, getState, onState, controls = null})
           link = connect(target.contentWindow, {onState: applyAppState, onLeaving: () => app.classList.remove('tube-ready')});
           target.addEventListener('load', () => { if (frame === target) link?.loaded(); });
         } else frame.src = object.open.url;
+        frame.addEventListener('load', event => blockZoom(event.target.contentWindow));
       }
       if (!event.restore) {
         history.pushState({room: object.id}, '', `#${object.id}`);

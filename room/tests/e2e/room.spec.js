@@ -34,14 +34,16 @@ test.describe('picking', () => {
 });
 
 test.describe('scene and loading', () => {
-  test('loads the room and keeps the skip link', async ({page}) => {
+  test('loads the room; its buttons appear once it is open', async ({page}) => {
     await page.route('**/assets/room.glb', async route => { await new Promise(r => setTimeout(r, 1000)); await route.continue(); });
     await page.goto('');
-    const skip = page.locator('#skip');
-    await expect(skip).toBeVisible();
-    await expect(skip).toHaveAttribute('href', '/');
+    await expect(page.locator('#loader')).toBeVisible();
+    await expect(page.locator('#menu')).toBeHidden();
+    await expect(page.locator('#times')).toBeHidden();
+    await expect(page.locator('#skip')).toHaveCount(0);
     await expect.poll(() => mode(page), {timeout: 30_000}).toBe('room');
-    await expect(skip).toBeVisible();
+    await expect(page.locator('#menu')).toBeVisible();
+    await expect(page.locator('#times')).toBeVisible();
     await expect(page.locator('#loader')).toBeHidden();
   });
 
@@ -95,6 +97,20 @@ test.describe('scene and loading', () => {
     }
   });
 
+  test('the page cannot be zoomed by wheel, keys or pinch', async ({page}) => {
+    await openRoom(page);
+    const prevented = await page.evaluate(() => {
+      const fire = event => !document.getElementById('stage').firstElementChild.dispatchEvent(event);
+      const opts = {bubbles: true, cancelable: true};
+      return {
+        wheel: fire(new WheelEvent('wheel', {...opts, deltaY: 100, ctrlKey: true})), plain: fire(new WheelEvent('wheel', {...opts, deltaY: 100})),
+        keys: ['+', '=', '-', '0'].map(key => fire(new KeyboardEvent('keydown', {...opts, key, ctrlKey: true}))), typed: fire(new KeyboardEvent('keydown', {...opts, key: '0'})),
+        pinch: fire(new Event('gesturestart', opts)),
+      };
+    });
+    expect(prevented).toEqual({wheel: true, plain: false, keys: [true, true, true, true], typed: false, pinch: true});
+  });
+
   test('no WebGL shows the fallback links', async ({page}) => {
     await page.addInitScript(() => {
       const original = HTMLCanvasElement.prototype.getContext;
@@ -105,14 +121,13 @@ test.describe('scene and loading', () => {
     await expect(fallback).toBeVisible();
     await expect(fallback.locator('a[href="/"]')).toBeVisible();
     await expect(fallback.locator('a[href="/session-tv/"]')).toBeVisible();
-    await expect(page.locator('#skip')).toBeVisible();
   });
 
-  test('asset failure shows an error and keeps the skip link', async ({page}) => {
+  test('asset failure shows an error with a way to the portfolio', async ({page}) => {
     await page.route('**/assets/room.glb', route => route.abort());
     await page.goto('');
     await expect(page.locator('#load-error')).toBeVisible();
-    await expect(page.locator('#skip')).toBeVisible();
+    await expect(page.locator('#load-error a[href="/"]')).toBeVisible();
     await expect.poll(() => mode(page)).toBe('error');
   });
 
@@ -126,7 +141,6 @@ test.describe('scene and loading', () => {
     });
     await page.waitForTimeout(4000);                        // the GLB arrives after the loss
     await expect(page.locator('#no-webgl')).toBeVisible();
-    await expect(page.locator('#skip')).toBeVisible();
   });
 
   test('context loss shows the fallback', async ({page}) => {

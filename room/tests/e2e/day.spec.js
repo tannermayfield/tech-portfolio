@@ -22,13 +22,33 @@ test.describe('the furnished room', () => {
     expect(await page.evaluate(() => location.hash)).toBe('');
   });
 
-  test("the wall clock shows the room's time", async ({page}) => {
+  test("the wall clock shows the visitor's own time, whatever the room's", async ({page}) => {
     await openRoom(page);
-    await at(page, 15.5);
-    await expect.poll(async () => (await day(page)).hour).toBeGreaterThan(15.4);
-    const {hour, clock} = await day(page);
-    expect(Math.abs(clock.hour - (hour % 12) * 30)).toBeLessThan(0.6);
-    expect(Math.abs(clock.minute - (hour % 1) * 360)).toBeLessThan(6);
+    for (const h of [3.2, 15.5]) {
+      await at(page, h);
+      await expect.poll(async () => Math.abs((await day(page)).hour - h)).toBeLessThan(0.3);
+      const {clock, local} = {...await day(page), local: await page.evaluate(() => { const d = new Date(); return d.getHours() + d.getMinutes() / 60 + d.getSeconds() / 3600; })};
+      const off = (a, b) => Math.min(Math.abs(a - b), 360 - Math.abs(a - b));
+      expect(off(clock.hour, (local % 12) * 30)).toBeLessThan(0.6);
+      expect(off(clock.minute, (local % 1) * 360)).toBeLessThan(6);
+    }
+  });
+
+  test('the icons hold morning, afternoon and evening, and Cycle lets the day run', async ({page}) => {
+    await openRoom(page);
+    const button = name => page.locator('#times').getByRole('button', {name});
+    await expect(page.locator('#times button')).toHaveCount(4);
+    await expect(button('Cycle')).toHaveAttribute('aria-pressed', 'true');
+    for (const [name, hour] of [['Morning', 7], ['Evening', 18.85], ['Afternoon', 14]]) {
+      await button(name).click();
+      await expect(button(name)).toHaveAttribute('aria-pressed', 'true');
+      await expect(page.locator('#times [aria-pressed="true"]')).toHaveCount(1);
+      await expect.poll(async () => (await day(page)).hour, {timeout: 15_000}).toBeCloseTo(hour, 5);
+    }
+    await page.waitForTimeout(1500);
+    expect((await day(page)).hour).toBeCloseTo(14, 5);
+    await button('Cycle').click();
+    await expect.poll(async () => (await day(page)).hour, {timeout: 10_000}).toBeGreaterThan(14.01);
   });
 
   test('a day passes in 15 minutes', async ({page}) => {

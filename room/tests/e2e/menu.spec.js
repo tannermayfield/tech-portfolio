@@ -21,8 +21,6 @@ test.describe('menu', () => {
     await openRoom(page);
     const focused = () => page.evaluate(() => document.activeElement?.id || document.activeElement?.textContent.trim());
     await page.keyboard.press('Tab');
-    expect(await focused()).toBe('skip');
-    await page.keyboard.press('Tab');
     expect(await focused()).toBe('Projects');
     await page.keyboard.press('Enter');
     await page.keyboard.press('Tab');

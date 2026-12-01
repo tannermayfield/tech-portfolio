@@ -68,7 +68,7 @@ test.describe('SessionTV on the 3D TV', () => {
     await openOnTV(page);
     expect(await page.locator('#mirror-ring').count()).toBe(0);
     await page.locator('#app-back').focus();
-    await page.keyboard.press('Tab'); await page.keyboard.press('Tab');          // Back → new tab → the knob's twin
+    await page.keyboard.press('Tab');                            // Back → the knob's twin
     await expect(page.locator('#mirror-knob')).toBeFocused();
     await expect.poll(async () => (await controls(page)).focused).toBe('knob-main');
     await page.keyboard.press('Tab');

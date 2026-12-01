@@ -69,9 +69,9 @@ test('the knob is no longer part of the cabinet bake', () => {
   assert.equal(stray.length, 0, `${stray.length} knob vertices still in TVBaked`);
 });
 
-test('baked textures are KTX2', () => {
+test('baked textures are KTX2, except the smooth walls and the prints', () => {
   assert.ok(room.textures.length >= 2, 'expected the room and TV bakes');
-  for (const texture of room.textures) assert.equal(texture.mime, 'image/ktx2', texture.name);
+  for (const texture of room.textures) assert.equal(texture.mime, /^(walls|art)_bake/.test(texture.name) ? 'image/webp' : 'image/ktx2', texture.name);
 });
 
 test('first view fits the budget', () => {
@@ -80,7 +80,7 @@ test('first view fits the budget', () => {
 });
 
 test('the furnished room: baked groups with both lightings, and the clock hands on their pivot', () => {
-  for (const name of ['RoomBaked', 'DecorBakedB', 'DecorBakedL', 'DecorBakedR', 'GlobeBaked', 'TVBaked']) {
+  for (const name of ['RoomBaked', 'TrimBaked', 'WallsBaked', 'ArtBaked', 'DecorBakedB', 'DecorBakedL', 'DecorBakedR', 'GlobeBaked', 'TVBaked']) {
     assert.ok(room.names.includes(name), `missing node ${name}`);
     const material = room.doc.getRoot().listNodes().find(n => n.getName() === name).getMesh().listPrimitives()[0].getMaterial();
     assert.ok(material.getBaseColorTexture(), `${name} has no daylight bake`);

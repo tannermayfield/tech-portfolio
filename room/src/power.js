@@ -1,8 +1,8 @@
 // The SessionTV set in the room starts off. Resting the cursor on it for HOVER_ON_MS turns
 // it on; once on, it turns off after the cursor has been away for AWAY_OFF_MS. While the
 // visitor is opening (or using) the app, it is held on.
-export const HOVER_ON_MS = 750;
-export const AWAY_OFF_MS = 2000;
+export const HOVER_ON_MS = 150;
+export const AWAY_OFF_MS = 330;
 export const ON_MS = 900;
 export const OFF_MS = 650;
 

@@ -45,7 +45,9 @@ test.describe('hand-off to SessionTV', () => {
     expect(await page.evaluate(() => location.hash)).toBe('#sessiontv');
     // focus moves into the overlay: the Back button, or the app once it takes focus itself
     expect(['app-back', 'app-frame']).toContain(await page.evaluate(() => document.activeElement?.id));
-    await expect(page.locator('#app-newtab')).toHaveAttribute('href', '/session-tv/');
+    await expect(page.locator('#app-newtab')).toHaveCount(0);
+    await expect(page.locator('#menu')).toBeHidden();                          // the room's buttons stay in the room
+    await expect(page.locator('#times')).toBeHidden();
   });
 
   test('Back button returns to the room', async ({page}) => {
