@@ -34,15 +34,15 @@ function gullShape() {
   return {pos, nor, col, span, index};
 }
 
-function createGulls(uniforms, count) {
+function createGulls(uniforms, count, shore) {
   const s = gullShape(), g = new InstancedBufferGeometry();
   g.instanceCount = count; g.setIndex(s.index);
   for (const [name, data, size] of [['position', s.pos, 3], ['normal', s.nor, 3], ['aColour', s.col, 3], ['aSpan', s.span, 1]]) g.setAttribute(name, new Float32BufferAttribute(data, size));
   const path = new Float32Array(count * 4), more = new Float32Array(count * 4);
   for (let i = 0; i < count; i++) {
     const r = k => { const v = Math.sin((i + 1) * 127.1 + k * 311.7) * 43758.5453; return v - Math.floor(v); };
-    const x = -24 - 50 * r(1);
-    path.set([x, 1.2 + 6.5 * r(2), 2 + x * (0.45 + 0.6 * r(3)), 6 + 13 * r(4)], i * 4);               // centre x, height, centre z, radius
+    const x = -shore - 50 * r(1);                                                                      // over the water, in the window's view from the middle of the room
+    path.set([x, 1.2 + 6.5 * r(2), 2 + x * (0.02 + 0.55 * r(3)), 6 + 13 * r(4)], i * 4);               // centre x, height, centre z, radius
     more.set([r(5) * 6.283, (0.09 + 0.09 * r(6)) * (r(7) > 0.5 ? 1 : -1), 0.62 + 0.3 * r(8), 5.5 + 2.5 * r(9)], i * 4);   // phase, speed, size, flap
   }
   g.setAttribute('aPath', new InstancedBufferAttribute(path, 4));
@@ -135,8 +135,8 @@ function createAirliner(uniforms) {
   return {plane, lamps};
 }
 
-export function createFlyers(uniforms) {
-  const group = new Group(), gulls = createGulls(uniforms, 9), {plane, lamps} = createAirliner(uniforms);
+export function createFlyers(uniforms, {shore = 34} = {}) {
+  const group = new Group(), gulls = createGulls(uniforms, 9, shore), {plane, lamps} = createAirliner(uniforms);
   group.add(gulls, plane);
   return {
     group, gulls, plane,
@@ -145,7 +145,7 @@ export function createFlyers(uniforms) {
       plane.visible = !!where;
       if (!where) return;
       const dir = where.n % 2 ? -1 : 1;
-      plane.position.set(-440 - 40 * (where.n % 3), 30 + 7 * (where.n % 3) + 14 * where.along, -300 - dir * (where.along - 0.5) * 620);
+      plane.position.set(-440 - 40 * (where.n % 3), 30 + 7 * (where.n % 3) + 14 * where.along, -140 - dir * (where.along - 0.5) * 620);
       plane.rotation.set(0, dir * (Math.PI / 2), 0.05);
       lamps.forEach((m, i) => { m.visible = day < 0.5 && (i < 2 || (seconds * (i === 2 ? 1.1 : 0.8)) % 1 < 0.16); });
     },

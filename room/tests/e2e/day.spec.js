@@ -9,10 +9,18 @@ test.describe('the furnished room', () => {
   test('only the TV can be picked: the furnishings do nothing yet', async ({page}) => {
     await openRoom(page);
     expect((await page.evaluate(() => window.__room.pickable())).sort()).toEqual([...TV_PARTS].sort());
-    const tv = await screenPoint(page);
-    // globe, chair, window, clock, banners, radio, cart, floor
-    for (const [x, y] of [[60, 470], [390, 560], [240, 300], [720, 250], [1080, 230], [1080, 480], [1400, 560], [720, 860]]) {
-      if (Math.hypot(x - tv.x, y - tv.y) < 200) continue;
+    const boxes = await page.evaluate(() => ['TVBaked', 'TVHardware'].map(name => window.__room.projectBox(name)));
+    const onTV = (x, y) => boxes.some(b => x > b.left - 20 && x < b.right + 20 && y > b.top - 20 && y < b.bottom + 20);
+    // facing the TV: the piano and radio, the board, the clock, the bookshelf, the floor; then turned round to the sofa and door
+    const points = [[60, 470], [150, 250], [720, 140], [1250, 300], [1350, 600], [720, 860]];
+    for (const [x, y] of points) {
+      if (onTV(x, y)) continue;
+      await page.mouse.move(x, y);
+      await expect(page.locator('#label')).toBeHidden();
+      await page.mouse.click(x, y);
+    }
+    await page.evaluate(() => window.__room.aim(180));                    // the door, the coat stand and the sofa
+    for (const [x, y] of [[720, 450], [900, 500], [720, 850]]) {
       await page.mouse.move(x, y);
       await expect(page.locator('#label')).toBeHidden();
       await page.mouse.click(x, y);
@@ -34,17 +42,23 @@ test.describe('the furnished room', () => {
     }
   });
 
-  test('the icons hold morning, afternoon and evening, and Cycle lets the day run', async ({page}) => {
+  test('the icons hold morning, afternoon and night, and Cycle lets the day run', async ({page}) => {
     await openRoom(page);
     const button = name => page.locator('#times').getByRole('button', {name});
     await expect(page.locator('#times button')).toHaveCount(4);
+    expect(await page.locator('#times button').evaluateAll(all => all.map(b => b.getAttribute('aria-label')))).toEqual(['Morning', 'Afternoon', 'Night', 'Cycle']);
     await expect(button('Cycle')).toHaveAttribute('aria-pressed', 'true');
-    for (const [name, hour] of [['Morning', 7], ['Evening', 18.85], ['Afternoon', 14]]) {
+    const fromHour = (a, b) => Math.min(Math.abs(a - b), 24 - Math.abs(a - b));       // midnight is both 0 and 24
+    for (const [name, hour] of [['Morning', 6.15], ['Night', 0], ['Afternoon', 14]]) {
       await button(name).click();
       await expect(button(name)).toHaveAttribute('aria-pressed', 'true');
       await expect(page.locator('#times [aria-pressed="true"]')).toHaveCount(1);
-      await expect.poll(async () => (await day(page)).hour, {timeout: 15_000}).toBeCloseTo(hour, 5);
+      await expect.poll(async () => fromHour((await day(page)).hour, hour), {timeout: 15_000}).toBeLessThan(1e-5);
     }
+    await button('Night').click();
+    await expect.poll(async () => (await day(page)).outside.stars, {timeout: 15_000}).toBeGreaterThan(0.95);
+    await button('Afternoon').click();
+    await expect.poll(async () => (await day(page)).hour, {timeout: 15_000}).toBeCloseTo(14, 5);
     await page.waitForTimeout(1500);
     expect((await day(page)).hour).toBeCloseTo(14, 5);
     await button('Cycle').click();

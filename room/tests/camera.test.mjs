@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {clampLook, dragLook, edgePan, EDGE} from '../src/look.js';
+import {clampLook, dragLook, edgePan, EDGE, nearestAngle} from '../src/look.js';
 import {handoffCamera} from '../src/handoff.js';
 import {easeInOutCubic, lerpPose, durations, FLIGHT_MS, FADE_MS} from '../src/flight.js';
 
@@ -78,6 +78,22 @@ test('easing endpoints', () => {
 test('poses interpolate componentwise', () => {
   const a = {position: [0, 0, 0], target: [0, 0, -1]}, b = {position: [2, 4, 6], target: [1, 1, 1]};
   assert.deepEqual(lerpPose(a, b, 0.5), {position: [1, 2, 3], target: [0.5, 0.5, 0]});
+});
+
+// The visitor turns all the way round: yaw is never clamped, and a Quick View turns the short way.
+test('yaw is unbounded when the limits say so', () => {
+  const round = {yawMin: -Infinity, yawMax: Infinity, pitchMin: 0, pitchMax: 0};
+  assert.deepEqual(clampLook({yaw: 50, pitch: 1}, round), {yaw: 50, pitch: 0});
+  near(dragLook({yaw: 0, pitch: 0}, -2000, 0, round).yaw, 10);
+});
+
+test('a turn to a heading takes the short way round, from any number of turns', () => {
+  const deg = d => d * Math.PI / 180;
+  near(nearestAngle(0, deg(350)), deg(-10));
+  near(nearestAngle(deg(170), deg(-170)), deg(190));
+  near(nearestAngle(deg(720 + 10), deg(-10)), deg(710));
+  near(nearestAngle(deg(-400), deg(36)), deg(-324));
+  near(nearestAngle(deg(30), deg(30)), deg(30));
 });
 
 test('reduced motion cuts', () => {

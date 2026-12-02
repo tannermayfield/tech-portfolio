@@ -26,7 +26,7 @@ test.describe('TV power', () => {
     const timing = await page.evaluate(() => window.__timing);
     expect(timing.on - timing.hover).toBeGreaterThanOrEqual(149);
     await expect.poll(async () => (await tv(page)).screen.image, {timeout: 10_000}).toBe(1);   // the warm-up finishes
-    await page.mouse.move(720, 450 + 300);                    // off the TV, clear of the edges
+    await page.mouse.move(720, 880);                          // the floor, off the TV (the bottom edge never turns the view)
     await expect.poll(async () => (await tv(page)).on, {timeout: 5000}).toBe(false);
     await expect.poll(async () => (await tv(page)).screen.sx, {timeout: 10_000}).toBe(0);      // collapsed to nothing
   });

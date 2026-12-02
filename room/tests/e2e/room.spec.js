@@ -1,7 +1,7 @@
 import {test, expect} from '@playwright/test';
 import {mode, look, openRoom, drag, screenPoint} from './helpers.js';
 
-const VIEW_PITCH = 4 * Math.PI / 180;                    // the fixed, slightly raised view (main.js LOOK_LIMITS)
+const VIEW_PITCH = -5 * Math.PI / 180;                   // the fixed view, a little below level (main.js LOOK_LIMITS)
 
 test.describe('picking', () => {
   test('hovering the TV names it', async ({page}) => {
@@ -50,7 +50,7 @@ test.describe('scene and loading', () => {
   test('resting the mouse near an edge turns the view that way', async ({page}) => {
     await openRoom(page);
     const start = await look(page);
-    expect(start.pitch).toBeCloseTo(VIEW_PITCH, 6);           // resting a little up from the TV
+    expect(start.pitch).toBeCloseTo(VIEW_PITCH, 6);           // resting a little below level
     await page.mouse.move(720, 450);                          // the middle holds still
     await page.waitForTimeout(600);
     expect(await look(page)).toEqual(start);
@@ -60,6 +60,11 @@ test.describe('scene and loading', () => {
     const held = await look(page);
     await page.waitForTimeout(600);
     expect(await look(page)).toEqual(held);
+    await page.mouse.move(720, 450);
+    await page.evaluate(() => window.__room.aim(-355));       // nearly all the way round already (a slow software frame turns only 50 ms' worth)
+    await page.mouse.move(1435, 450);                         // and on past a full turn: no stop
+    await expect.poll(async () => (await look(page)).yaw, {timeout: 20_000}).toBeLessThan(start.yaw - 2 * Math.PI - 0.05);
+    await page.mouse.move(720, 450);
     await page.mouse.move(720, 5);                            // top and bottom edges: no tilt, ever
     await page.waitForTimeout(1500);
     expect((await look(page)).pitch).toBeCloseTo(VIEW_PITCH, 6);

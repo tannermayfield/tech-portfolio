@@ -1,6 +1,6 @@
 // Boot: check WebGL, load the scene, then hand input to the room.
 import {initialState, reduce} from './state.js';
-import {clampLook, dragLook, edgePan} from './look.js';
+import {clampLook, dragLook, edgePan, nearestAngle} from './look.js';
 import {initialPower, powerStep, screenAt} from './power.js';
 import {createControls} from './controls3d.js';
 import {chooseDay, dayHour, localHour, startDay} from './daycycle.js';
@@ -8,16 +8,34 @@ import {wireTimes} from './times.js';
 import {blockZoom} from './nozoom.js';
 import {createScene} from './scene.js';
 import {tapAction, labelFor} from './picking.js';
-import {getObject, menuAreas, OBJECTS} from './objects.js';
+import {getObject, quickViews, OBJECTS} from './objects.js';
+import {easeInOutCubic} from './flight.js';
 import {Raycaster, Vector2} from 'three';
-import {createFlow, renderMenu} from './ui.js';
+import {createFlow, renderQuickView} from './ui.js';
 
 const $ = id => document.getElementById(id);
 const deg = d => (d * Math.PI) / 180;
-// Left and right only: there is nothing to see by tilting up to the ceiling or down to the floor.
-// The view rests a little up from the TV (VIEW_PITCH above the spawn's line of sight to it).
-const VIEW_PITCH = deg(4);
-export const LOOK_LIMITS = {yawMin: deg(-100), yawMax: deg(100), pitchMin: VIEW_PITCH, pitchMax: VIEW_PITCH};
+// The visitor stands in the middle of the room and turns all the way round, left or right; there is
+// nothing to see by tilting up to the ceiling or down to the floor. The view rests a little below level.
+const VIEW_PITCH = deg(-5);
+export const LOOK_LIMITS = {yawMin: -Infinity, yawMax: Infinity, pitchMin: VIEW_PITCH, pitchMax: VIEW_PITCH};
+
+// Quick View: turn, the short way round, to face one part of the room. Looking around takes over at once.
+const TURN_MS = 1000;
+let turning = 0;
+const stopTurn = () => { cancelAnimationFrame(turning); turning = 0; };
+function turnTo(yawDegrees) {
+  stopTurn();
+  const from = room.getLook(), to = nearestAngle(from.yaw, deg(yawDegrees)), start = performance.now();
+  const ms = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : TURN_MS * Math.min(1, 0.4 + Math.abs(to - from.yaw) / Math.PI);
+  const step = now => {
+    if (state.mode !== 'room') { turning = 0; return; }          // a flight to the TV owns the camera now
+    const t = ms ? Math.min(1, (now - start) / ms) : 1;
+    room.setLook({yaw: from.yaw + (to - from.yaw) * easeInOutCubic(t), pitch: from.pitch});
+    turning = t < 1 ? requestAnimationFrame(step) : 0;
+  };
+  step(start);
+}
 
 let state = initialState, room = null;
 const listeners = new Set();
@@ -50,7 +68,7 @@ function wireLook(stage) {
     if (!pointer || state.mode !== 'room') return;
     const look = room.getLook(), next = edgePan(look, {...pointer, w: innerWidth, h: innerHeight}, Math.min(now - then, 50), LOOK_LIMITS);
     then = now;
-    if (next !== look) room.setLook(next);
+    if (next !== look) { stopTurn(); room.setLook(next); }
     frame = requestAnimationFrame(tick);
   };
   const stop = () => { pointer = null; cancelAnimationFrame(frame); frame = 0; };
@@ -72,6 +90,7 @@ function wireLook(stage) {
     moved += Math.abs(dx) + Math.abs(dy);
     last = {x: event.clientX, y: event.clientY};
     if (moved > 6) stage.classList.add('dragging');
+    stopTurn();
     room.setLook(dragLook(room.getLook(), dx, dy, LOOK_LIMITS));
   });
   const end = () => { last = null; stage.classList.remove('dragging'); };
@@ -81,7 +100,7 @@ function wireLook(stage) {
 }
 
 // A whole day passes in 15 minutes, starting at the visitor's own time, or the visitor holds it at
-// morning, afternoon or evening. Wall-clock time, so it keeps going while the drawing is paused
+// morning, afternoon or night. Wall-clock time, so it keeps going while the drawing is paused
 // behind a full-window app. The clock on the wall always shows the visitor's own time.
 let day = startDay(12, 0), hourNow = 12;
 function wireDay() {
@@ -193,7 +212,7 @@ async function boot() {
   }
   if (contextLost) { dispatch({type: 'failed'}); return; }   // lost while loading: keep the notice
   addEventListener('resize', () => room.resize());
-  room.setLook(clampLook(room.getLook(), LOOK_LIMITS));   // start at the resting, slightly raised view
+  room.setLook(clampLook(room.getLook(), LOOK_LIMITS));   // start facing the TV, at the resting tilt
   lookInput = wireLook(stage);
   wirePicking(stage);
   wirePower();
@@ -202,7 +221,7 @@ async function boot() {
   room.onFrame(now => tvControls.tick(now));
   const flow = createFlow({room, dispatch, getState, onState, controls: tvControls});
   wireControls(stage, flow);
-  renderMenu($('menu'), menuAreas(OBJECTS), {onChoose: object => dispatch({type: 'focus', id: object.id})});
+  renderQuickView($('quick'), quickViews(OBJECTS), {onView: view => turnTo(view.yaw), onOpen: object => dispatch({type: 'focus', id: object.id})});
   await room.warmUp();
   if (contextLost) { dispatch({type: 'failed'}); return; }
   showOnly(null);
@@ -218,6 +237,11 @@ if (import.meta.env.DEV) {
     aim: (degrees, fov = 50) => { room.camera.fov = fov; room.camera.updateProjectionMatrix(); room.setLook({yaw: deg(degrees), pitch: fov < 40 ? 0 : VIEW_PITCH}); },
     plane: along => room.showPlane(along),
     projectBox: name => room?.projectBox(name),
+    // where a point given in Blender's coordinates (x, y, z up) lands on screen now
+    blenderPoint: ([x, y, z]) => {
+      const v = room.camera.position.clone().set(x, z, -y).project(room.camera);
+      return {x: (v.x + 1) / 2 * innerWidth, y: (1 - v.y) / 2 * innerHeight, front: v.z < 1, aspect: room.camera.aspect};
+    },
     frames: () => room?.frames(),
     tv: () => ({on: power.on, screen}),
     day: () => ({hour: hourNow, mode: day.mode, clock: room.clock(), outside: room.outside()}),

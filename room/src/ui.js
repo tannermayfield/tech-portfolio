@@ -236,39 +236,31 @@ export function createFlow({room, dispatch, getState, onState, controls = null})
     dispatch({type: 'focus', id: object.id, restore: true, instant: true});
   }
 
-  // Coming back to the room puts keyboard focus on the menu entry for that area.
+  // Coming back to the room puts keyboard focus on the Quick View for that part of the room.
   onState((state, prev, event) => {
     if (event.type === 'arrived' && state.mode === 'room' && prev.focusId) {
-      document.querySelector(`#menu [data-area="${getObject(prev.focusId)?.area}"] .area-toggle`)?.focus({preventScroll: true});
+      document.querySelector(`#quick [data-view="${getObject(prev.focusId)?.area}"]`)?.focus({preventScroll: true});
     }
   });
 
   return {openFromUrl, leave, send, inRoom: () => inRoom && getState().mode === 'app'};
 }
 
-// The area menu: one disclosure per area that has something to open, listing its objects.
-// Choosing one does exactly what clicking the object in the room does.
-export function renderMenu(nav, areas, {onChoose}) {
-  nav.replaceChildren();
-  for (const area of areas) {
-    const wrap = document.createElement('div');
-    wrap.className = 'area'; wrap.dataset.area = area.id;
-    const toggle = document.createElement('button');
-    toggle.type = 'button'; toggle.className = 'area-toggle chip'; toggle.textContent = area.label;
-    toggle.setAttribute('aria-expanded', 'false');
-    const list = document.createElement('ul');
-    list.id = `menu-${area.id}`; list.hidden = true;
-    toggle.setAttribute('aria-controls', list.id);
-    for (const object of area.objects) {
-      const item = document.createElement('li'), button = document.createElement('button');
-      button.type = 'button'; button.textContent = object.name; button.dataset.objectId = object.id;
-      button.addEventListener('click', () => { setOpen(false); onChoose(object); });
-      item.append(button); list.append(item);
+// Quick View: one button per part of the room, turning the view to face it. After each, for keyboard
+// and screen-reader visitors, a button for each thing there that opens (styles.css shows it only
+// while it has focus): choosing it does exactly what clicking the thing in the room does.
+export function renderQuickView(host, views, {onView, onOpen}) {
+  host.replaceChildren();
+  for (const view of views) {
+    const button = document.createElement('button');
+    button.type = 'button'; button.className = 'chip'; button.textContent = view.label; button.dataset.view = view.id;
+    button.addEventListener('click', () => onView(view));
+    host.append(button);
+    for (const object of view.objects) {
+      const open = document.createElement('button');
+      open.type = 'button'; open.className = 'chip open-object'; open.textContent = `Open ${object.name}`; open.dataset.objectId = object.id;
+      open.addEventListener('click', () => onOpen(object));
+      host.append(open);
     }
-    const setOpen = open => { toggle.setAttribute('aria-expanded', String(open)); list.hidden = !open; };
-    toggle.addEventListener('click', () => setOpen(list.hidden));
-    wrap.addEventListener('focusout', event => { if (!wrap.contains(event.relatedTarget)) setOpen(false); });
-    wrap.append(toggle, list);
-    nav.append(wrap);
   }
 }

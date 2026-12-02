@@ -40,12 +40,15 @@ test('stars only at night, warm light only around sunrise and sunset', () => {
   assert.ok(skyAt(12.5).warm < 0.05 && skyAt(0).warm < 0.05);
 });
 
-test('the sun sets over the sea, in the window as seen from where the visitor stands', () => {
-  const s = skyAt(18.9).sun;                               // unit vector: x right, y up, -z out of the back window
+// From the middle of the room the window (left wall) spans azimuths -57..-87 degrees: 0 is the TV wall, negative is left.
+const azimuthOf = v => Math.atan2(v[0], -v[2]) * 180 / Math.PI, elevationOf = v => Math.asin(v[1]) * 180 / Math.PI;
+
+test('the sun rises over the sea, in the window as seen from the middle of the room', () => {
+  const s = skyAt(6.1).sun;                                // unit vector: x right, y up, -z toward the TV wall
   near(Math.hypot(...s), 1, 1e-9);
-  const azimuth = Math.atan2(s[0], -s[2]) * 180 / Math.PI, elevation = Math.asin(s[1]) * 180 / Math.PI;
-  assert.ok(azimuth > -64 && azimuth < -46, `azimuth ${azimuth}`);
-  assert.ok(elevation > -6 && elevation < 8, `elevation ${elevation}`);
+  assert.ok(azimuthOf(s) > -82 && azimuthOf(s) < -62, `azimuth ${azimuthOf(s)}`);
+  assert.ok(elevationOf(s) > -6 && elevationOf(s) < 8, `elevation ${elevationOf(s)}`);
+  assert.ok(azimuthOf(skyAt(18.9).sun) > 0, 'it sets behind the house');
   assert.ok(skyAt(12.5).sun[1] > 0.7, 'high at noon');
   assert.ok(skyAt(0.5).sun[1] < -0.5, 'far below at midnight');
 });
@@ -57,24 +60,32 @@ test('a plane crosses now and then, and is otherwise out of sight', () => {
 });
 
 test('the visitor can hold the room at a time of day, or let it cycle again from there', () => {
-  assert.deepEqual(DAY_MODES, ['morning', 'afternoon', 'evening', 'cycle']);
+  assert.deepEqual(DAY_MODES, ['morning', 'afternoon', 'night', 'cycle']);
   let day = startDay(9, 1000);
   near(dayHour(day, 1000 + DAY_MS / 24), 10);                       // cycling: an hour every 37.5 s
-  day = chooseDay(day, 'evening', 1000);
+  day = chooseDay(day, 'afternoon', 1000);
   near(dayHour(day, 1000), 9);                                      // it glides there rather than jumping
-  assert.ok(dayHour(day, 2200) > 9 && dayHour(day, 2200) < HELD.evening);
-  near(dayHour(day, 5000), HELD.evening); near(dayHour(day, 5000 + DAY_MS), HELD.evening);      // and stays
+  assert.ok(dayHour(day, 2200) > 9 && dayHour(day, 2200) < HELD.afternoon);
+  near(dayHour(day, 5000), HELD.afternoon); near(dayHour(day, 5000 + DAY_MS), HELD.afternoon);      // and stays
   day = chooseDay(day, 'cycle', 6000);
-  near(dayHour(day, 6000), HELD.evening); near(dayHour(day, 6000 + DAY_MS / 24), HELD.evening + 1);
+  near(dayHour(day, 6000), HELD.afternoon); near(dayHour(day, 6000 + DAY_MS / 24), HELD.afternoon + 1);
+  near(dayHour(chooseDay(startDay(21, 0), 'night', 0, {instant: true}), 0), 0);      // night is midnight
   near(dayHour(chooseDay(startDay(23, 0), 'morning', 0, {instant: true}), 0), HELD.morning);
   const late = chooseDay(startDay(23, 0), 'morning', 0);            // the short way: on through midnight
   assert.ok(dayHour(late, 1200) >= 23 || dayHour(late, 1200) <= HELD.morning);
 });
 
 test('each held time looks like itself', () => {
-  assert.ok(skyAt(HELD.morning).warm > 0.2 && skyAt(HELD.morning).day > 0.5);
+  const morning = skyAt(HELD.morning), night = skyAt(HELD.night);
+  // morning: the sun half up out of the sea, in the window, warm light and the lamps still half on
+  assert.ok(morning.elevation > 0 && morning.elevation < 2, `sun at ${morning.elevation}°`);
+  assert.ok(azimuthOf(morning.sun) > -82 && azimuthOf(morning.sun) < -62, `sun azimuth ${azimuthOf(morning.sun)}`);
+  assert.ok(morning.warm > 0.7 && morning.lamps > 0.3, `warm ${morning.warm}, lamps ${morning.lamps}`);
   assert.ok(skyAt(HELD.afternoon).day > 0.95 && skyAt(HELD.afternoon).lamps === 0);
-  assert.ok(skyAt(HELD.evening).lamps > 0.3 && skyAt(HELD.evening).warm > 0.7);
+  // night: midnight, stars out, the moon up in the window
+  assert.equal(HELD.night, 0);
+  assert.ok(night.stars > 0.95 && night.lamps > 0.95 && night.day < 0.05);
+  assert.ok(elevationOf(night.moon) > 3 && azimuthOf(night.moon) > -82 && azimuthOf(night.moon) < -62, `moon ${azimuthOf(night.moon)}, ${elevationOf(night.moon)}`);
 });
 
 test('the wall clock reads the device', () => {

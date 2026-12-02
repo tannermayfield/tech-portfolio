@@ -7,6 +7,7 @@ import {planeAt, skyAt} from './daycycle.js';
 import {createFlyers} from './flyers.js';
 
 export const SEA_LEVEL = -1.9;                             // the house stands a little above the beach
+export const SHORE = 34;                                   // metres from the house out to the waterline: a wide beach
 const FAR = 900;
 
 const SKY = /* glsl */`
@@ -74,7 +75,7 @@ const SEA = /* glsl */`
   float ripple(vec2 p) { float t = uTime;
     return sin(p.x * .31 + p.y * .12 + t * 1.1) * .34 + sin(p.y * .42 - p.x * .10 + t * 1.35) * .28 + (noise(p * .75 + t * vec2(.5, .35)) - .5) * .8 + (noise(p * 2.3 - t * vec2(.6, .8)) - .5) * .32; }
   // metres past the waterline: one long beach, straight in front of the window's wall
-  float shoreAt(vec2 p) { return -p.x - 24. + (noise(p * .13) - .5) * 2.2; }
+  float shoreAt(vec2 p) { return -p.x - ${SHORE.toFixed(1)} + (noise(p * .13) - .5) * 2.2; }
   float swashAt(vec2 p) { return 1.5 * sin(uTime * .42 + noise(p * .09) * 5.) + .5 * sin(uTime * .77 + p.y * .2); }    // each wave runs up the sand and drains
   vec3 lightNow() { vec3 l = mix(vec3(.055, .075, .13), vec3(1.), uDay); return mix(l, vec3(1., .66, .46), uWarm * .7); }
   vec3 waterColour(vec2 p, float sea, vec3 V, float dist, vec3 tilt, vec3 light) {
@@ -93,7 +94,7 @@ const SEA = /* glsl */`
   vec3 haze(vec3 col, vec3 V, float dist) { return mix(col, skyBase(normalize(vec3(-V.x, .012, -V.z))), smoothstep(140., 860., dist)); }`;
 
 function createSurf(uniforms) {
-  const NX = 150, NZ = 130, X0 = -22, X1 = -96, Z0 = 16, Z1 = -124, pos = [], index = [];
+  const NX = 150, NZ = 130, X0 = 2 - SHORE, X1 = -72 - SHORE, Z0 = 16, Z1 = -124, pos = [], index = [];
   for (let j = 0; j <= NZ; j++) for (let i = 0; i <= NX; i++) pos.push(X0 + (X1 - X0) * (i / NX) ** 1.15, 0, Z0 + (Z1 - Z0) * (j / NZ));
   for (let j = 0; j < NZ; j++) for (let i = 0; i < NX; i++) { const a = j * (NX + 1) + i, b = a + NX + 1; index.push(a, a + 1, b + 1, a, b + 1, b); }
   const g = new BufferGeometry(); g.setAttribute('position', new Float32BufferAttribute(pos, 3)); g.setIndex(index);
@@ -142,7 +143,7 @@ function createSurf(uniforms) {
         float j = floor(aSeed.w * 3.), c = ceil(K - .5) + j, s = WAVE * (c + .5 - K), b = breaking(s, q, c), a = size(s, q, c);
         vA = b * smoothstep(6., 11., s) * smoothstep(.35, 1., a) * (1. - life) * smoothstep(0., .08, life) * .62;
         float up = (.7 + 1.9 * fract(aSeed.w * 17.)) * a;
-        vec3 p = vec3(-24. - s + a * 1.2 + life * (.2 + 1.3 * aSeed.y), a * .90 + up * life - 2.6 * life * life, q + (aSeed.z - .5) * 1.2);
+        vec3 p = vec3(-${SHORE.toFixed(1)} - s + a * 1.2 + life * (.2 + 1.3 * aSeed.y), a * .90 + up * life - 2.6 * life * life, q + (aSeed.z - .5) * 1.2);
         vec4 world = modelMatrix * vec4(p, 1.), mv = viewMatrix * world;
         gl_Position = vA < .02 ? vec4(2., 2., 2., 1.) : projectionMatrix * mv;
         gl_PointSize = uPx * (.045 + .15 * life * life) / -mv.z;
@@ -189,7 +190,7 @@ export function createBeach() {
   ground.position.y = SEA_LEVEL;
 
   let shownPlane = null;
-  const surf = createSurf(u), flyers = createFlyers(u), surfGroup = new Group();
+  const surf = createSurf(u), flyers = createFlyers(u, {shore: SHORE}), surfGroup = new Group();
   surfGroup.position.y = SEA_LEVEL; surfGroup.add(surf.water, surf.spray);
   group.add(sky, ground, surfGroup, flyers.group);
   sky.renderOrder = 10; ground.renderOrder = 9; surf.water.renderOrder = 9; surf.spray.renderOrder = 12;          // after the room, so only the windows' pixels cost anything

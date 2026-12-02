@@ -27,6 +27,9 @@ export const edgePan = (look, {x, y, w, h}, dtMs, limits, edge = EDGE) => {
   return clampLook({yaw: look.yaw - sx * edge.yawSpeed * dt, pitch: look.pitch - sy * edge.pitchSpeed * dt}, limits);
 };
 
+// The heading `to` (any number of turns away) that is closest to `from`, so a turn takes the short way round.
+export const nearestAngle = (from, to) => to + 2 * Math.PI * Math.round((from - to) / (2 * Math.PI));
+
 // "Grab the room": dragging right turns the view right (yaw decreases, as a camera
 // rotating about +Y), dragging down tips the view up.
 export const dragLook = (look, dx, dy, limits, sensitivity = 0.005) =>

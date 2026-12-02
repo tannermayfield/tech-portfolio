@@ -3,10 +3,12 @@
 Beach house, present day, with collected vintage pieces. Nothing here is interactive yet:
 no object carries an object_id, so the web app cannot pick it.
 
-Zones (Blender metres, the visitor stands at (0, -2) looking +Y):
-  back wall   palm tree in the corner | piano | TV with antennas | sideboard, radio, clock above | globe in the corner
-  left wall   window | drums, guitar | bed head, pin board; banners on the front wall beside the bed
-  right wall  projection screen (projector facing it) | server rack | L-shaped desk round the corner, framed awards
+Zones (Blender metres; the visitor stands in the middle of the room, (0, -0.55), and turns all the way round):
+  back wall   guitar in the corner | piano with the radio on it, About Me board above | TV, clock above | bookshelf | server rack in the corner
+  left wall   window, drums | bed between two nightstands
+  front wall  sports wall over the bed | coat stand | door | waste bin | L-shaped desk round the corner
+  right wall  framed awards over the desk | globe | projection screen, a beanbag facing it
+  middle      a sofa facing the TV, just behind the visitor
 """
 TEX = os.path.join(HERE, "textures", "world.topo.bathy.200408.3x5400x2700.jpg")
 ELEV = os.path.join(HERE, "textures", "gebco_08_rev_elev_5400x2700.jpg")
@@ -110,7 +112,10 @@ def words(name, text, size, mat, at, rot, depth=0.002):
 
 R90 = math.pi / 2
 ART = os.path.join(HERE, "art", "art_atlas.png")
-BED_Y = -2.665
+BED_W = 1.44                                        # a little wider than before; the drums still have room
+BED_Y = ROOM_Y[0] + .02 + .46 + .05 + .05 + BED_W / 2     # the left nightstand, a gap, then the bed's head board
+STAND_X = ROOM_X[0] + .015 + .21                     # nightstands: .42 deep against the left wall
+STANDS = {"L": BED_Y - BED_W / 2 - .10 - .23, "R": BED_Y + BED_W / 2 + .10 + .23}
 FACE_N = (R90, 0, math.pi)          # on the front wall, read from +Y
 FACE_S = (R90, 0, 0)                 # text/plates on the back wall, read from -Y
 FACE_E = (R90, 0, R90)               # on the left wall, read from +X
@@ -174,8 +179,8 @@ def table_frame(name, cell, w, h, x, y, top, facing, **kw):
 
 # ---- back wall --------------------------------------------------------------------------
 def clock():
-    """The room clock above the radio table. Face and case are baked; the hands are separate nodes."""
-    c = Vector((1.55, ROOM_Y[1] - 0.03, 1.94)); wood, cream, ink = M("teak", '#7a4a2a', .4), M("clockface", '#f3ead6', .6), M("ink", '#1d1a17', .5)
+    """The room clock above the TV. Face and case are baked; the hands are separate nodes."""
+    c = Vector((0.0, ROOM_Y[1] - 0.03, 2.06)); wood, cream, ink = M("teak", '#7a4a2a', .4), M("clockface", '#f3ead6', .6), M("ink", '#1d1a17', .5)
     rod("ClockCase", c + Vector((0, .03, 0)), c + Vector((0, -.03, 0)), .25, wood, seg=72)
     rod("ClockFace", c + Vector((0, -.028, 0)), c + Vector((0, -.033, 0)), .222, cream, seg=72)
     for i in range(60):
@@ -194,50 +199,61 @@ def clock():
     rod("ClockPin", c + Vector((0, -.033, 0)), c + Vector((0, -.052, 0)), .012, M("brass", '#b9975a', .3, 1.0), seg=24)
 
 
-def banners():
-    """Team colours and names in plain type, on the wall beside the bed. No logos. Read from the room: Braves, Cougars, Jazz."""
-    y = ROOM_Y[0] + 0.02
-    for x, name, sub, base, band, text in ((-1.95, "BRAVES", "ATLANTA", '#13274f', '#b5182f', '#f4efe4'),
-                                           (-2.50, "COUGARS", "BYU", '#0a2a5e', '#e9edf2', '#f4efe4'),
-                                           (-3.05, "JAZZ", "UTAH", '#2b1a55', '#e8a21c', '#f4efe4')):
-        w, h, z = .44, .88, 1.80
-        pts = [(-w / 2, h / 2), (-w / 2, -h / 2 + .10), (0, -h / 2), (w / 2, -h / 2 + .10), (w / 2, h / 2)]
-        plate("Banner" + name, pts, .008, M("felt" + name, base, .95), (x, y, z), FACE_N, .002)
-        B("BannerBand" + name, (x, y + .007, z + .25), (w, .006, .055), M("band" + name, band, .95), 0)
-        B("BannerBand2" + name, (x, y + .007, z - .155), (w, .006, .022), M("band" + name, band, .95), 0)
-        words("BannerSub" + name, sub, .055, M("btext", text, .9), (x, y + .009, z + .14), FACE_N)
-        words("BannerTxt" + name, name, .093 if len(name) < 7 else .074, M("btext", text, .9), (x, y + .009, z + .03), FACE_N)
-        rod("BannerRod" + name, (x - w / 2 - .03, y + .01, z + h / 2), (x + w / 2 + .03, y + .01, z + h / 2), .010, M("teak", '#7a4a2a', .4))
+def bookshelf():
+    """A tall, narrow open bookshelf where the radio table stood: books, a shell and a succulent."""
+    x, w, d, h, t = 1.62, .62, .30, 1.84, .022; y = ROOM_Y[1] - .005 - d / 2
+    wood, back = M("shelfoak", '#8f6544', .45), M("shelfback", '#6b4a31', .6)
+    for s in (-1, 1): B(f"ShelfSide{s}", (x + s * (w / 2 - t / 2), y, h / 2), (t, d, h), wood, .003)
+    B("ShelfTop", (x, y, h - t / 2), (w, d, t), wood, .003)
+    B("ShelfBack", (x, y + d / 2 - .006, h / 2), (w - 2 * t, .012, h - .01), back, 0)
+    B("ShelfKick", (x, y - d / 2 + .02, .04), (w - 2 * t, .018, .08), wood, .002)
+    tops = [.10, .445, .79, 1.135, 1.48, h - t]                     # each board's top, and the shelf's ceiling
+    for i, z in enumerate(tops[:-1]): B(f"ShelfBoard{i}", (x, y, z - t / 2), (w - 2 * t, d - .014, t), wood, .002)
+    seed = [7]
+    def rnd():                                                   # repeatable, so a re-run lays the same books
+        seed[0] = (seed[0] * 1103515245 + 12345) % 2147483648; return seed[0] / 2147483648
+    inks = ('#2f4a57', '#7a3b2e', '#c9a66b', '#3d5a40', '#8c6d4f', '#d8cdb8', '#1f3a4d', '#a2523a', '#5b6b73', '#e0b45a', '#6b4a63', '#2a2a2a', '#9fb4a8')
+    front, inner = y - d / 2 + .012, w - 2 * t - .01
+    for i, (z0, z1) in enumerate(zip(tops, tops[1:])):
+        room_, at, k = z1 - z0 - t, x - inner / 2, 0
+        stop = x + inner / 2 - (.17 if i in (1, 4) else 0)            # two shelves keep a little space for things
+        while True:
+            th, hh, dd, ink = .022 + rnd() * .028, room_ * (.62 + rnd() * .28), .15 + rnd() * .07, inks[int(rnd() * len(inks))]
+            if at + th > stop: break
+            B(f"Book{i}_{k}", (at + th / 2, front + dd / 2, z0 + hh / 2), (th, dd, hh), M("book" + ink, ink, .7), .0015)
+            at += th + .0015; k += 1
+            if i == 2 and k == 6: break                                    # a short row, then a stack lying down
+        if i == 2:
+            zz = z0
+            for j in range(4):
+                tw, tt, ink = .20 - j * .015, .028 + rnd() * .012, inks[(j * 5 + 2) % len(inks)]
+                B(f"BookFlat{j}", (x + inner / 2 - .12 + (rnd() - .5) * .012, front + .085, zz + tt / 2), (tw, .16, tt), M("book" + ink, ink, .7), .0015)
+                zz += tt + .001
+        if i == 1:                                                         # a shell
+            ball("ShelfShell", (x + inner / 2 - .08, front + .07, z0 + .035), .05, M("shell", '#efe2cf', .45), (1.25, 1.0, .65), (0, 0, .5))
+            for j in range(6): rod(f"ShellRib{j}", (x + inner / 2 - .08 - .055 + j * .022, front + .025, z0 + .012), (x + inner / 2 - .08, front + .115, z0 + .06), .0035, M("shellrib", '#e3cdb0', .5), seg=6)
+        if i == 4:                                                         # a succulent in a little pot
+            px = x + inner / 2 - .085
+            lathe("SucculentPot", (px, front + .08, z0), [(0, 0), (.045, 0), (.058, .085), (.062, .09), (.052, .09), (0, .08)], M("terracotta", '#c0714b', .8), 32)
+            for j in range(9):
+                a = j * 2.4; r = .02 + .004 * j
+                ball(f"Succulent{j}", (px + r * math.cos(a), front + .08 + r * math.sin(a), z0 + .10 + .006 * (9 - j)), .022, M("succulent", '#6f9a74', .6), (1.0, .55, .45), (0, .9, a))
 
 
-def sideboard():
-    walnut, brass, x, y, w = M("walnut", '#6a4128', .38), M("brass", '#b9975a', .3, 1.0), 1.55, ROOM_Y[1] - .25, 1.10
-    B("Sideboard", (x, y, .46), (w, .40, .46), walnut, .012)
-    for k in (-1, 1):
-        B(f"SideDoor{k}", (x + k * w * .243, y - .204, .46), (w * .47, .016, .40), M("walnut2", '#7d5033', .4), .006)
-        rod(f"SideKnob{k}", (x + k * .05, y - .212, .46), (x + k * .05, y - .235, .46), .013, brass)
-    for sx in (-1, 1):
-        for sy in (-1, 1): rod(f"SideLeg{sx}{sy}", (x + sx * .45, y + sy * .14, .24), (x + sx * .51, y + sy * .165, 0), .022, walnut, .012)
-    top = .69
-    # vintage tabletop radio
-    rx = x - .28
+def radio(rx, y, top):
+    """The vintage tabletop radio, on the piano's right end."""
+    brass = M("brass", '#b9975a', .3, 1.0)
     B("RadioBody", (rx, y, top + .15), (.44, .22, .30), M("walnut", '#6a4128', .38), .05)
     B("RadioFace", (rx - .08, y - .109, top + .15), (.22, .012, .22), M("grille", '#c9b48a', .95), .01)
     for k in range(7): rod(f"RadioSlat{k}", (rx - .18, y - .118, top + .07 + k * .027), (rx + .02, y - .118, top + .07 + k * .027), .0035, M("walnut2", '#7d5033', .4), seg=8)
     rod("RadioDial", (rx + .125, y - .108, top + .2), (rx + .125, y - .120, top + .2), .055, M("clockface", '#f3ead6', .6), seg=40)
     ring("RadioDialRing", (rx + .125, y - .120, top + .2), .055, .006, brass, (R90, 0, 0))
     for k in (-1, 1): rod(f"RadioKnob{k}", (rx + .125 + k * .04, y - .108, top + .085), (rx + .125 + k * .04, y - .135, top + .085), .018, M("bakelite", '#33241a', .3), seg=24)
-    # a small vase and a family photograph
-    vx = x + .09
-    lathe("Vase", (vx, y + .03, top), [(.0, 0), (.05, 0), (.072, .07), (.052, .15), (.028, .19), (.036, .22)], M("seaglass", '#8fb9b1', .25, coat=.5))
-    for i in range(9):
-        a = i * 2.4; rod(f"Reed{i}", (vx, y + .03, top + .18), (vx + .07 * math.cos(a), y + .03 + .05 * math.sin(a), top + .40 + .04 * (i % 3)), .003, M("reed", '#c8ad78', .9), seg=6)
-    table_frame("RadioPhoto", PHOTO_RADIO, .177, .236, x + .33, y - .04, top, -100, colour='#8a5a34')
 
 
 def rack():
     """Server rack: data pipelines on top, application databases below, each title above its drawers."""
-    x, y, w, d, h = 3.27, -.84, .62, .62, 1.96; steel, dark = M("racksteel", '#23282d', .45, .6), M("rackdark", '#14171a', .5)
+    x, y, w, d, h = 3.27, ROOM_Y[1] - .34, .62, .62, 1.96; steel, dark = M("racksteel", '#23282d', .45, .6), M("rackdark", '#14171a', .5)
     def build():
         B("RackBack", (x, y + d / 2 - .016, h / 2), (w - .062, .03, h - .124), dark)
         for s in (-1, 1): B(f"RackSide{s}", (x + s * (w / 2 - .015), y, h / 2), (.03, d, h - .122), steel, .003)
@@ -290,11 +306,15 @@ def guitar():
         for s in (-1, 1): rod(f"GStand{s}", (x - .10, y, .52), (x + .18, y + s * .18, 0), .012, M("racksteel", '#23282d', .45, .6))
         rod("GStandBack", (x - .10, y, .52), (x - .22, y, 0), .012, M("racksteel", '#23282d', .45, .6))
         rod("GStandRest", (x + .05, y - .14, .24), (x + .05, y + .14, .24), .014, dark)
-    placed(spot(-3.14, -1.42, 0, math.radians(52), (x, y)), build)      # turned toward the TV
+    placed(spot(-3.30, 1.99, 0, math.radians(-40), (x, y)), build)      # in the back corner, facing out into the room
+
+
+PIANO_X = -2.10                                       # the upright's centre, against the back wall: the guitar has the corner
 
 
 def piano():
-    x, y, w = -3.60 + .31, -1.55, 1.46; black, ivory, wood = M("pianoblack", '#17120f', .18, coat=.8), M("ivory", '#f4efe2', .35), M("piano", '#4a2b1b', .24, coat=.7)
+    # a satin finish: it shouldn't mirror the room
+    x, y, w = -3.60 + .31, -1.55, 1.46; black, ivory, wood = M("pianoblackmatt", '#17120f', .45, coat=.10), M("ivory", '#f4efe2', .35), M("pianomatt", '#4a2b1b', .60)
     brass = M("brass", '#b9975a', .3, 1.0)
     def build():
         B("PianoBody", (x - .06, y, .60), (.44, w, 1.20), wood, .012)
@@ -324,48 +344,68 @@ def piano():
             B(f"PedalSlot{k}", (x + .1795, y + k * .085, .062), (.003, .040, .042), black, 0)
             rod(f"PedalArm{k}", (x + .17, y + k * .085, .060), (x + .245, y + k * .085, .050), .009, brass, seg=16)
             B(f"Pedal{k}", (x + .272, y + k * .085, .046), (.085, .046, .012), brass, .006, (0, .10, 0)); rod(f"PedalTip{k}", (x + .312, y + k * .085, .036), (x + .312, y + k * .085, .048), .023, brass, seg=28)
-        bx = x + .82
+        bx = x + .30                                   # the bench is pushed in, its seat under the keys
         B("BenchTop", (bx, y, .50), (.36, .74, .07), M("leather", '#5b3622', .5), .018)
         for sx in (-1, 1):
             for sy in (-1, 1): rod(f"BenchLeg{sx}{sy}", (bx + sx * .14, y + sy * .31, .47), (bx + sx * .15, y + sy * .33, 0), .022, wood, .016)
-    placed(spot(-1.72, ROOM_Y[1] - .31, 0, -R90, (x, y)), build)         # against the back wall, left of the TV
+    placed(spot(PIANO_X, ROOM_Y[1] - .31, 0, -R90, (x, y)), build)         # against the back wall, left of the TV
+    radio(PIANO_X + .48, ROOM_Y[1] - .20, 1.23)                            # on the lid, at its right end
 
 
-def pinboard():
-    x, y, z, k = -3.60, BED_Y, 1.83, 1.22; frame_ = M("teak", '#7a4a2a', .4)
-    B("PinFrame", (x + .018, y, z), (.036, 1.24 * k, .82 * k), frame_, .008); B("PinCork", (x + .034, y, z), (.012, 1.24 * k - .08, .82 * k - .08), M("cork", '#c69a66', .98), 0)
-    notes = ((-.40, .18, '#f5d76e', .06), (-.18, .20, '#8fd0c7', -.05), (.06, .16, '#f2a38c', .04), (.32, .20, '#f5d76e', -.07), (-.36, -.08, '#f2a38c', -.04),
-             (-.10, -.10, '#f7f2e6', .05), (.14, -.07, '#8fd0c7', .03), (.40, -.10, '#f7f2e6', -.05), (-.24, -.27, '#8fd0c7', .07), (.26, -.28, '#f5d76e', .02))
-    for i, (dy, dz, c, a) in enumerate(notes):
-        B(f"Note{i}", (x + .043, y + dy * k, z + dz * k), (.003, .15, .15), M("note" + c, c, .9), 0, (a, 0, 0))
-        ball(f"Pin{i}", (x + .050, y + dy * k, z + dz * k + .058), .010, M("pin%d" % (i % 3), ('#b5182f', '#13274f', '#e8a21c')[i % 3], .3))
+def corkboard():
+    """The pin board above the piano, to become an About Me board."""
+    x, y, z, W, H = PIANO_X, ROOM_Y[1], 2.04, 1.30, .86; teak, ink = M("teak", '#7a4a2a', .4), M("ink", '#1d1a17', .5)
+    B("PinFrame", (x, y - .018, z), (W, .036, H), teak, .008); B("PinCork", (x, y - .034, z), (W - .08, .012, H - .08), M("cork", '#c69a66', .98), 0)
+    B("PinHeader", (x, y - .0415, z + .30), (.46, .003, .11), M("note#f7f2e6", '#f7f2e6', .9), 0)
+    words("PinHeaderT", "ABOUT ME", .058, ink, (x, y - .0435, z + .296), FACE_S, .0006)
+    for s in (-1, 1): ball(f"PinHead{s}", (x + s * .20, y - .049, z + .335), .010, M("pin0", '#b5182f', .3))
+    notes = ((-.46, .10, '#f5d76e', .06), (-.19, .12, '#8fd0c7', -.05), (.19, .11, '#f2a38c', .04), (.46, .10, '#f5d76e', -.07), (-.38, -.14, '#f2a38c', -.04),
+             (-.10, -.12, '#f7f2e6', .05), (.14, -.15, '#8fd0c7', .03), (.42, -.13, '#f7f2e6', -.05), (-.24, -.31, '#8fd0c7', .07), (.28, -.31, '#f5d76e', .02))
+    for i, (dx, dz, c, a) in enumerate(notes):
+        B(f"Note{i}", (x + dx, y - .041, z + dz), (.15, .003, .15), M("note" + c, c, .9), 0, (0, a, 0))
+        ball(f"Pin{i}", (x + dx, y - .049, z + dz + .058), .010, M("pin%d" % (i % 3), ('#b5182f', '#13274f', '#e8a21c')[i % 3], .3))
 
 
 # ---- right wall -------------------------------------------------------------------------
 def screen():
-    x, y, w, h, z = 3.57, .86, 1.70, .96, 1.64
+    x, y, w, h, z = 3.57, .645, 1.70, .96, 1.64
     rod("ScreenCase", (x - .03, y - w / 2 - .07, z + h / 2 + .10), (x - .03, y + w / 2 + .07, z + h / 2 + .10), .045, M("whitemetal", '#eceae4', .4), seg=28)
     B("ScreenBlack", (x, y, z), (.006, w, h + .16), M("screenblack", '#15171a', .9), 0)
     B("ScreenWhite", (x - .005, y, z), (.006, w - .08, h), M("screenwhite", '#f2f1ec', .85), 0)
     rod("ScreenBar", (x - .004, y - w / 2 - .02, z - h / 2 - .09), (x - .004, y + w / 2 + .02, z - h / 2 - .09), .015, M("screenblack", '#15171a', .9))
 
 
-def projector():
-    """Tape projector on a rolling cart in front of the radio table, facing the screen."""
-    x, y, steel, dark, brass = 1.72, .86, M("projgrey", '#8d8f86', .4, .4), M("rackdark", '#14171a', .5), M("brass", '#b9975a', .3, 1.0)
-    for z in (.18, .72): B(f"Cart{z}", (x, y, z), (.58, .44, .028), M("walnut", '#6a4128', .38), .006)
-    for sx in (-1, 1):
-        for sy in (-1, 1):
-            rod(f"CartLeg{sx}{sy}", (x + sx * .26, y + sy * .19, .74), (x + sx * .26, y + sy * .19, .07), .012, M("racksteel", '#23282d', .45, .6))
-            rod(f"CartWheel{sx}{sy}", (x + sx * .26, y + sy * .19 - .012, .035), (x + sx * .26, y + sy * .19 + .012, .035), .035, dark, seg=24)
-    B("ProjBody", (x - .02, y, .85), (.42, .26, .22), steel, .03)
-    B("ProjBand", (x - .02, y, .80), (.425, .265, .03), M("teal", '#1f6f78', .4), .004)
-    rod("ProjLens", (x + .18, y, .87), (x + .33, y, .89), .052, dark, seg=36); rod("ProjGlass", (x + .325, y, .889), (x + .333, y, .890), .042, M("lensglass", '#9fd3e6', .08, coat=1.0, emit=.6), seg=36)
-    B("ProjSlot", (x - .06, y - .131, .88), (.22, .010, .050), dark, .004); B("ProjTape", (x - .06, y - .150, .88), (.19, .05, .030), M("bakelite", '#33241a', .3), .004)
-    for k in (-1, 1):
-        c = Vector((x - .04 + k * .12, y + .02, 1.09)); ring(f"Reel{k}", c, .105, .010, brass, (R90, 0, 0), 48)
-        rod(f"ReelHub{k}", c + Vector((0, -.014, 0)), c + Vector((0, .014, 0)), .026, dark, seg=24)
-        for j in range(5): a = 2 * math.pi * j / 5; rod(f"ReelSpoke{k}{j}", c, c + Vector((math.cos(a) * .10, 0, math.sin(a) * .10)), .006, brass, seg=8)
+def beanbag():
+    """A slouchy beanbag where the projector stood, turned toward the screen."""
+    c, mat, U, V = Vector((2.02, .64, 0)), M("beanbag", '#b8643f', .9), 48, 24
+    def at(j, i):
+        th, ph = math.pi * j / V, 2 * math.pi * i / U
+        x, y, z = math.sin(th) * math.cos(ph), math.sin(th) * math.sin(ph), math.cos(th)
+        h = (z + 1) / 2                                                   # 0 underneath, 1 on top
+        wide = 1 + .14 * (1 - h) ** 2 + .016 * math.sin(6 * ph + 4 * th) * math.sin(th)
+        back = max(0., -x) ** 1.5                                         # the back rises like a chair's
+        top = .34 + .42 * back - .06 * max(0., x)
+        seat = .18 * math.exp(-((x - .10) ** 2 / .14 + y * y / .28)) * max(0., z)
+        crease = .012 * math.sin(9 * ph) * max(0., z) * (1 - max(0., z))   # puckered where the panels meet
+        return c + Vector((.50 * x * wide, .50 * y * wide, max(0., top * h ** 1.6 - seat + crease)))
+    bm = bmesh.new(); topv, botv = bm.verts.new(at(0, 0)), bm.verts.new(at(V, 0))
+    g = [[bm.verts.new(at(j, i)) for i in range(U)] for j in range(1, V)]
+    for i in range(U):
+        k = (i + 1) % U
+        bm.faces.new((topv, g[0][i], g[0][k])); bm.faces.new((botv, g[-1][k], g[-1][i]))
+        for q, n in zip(g, g[1:]): bm.faces.new((q[i], n[i], n[k], q[k]))
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    add("Beanbag", bm, mat, smooth=True)
+
+
+def waste_bin():
+    """A brushed-steel waste bin between the desk and the door, with a crumpled note or two."""
+    x, y = 1.40, ROOM_Y[0] + .23; steel, paper = M("binsteel", '#b9bdbf', .3, 1.0), M("paper", '#f6f1e4', .9)
+    lathe("Bin", (x, y, 0), [(0, .003), (.118, .003), (.124, 0), (.152, .405), (.157, .412), (.153, .420), (.147, .413), (.142, .404), (.114, .012), (0, .012)], steel, 48)
+    for k, (dx, dy, z, r) in enumerate(((.035, -.02, .390, .046), (-.045, .035, .372, .040))):
+        ob = ball(f"BinPaper{k}", (x + dx, y + dy, z), r, paper)
+        for i, v in enumerate(ob.data.vertices):
+            h = math.sin((i + 7 * k) * 12.9898) * 43758.5453; v.co *= .80 + .32 * (h - math.floor(h))
 
 
 def certificates():
@@ -427,8 +467,7 @@ def desk():
     placed(spot(k0.x, k0.y, top + th / 2, math.radians(135 + 90)), keys)
     lathe("Mug", (3.28, -2.24, top + th / 2), [(0, 0), (.038, 0), (.040, .09), (.036, .09), (.034, .008), (0, .008)], M("mug", '#e07a4b', .4))
     B("Tower", (2.20, -3.16, .25), (.20, .42, .44), white, .014); B("TowerGlass", (2.303, -3.16, .25), (.004, .36, .38), black, .001)
-    # left of the left monitor: a photograph. At the right end: a lamp and another, both facing the chair
-    table_frame("DeskPhotoL", PHOTO_DESK_LEFT, .192, .256, 3.26, -1.60, top + th / 2, 191, colour='#17191c')
+    # at the right end: a lamp and a photograph, both facing the chair
     table_frame("DeskPhotoR", PHOTO_DESK_RIGHT, .165, .220, 2.26, -3.13, top + th / 2, 88, colour='#8a5a34')
     lx, ly, lz = 1.90, -3.18, top + th / 2
     rod("LampBase", (lx, ly, lz), (lx, ly, lz + .022), .080, M("marble", '#ece8e0', .25, coat=.5), seg=48); rod("LampStem", (lx, ly, lz + .02), (lx, ly, lz + .34), .0085, brass); ball("LampKnob", (lx, ly, lz + .045), .020, brass)
@@ -443,7 +482,7 @@ def desk():
     placed(spot(2.40, -2.20, 0, math.radians(-45)), chair)
 
 
-# ---- globe, palm, surfboard, drums ----------------------------------------------------
+# ---- globe, bed, drums ----------------------------------------------------
 def globe_map():
     """Paint the globe from NASA's Blue Marble and elevation maps: tinted by height like a
     school relief globe, with a graticule. Returns (image path, height array, north up)."""
@@ -479,7 +518,7 @@ def globe_map():
 
 def globe():
     """PolyBot's big floor globe: raised relief, matt finish, in a four-legged walnut stand."""
-    c, r = Vector((3.07, 1.75, .78)), .345
+    c, r = Vector((3.07, -.80, .78)), .345
     path, height = globe_map(); H, W = height.shape
     m, nt, b = new_mat("F_GlobeMap")
     uvn = nt.nodes.new('ShaderNodeUVMap'); uvn.uv_map = "Map"
@@ -503,7 +542,7 @@ def globe():
             f = bm.faces.new([g[a][k] for a, k in q])
             for loop, (a, k) in zip(f.loops, q): loop[uv].uv = (k / U, 1 - a / V)
     ob = add("GlobeBall", bm, m, smooth=True, at=c)
-    ob.rotation_euler = (math.radians(12), 0, math.radians(-190))               # Americas toward the visitor
+    ob.rotation_euler = (math.radians(12), 0, math.radians(-245))               # Americas toward the middle of the room
     walnut, brass = M("walnut", '#6a4128', .38), M("brass", '#b9975a', .3, 1.0)
     ring("GlobeMeridian", c, r + .034, .010, brass, (R90, 0, math.radians(20)))
     ring("GlobeHorizon", c, r + .068, .030, walnut); ring("GlobeHorizonInlay", c + Vector((0, 0, .029)), r + .068, .006, brass)
@@ -514,41 +553,31 @@ def globe():
     ball("GlobeFinial", (c.x, c.y, .20), .04, brass)
 
 
-def palm_tree():
-    """An indoor palm between the windows, kept clear of both walls and the ceiling."""
-    x, y = -2.98, 1.70
-    lathe("PalmPot", (x, y, 0), [(0, 0), (.155, 0), (.215, .36), (.20, .385), (.185, .36), (0, .35)], M("basketA", '#b98f5c', .95), 48)
-    bark, leaf = M("bark", '#8a6b4a', .95), M("palm", '#3f7a49', .6)
-    pts = [Vector((x + .05 * math.sin(i / 14 * 2.4), y - .10 * (i / 14) ** 1.6, .34 + 1.70 * i / 14)) for i in range(15)]
-    for i, (p, q) in enumerate(zip(pts, pts[1:])): rod(f"PalmTrunk{i}", p, q + (q - p) * .12, .060 - .0012 * i, bark, .050 - .0012 * i, 24)
-    crown = pts[-1]; ball("PalmHeart", crown, .058, M("palmheart", '#6d7a3f', .8), (1, 1, 1.3))
-    for k in range(13):
-        a, lift = k * 2.39996, .30 + .70 * ((k * .618) % 1)
-        d = Vector((math.cos(a), math.sin(a), 0)); side = Vector((-d.y, d.x, 0))
-        room = min([(crown.x + 3.46) / -d.x if d.x < -.05 else 9, (2.14 - crown.y) / d.y if d.y > .05 else 9])
-        L = min(.92, max(.30, room - .10))
-        stem = lambda t: crown + d * L * (t - .10 * t * t) + Vector((0, 0, L * (lift * 1.15 * t - (.35 + .75 * lift) * t * t)))
-        bm = bmesh.new()
-        def sliver(p, q, w, up):
-            n = (q - p).cross(Vector((0, 0, 1)))
-            n = n.normalized() * w if n.length > 1e-6 else side * w
-            v = [bm.verts.new(p + n), bm.verts.new(p - n), bm.verts.new(p + Vector((0, 0, up))), bm.verts.new(q)]
-            for f in ((0, 1, 2), (0, 3, 1), (1, 3, 2), (2, 3, 0)): bm.faces.new([v[z] for z in f])
-        for j in range(16): sliver(stem(j / 16), stem((j + 1.25) / 16), .0065 * (1 - .6 * j / 16), .007)
-        for j in range(3, 23):
-            t = j / 23; p = stem(t); tan = (stem(min(1, t + .03)) - p).normalized(); ln = .25 * L * (math.sin(math.pi * (.14 + .80 * t)) + .12)
-            for s in (-1, 1):
-                q = p + (side * s * .82 + tan * .58).normalized() * ln - Vector((0, 0, ln * .34))
-                q.x = max(q.x, -3.53); q.y = min(q.y, 2.23)
-                sliver(p, q, .0105, .004)
-        bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
-        add(f"PalmFrond{k}", bm, leaf)
+def pillow(name, c, sx, sy, h, rot, mat):
+    """A plump pillow: sx by sy, h thick (local Z), pinched at the corners."""
+    bm = bmesh.new(); n = 20; tops = {}
+    for side in (1, -1):
+        g = []
+        for i in range(n + 1):
+            row = []
+            for j in range(n + 1):
+                u, v = 2 * i / n - 1, 2 * j / n - 1; edge = i in (0, n) or j in (0, n)
+                if edge and (i, j) in tops: row.append(tops[(i, j)]); continue
+                pinch = 1 - .07 * (u * u) * (v * v) * 1.6; t = max(0, (1 - u ** 4) * (1 - v ** 4)) ** .5
+                vert = bm.verts.new((u * sx / 2 * pinch * (1 - .04 * v * v), v * sy / 2 * pinch * (1 - .04 * u * u), side * h / 2 * t))
+                if edge: tops[(i, j)] = vert
+                row.append(vert)
+            g.append(row)
+        for i in range(n):
+            for j in range(n):
+                q = (g[i][j], g[i + 1][j], g[i + 1][j + 1], g[i][j + 1]); bm.faces.new(q if side > 0 else tuple(reversed(q)))
+    add(name, bm, mat, smooth=True, at=c, rot=rot)
 
 
 def bed():
-    """Along the front-left corner: pillows under the pin board, one long side against the front wall."""
+    """Head against the left wall, between two nightstands; a little off the front wall."""
     oak, linen, white, teal = M("bedoak", '#8a5d3b', .45), M("linen", '#e9e2d2', .95), M("sheetwhite", '#f7f4ec', .95), M("throw", '#2f7d80', .95)
-    x0, x1, w, top = -3.50, -1.52, 1.36, .56; cx, y = (x0 + x1) / 2, BED_Y
+    x0, x1, w, top = -3.50, -1.52, BED_W, .56; cx, y = (x0 + x1) / 2, BED_Y
     B("BedBase", (cx, y, .235), (x1 - x0 + .06, w + .06, .15), oak, .012); B("BedHead", (x0 - .055, y, .60), (.055, w + .10, .98), oak, .014)
     for k in (-1, 0, 1): B(f"BedHeadPanel{k}", (x0 - .025, y + k * w * .335, .78), (.012, w * .30, .48), M("bedoak2", '#9b6b46', .45), .006)
     B("BedFoot", (x1 + .05, y, .29), (.045, w + .08, .30), oak, .012)
@@ -574,35 +603,46 @@ def bed():
         ob = add(name, bm, mat, smooth=True)
         mod = ob.modifiers.new("Thick", 'SOLIDIFY'); mod.thickness = .016; mod.offset = -1
     cover("Duvet", x0 + .66, x1 + .012, linen, .030, .20); cover("DuvetFold", x0 + .54, x0 + .86, white, .046, .16, 12, 56, .004); cover("Throw", x1 - .56, x1 - .16, teal, .052, .24, 18, 56, .005)
-    def pillow(name, c, sx, sy, h, rot, mat):
-        bm = bmesh.new(); n = 20; tops = {}
-        for side in (1, -1):
-            g = []
-            for i in range(n + 1):
-                row = []
-                for j in range(n + 1):
-                    u, v = 2 * i / n - 1, 2 * j / n - 1; edge = i in (0, n) or j in (0, n)
-                    if edge and (i, j) in tops: row.append(tops[(i, j)]); continue
-                    pinch = 1 - .07 * (u * u) * (v * v) * 1.6; t = max(0, (1 - u ** 4) * (1 - v ** 4)) ** .5
-                    vert = bm.verts.new((u * sx / 2 * pinch * (1 - .04 * v * v), v * sy / 2 * pinch * (1 - .04 * u * u), side * h / 2 * t))
-                    if edge: tops[(i, j)] = vert
-                    row.append(vert)
-                g.append(row)
-            for i in range(n):
-                for j in range(n):
-                    q = (g[i][j], g[i + 1][j], g[i + 1][j + 1], g[i][j + 1]); bm.faces.new(q if side > 0 else tuple(reversed(q)))
-        add(name, bm, mat, smooth=True, at=c, rot=rot)
     for s in (-1, 1):
-        pillow(f"Pillow{s}", (x0 + .20, y + s * .33, top + .115), .44, .62, .19, (0, math.radians(38), s * .04), white)
-        pillow(f"PillowFront{s}", (x0 + .40, y + s * .31, top + .115), .40, .58, .17, (0, math.radians(30), -s * .05), linen)
+        pillow(f"Pillow{s}", (x0 + .20, y + s * .35, top + .115), .44, .62, .19, (0, math.radians(38), s * .04), white)
+        pillow(f"PillowFront{s}", (x0 + .40, y + s * .33, top + .115), .40, .58, .17, (0, math.radians(30), -s * .05), linen)
     pillow("Cushion", (x0 + .58, y + .02, top + .13), .30, .46, .14, (0, math.radians(34), 0), teal)
 
 
+def table_lamp(tag, x, y, top):
+    """A sea-glass lamp with a linen drum shade (its bulb and shade glow at night)."""
+    brass = M("brass", '#b9975a', .3, 1.0)
+    lathe(f"Lamp{tag}Base", (x, y, top), [(0, 0), (.060, 0), (.068, .02), (.078, .08), (.074, .15), (.052, .20), (.020, .235), (.016, .245), (0, .245)], M("seaglass", '#8fb9b1', .25, coat=.5), 48)
+    rod(f"Lamp{tag}Stem", (x, y, top + .24), (x, y, top + .36), .006, brass, seg=12)
+    lathe(f"Lamp{tag}Shade", (x, y, top + .25), [(.125, 0), (.100, .19), (.098, .19), (.122, 0)], M("lampshade", '#f1e6cf', .9), 56)
+    ball(f"Lamp{tag}Bulb", (x, y, top + .33), .030, M("bulb", '#ffe6bd', .4, emit=1.2))
+    ball(f"Lamp{tag}Finial", (x, y, top + .452), .012, brass)
+
+
+def nightstands():
+    """A walnut nightstand each side of the bed: a lamp in its back corner and a photograph in front of it.
+    Left (by the front wall): Tanner and his wife. Right (toward the drums): Tanner and his siblings."""
+    oak, oak2, brass, top = M("bedoak", '#8a5d3b', .45), M("bedoak2", '#9b6b46', .45), M("brass", '#b9975a', .3, 1.0), .57
+    for tag, out, photo, size, facing in (("L", -1, PHOTO_DESK_LEFT, (.192, .256), 37), ("R", 1, PHOTO_RADIO, (.177, .236), 10)):
+        x, y = STAND_X, STANDS[tag]
+        B(f"Stand{tag}Body", (x, y, .375), (.40, .44, .35), oak, .010)
+        B(f"Stand{tag}Top", (x, y, top - .015), (.42, .46, .03), oak, .006)
+        for k, z in enumerate((.465, .29)):
+            B(f"Stand{tag}Drawer{k}", (x + .201, y, z), (.012, .40, .155), oak2, .004)
+            rod(f"Stand{tag}Pull{k}", (x + .206, y, z + .03), (x + .224, y, z + .03), .010, brass, seg=16)
+        for sx in (-1, 1):
+            for sy in (-1, 1): rod(f"Stand{tag}Leg{sx}{sy}", (x + sx * .16, y + sy * .18, .21), (x + sx * .175, y + sy * .195, 0), .017, oak, .011)
+        table_lamp(tag, ROOM_X[0] + .145, y + out * .095, top)
+        table_frame(f"BedPhoto{tag}", photo, *size, x + .085, y - out * .08, top, facing, colour='#17191c' if tag == "L" else '#8a5a34')
+
+
 def drums():
-    x, y = -2.60, -.12; shell, chrome, skin, brass = M("drumshell", '#1f6f78', .25, .1, .8), M("chrome", '#d9dcdd', .15, 1.0), M("skin", '#efe9dc', .7), M("cymbal", '#c9a24f', .28, 1.0)
+    """In front of the window, toward the back corner, facing the middle of the room. The round rug is sized
+    to the kit afterwards, so every foot and stand is on it."""
+    had = set(sc().collection.all_objects)
+    x, y = -2.58, .39; shell, chrome, skin, brass = M("drumshell", '#1f6f78', .25, .1, .8), M("chrome", '#d9dcdd', .15, 1.0), M("skin", '#efe9dc', .7), M("cymbal", '#c9a24f', .28, 1.0)
     rubber = M("rackdark", '#14171a', .5)
-    rod("DrumRug", (x, y, 0), (x, y, .010), .92, M("drumrug", '#c9b892', .95), seg=72)
-    f = Vector((.85, -.52, 0)).normalized(); side = Vector((-f.y, f.x, 0)); o = Vector((x, y, .010)); Z3 = Vector((0, 0, 1))
+    f = Vector((0 - x, -.55 - y, 0)).normalized(); side = Vector((-f.y, f.x, 0)); o = Vector((x, y, .010)); Z3 = Vector((0, 0, 1))
     def drum(tag, c, r, h, axis=(0, 0, 1), lugs=8):
         ax = Vector(axis).normalized(); c = Vector(c); q = ax.to_track_quat('Z', 'Y')
         rod("Drum" + tag, c - ax * h / 2, c + ax * h / 2, r, shell, seg=56)
@@ -654,12 +694,154 @@ def drums():
     for tag, off, z, r, turn in (("Crash", f * .12 + side * .58, 1.12, .23, .3), ("Ride", f * .10 - side * .60, 1.16, .26, 1.1)):
         b = o + off; tripod(tag, b, .28, .36, turn); pole(tag, b, z + .05); c = Vector((b.x, b.y, z)); cymbal(tag, c, r)
         rod("Felt" + tag, c + Z3 * .020, c + Z3 * .034, .016, M("feltgrey", '#4b4b4b', .95)); rod("Nut" + tag, c + Z3 * .034, c + Z3 * .050, .010, chrome)
-    b = o - f * .16 + side * .70; tripod("Hat", b, .25, .34, .9); pole("Hat", b, .99, .70); c = Vector((b.x, b.y, .84)); cymbal("HatLow", c, .18, -1); cymbal("HatTop", c + Z3 * .052, .18)
+    b = o - f * .16 + side * .66; tripod("Hat", b, .24, .34, .9); pole("Hat", b, .99, .70); c = Vector((b.x, b.y, .84)); cymbal("HatLow", c, .18, -1); cymbal("HatTop", c + Z3 * .052, .18)
     rod("HatClutch", c + Z3 * .072, c + Z3 * .105, .012, chrome); p = Vector((b.x, b.y, 0)) - f * .20; B("HatPedal", (p.x, p.y, .045), (.095, .26, .012), chrome, .004, (math.radians(-9), 0, math.atan2(f.y, f.x) - R90))
     # kick pedal and throne
     p = Vector((kc.x, kc.y, 0)) - f * .36; B("KickPedal", (p.x, p.y, .050), (.10, .28, .012), chrome, .004, (math.radians(-10), 0, math.atan2(f.y, f.x) - R90))
     beater = Vector((kc.x, kc.y, .30)) - f * .225; rod("Beater", p + f * .10 + Z3 * .06, beater, .006, chrome); ball("BeaterHead", beater, .028, M("feltgrey", '#4b4b4b', .95))
     t0 = Vector((o.x, o.y, 0)) - f * .56; rod("Throne", t0 + Z3 * .46, t0 + Z3 * .54, .165, M("leather", '#5b3622', .5), seg=48); rod("ThronePost", t0 + Z3 * .08, t0 + Z3 * .46, .016, chrome); tripod("Throne", t0, .24, .30, .7)
+    reach = max((Vector(((ob.matrix_basis @ v.co).x - x, (ob.matrix_basis @ v.co).y - y)).length for ob in sc().collection.all_objects if ob not in had for v in ob.data.vertices))
+    rod("DrumRug", (x, y, 0), (x, y, .010), reach + .05, M("drumrug", '#c9b892', .95), seg=72)
+    print("drum rug radius", round(reach + .05, 3))
+
+
+# ---- the middle and the front wall --------------------------------------------------------------
+def couch():
+    """A low sofa facing the TV with its back to the door; the visitor stands just in front of it."""
+    fabric, cushion, wood = M("sofa", '#c9b99d', .95), M("sofacushion", '#d4c6ac', .95), M("walnut", '#6a4128', .38)
+    W, y0, y1 = 2.10, -1.27, -2.17; yc, D = (y0 + y1) / 2, y0 - y1
+    for sx in (-1, 1):
+        for yy, sy in ((y0 - .08, 1), (y1 + .08, -1)): rod(f"SofaLeg{sx}{sy}", (sx * (W / 2 - .10), yy, .16), (sx * (W / 2 - .07), yy + sy * .03, 0), .022, wood, .013)
+    B("SofaBase", (0, yc, .25), (W - .02, D, .18), fabric, .03)
+    for s in (-1, 1): B(f"SofaArm{s}", (s * (W / 2 - .085), yc, .44), (.17, D, .40), fabric, .05)
+    B("SofaBack", (0, y1 + .09, .52), (W - .30, .18, .56), fabric, .045)
+    cw = (W - .34) / 3
+    for k in (-1, 0, 1):
+        B(f"SofaSeat{k}", (k * cw, (y0 + y1 + .18) / 2 + .015, .40), (cw - .01, D - .17, .12), cushion, .045)
+        B(f"SofaCushion{k}", (k * cw, y1 + .27, .63), (cw - .012, .15, .35), cushion, .055, (math.radians(13), 0, 0))
+    pillow("SofaPillowL", (-W / 2 + .36, y1 + .40, .60), .42, .40, .13, (math.radians(-72), 0, math.radians(-8)), M("throw", '#2f7d80', .95))
+    pillow("SofaPillowR", (W / 2 - .36, y1 + .40, .60), .42, .40, .13, (math.radians(-72), 0, math.radians(8)), M("pillowsand", '#d79a52', .95))
+
+
+def coat_rack():
+    """A walnut coat and hat stand between the door and the bed, with a straw sun hat on it."""
+    x, y, wood, brass = -1.12, ROOM_Y[0] + .28, M("walnut", '#6a4128', .38), M("brass", '#b9975a', .3, 1.0)
+    rod("CoatPole", (x, y, .05), (x, y, 1.80), .019, wood); ball("CoatFinial", (x, y, 1.82), .030, wood)
+    rod("CoatCollar", (x, y, .36), (x, y, .44), .026, brass)
+    for k in range(3):
+        e = Vector((math.cos(R90 + 2 * math.pi * k / 3), math.sin(R90 + 2 * math.pi * k / 3), 0))
+        rod(f"CoatLeg{k}", Vector((x, y, .40)) + e * .02, Vector((x, y, 0)) + e * .25, .015, wood, .011)
+    tips = {}
+    for tier, z in ((0, 1.70), (1, 1.50)):
+        for k in range(4):
+            a = math.pi / 4 * (1 + tier) + R90 * k; e = Vector((math.cos(a), math.sin(a), 0)); p = Vector((x, y, z))
+            bend = p + e * .10 + Vector((0, 0, .03)); tip = p + e * .12 + Vector((0, 0, .085))
+            rod(f"CoatHook{tier}{k}", p + e * .015, bend, .0075, brass, seg=10); rod(f"CoatHookUp{tier}{k}", bend, tip, .0075, brass, seg=10)
+            ball(f"CoatHookTip{tier}{k}", tip, .012, brass); tips[(tier, k)] = (tip, e)
+    tip, e = tips[(0, 0)]                                                 # a straw hat, crown out, on the hook toward the room
+    axis = (e * math.cos(.35) + Vector((0, 0, math.sin(.35)))).normalized()
+    hat = lambda: (lathe("StrawHat", (0, 0, 0), [(.215, 0), (.205, .008), (.10, .016), (.092, .030), (.090, .070), (.080, .098), (.050, .110), (0, .112)], M("straw", '#d8bd86', .9), 48),
+                   ring("StrawHatBand", (0, 0, .034), .0915, .009, M("hatband", '#2a3d52', .8)))
+    placed(Matrix.Translation(tip + e * .02 - Vector((0, 0, .12))) @ axis.to_track_quat('Z', 'Y').to_matrix().to_4x4(), hat)
+
+
+def sports_wall():
+    """Baseball and basketball things on the wall over the bed, under three team pennants. Plain type, no logos:
+    Braves, BYU Cougars, Utah Jazz. Columns, as seen from the room, left to right: cap and glove | hoop and bat | cleats and ball."""
+    w, A, H_, C = ROOM_Y[0], -1.80, -2.42, -3.04
+    black, white = M("rackdark", '#14171a', .5), M("netwhite", '#f1f0ea', .8)
+    brass, orange = M("brass", '#b9975a', .3, 1.0), M("hooporange", '#e0592a', .4, .3)
+    for x, name, base, band in ((A, "BRAVES", '#13274f', '#b5182f'), (H_, "COUGARS", '#0a2a5e', '#e9edf2'), (C, "JAZZ", '#2b1a55', '#e8a21c')):
+        L, H, z = .62, .23, 2.33                                              # felt pennants, the hoist on the left
+        plate("Pennant" + name, [(-L / 2, H / 2), (-L / 2, -H / 2), (L / 2, 0)], .005, M("felt" + name, base, .95), (x, w + .006, z), FACE_N, .001)
+        B("PennantBand" + name, (x + L / 2 - .028, w + .0095, z), (.056, .003, H - .004), M("band" + name, band, .95), 0)
+        words("PennantTxt" + name, name, .060 if len(name) < 7 else .052, M("btext", '#f4efe4', .9), (x + .035, w + .0095, z - .004), FACE_N, .0008)
+        for s in (-1, 1): ball(f"PennantPin{name}{s}", (x + L / 2 - .014, w + .013, z + s * (H / 2 - .02)), .007, brass)
+    # the hoop: backboard, shooter's square, rim on its bracket, a net of crossing cords
+    zb = 1.91
+    B("HoopBoard", (H_, w + .035, zb), (.62, .018, .42), M("hoopboard", '#f4f4f1', .3), .005)
+    for s in (-1, 1):
+        B(f"HoopEdgeV{s}", (H_ + s * .304, w + .045, zb), (.012, .004, .42), black, 0); B(f"HoopEdgeH{s}", (H_, w + .045, zb + s * .204), (.62, .004, .012), black, 0)
+        B(f"HoopSqV{s}", (H_ + s * .095, w + .045, zb - .095), (.010, .004, .15), orange, 0); B(f"HoopSqH{s}", (H_, w + .045, zb - .095 + s * .07), (.20, .004, .010), orange, 0)
+    zr, cy = zb - .17, w + .19
+    B("HoopPlate", (H_, w + .050, zr - .01), (.13, .012, .09), orange, .003); B("HoopBracket", (H_, w + .066, zr), (.07, .024, .012), orange, .002)
+    for s in (-1, 1): rod(f"HoopBrace{s}", (H_ + s * .045, w + .056, zr - .05), (H_ + s * .06, w + .10, zr - .004), .005, orange, seg=10)
+    ring("HoopRim", (H_, cy, zr), .115, .0075, orange, seg=48)
+    n, zm, zl = 12, zr - .11, zr - .22
+    P = lambda r, a, z: Vector((H_ + r * math.cos(a), cy + r * math.sin(a), z))
+    for k in range(n):
+        a, mid = 2 * math.pi * k / n, 2 * math.pi * (k + .5) / n
+        for j, (p, q) in enumerate(((P(.112, a, zr - .006), P(.090, mid, zm)), (P(.112, a + 2 * math.pi / n, zr - .006), P(.090, mid, zm)),
+                                    (P(.090, mid, zm), P(.074, a, zl)), (P(.090, mid, zm), P(.074, a + 2 * math.pi / n, zl)))):
+            rod(f"Net{k}_{j}", p, q, .0022, white, seg=5)
+    # the bat, knob on the left, on two pegs under the hoop
+    zbat, prof = 1.30, [(0, 0), (.021, 0), (.024, .007), (.022, .016), (.0125, .028), (.0125, .27), (.015, .38), (.021, .48), (.029, .60), (.0335, .72), (.0335, .80), (.030, .832), (.018, .839), (0, .840)]
+    bx = H_ + .42
+    lathe("Bat", (bx, w + .05, zbat), prof, M("batash", '#d7b98a', .35, coat=.3), 32).rotation_euler = (0, -R90, 0)
+    lathe("BatGrip", (bx, w + .05, zbat), [(0, .03), (.0137, .03), (.0137, .24), (0, .24)], black, 32).rotation_euler = (0, -R90, 0)
+    for s, r_ in ((1, .0125), (-1, .031)): rod(f"BatPeg{s}", (H_ + s * .25, w, zbat - r_ - .007), (H_ + s * .25, w + .08, zbat - r_ - .007), .007, black, seg=12)
+    # the cap, crown out, hanging with its bill down
+    def cap():
+        navy, red = M("capnavy", '#1c2b48', .8), M("capred", '#b5182f', .75)
+        lathe("CapCrown", (0, 0, 0), [(.098, 0), (.098, .018), (.092, .052), (.076, .082), (.048, .100), (.016, .107), (0, .108)], navy, 48)
+        ball("CapButton", (0, 0, .108), .011, red)
+        for k in range(6): rod(f"CapSeam{k}", (.097 * math.cos(k * math.pi / 3), .097 * math.sin(k * math.pi / 3), .02), (.012 * math.cos(k * math.pi / 3), .012 * math.sin(k * math.pi / 3), .1075), .0016, red, seg=5)
+        plate("CapBill", [(-.088 * math.cos(math.pi * k / 12), .05 + .14 * math.sin(math.pi * k / 12)) for k in range(13)], .006, red, (0, 0, .004), (0, 0, 0), .002)
+    hang = Matrix(((1, 0, 0), (0, 0, 1), (0, -1, 0))).to_4x4()          # local Z (crown) to the room, local Y (bill) down
+    placed(Matrix.Translation((A, w + .006, 1.99)) @ hang @ Matrix.Rotation(math.radians(18), 4, 'X'), cap)
+    # the glove, a ball in its pocket, on a peg
+    cg, leather, dark = Vector((A, w + .07, 1.47)), M("glove", '#9a5a2b', .55), M("glovelace", '#4b2a14', .6)
+    rod("GlovePeg", (A, w, cg.z + .10), (A, w + .06, cg.z + .10), .007, black, seg=12)
+    ball("GlovePalm", cg, .10, leather, (1.0, .42, 1.15))
+    for k, dx in enumerate((-.072, -.024, .024, .072)):
+        tip = cg + Vector((dx * 1.08, -.004, .215 - abs(dx) * .45))
+        rod(f"GloveFinger{k}", cg + Vector((dx, 0, .06)), tip, .029, leather, .025); ball(f"GloveTip{k}", tip, .025, leather)
+    thumb = cg + Vector((.158, 0, .075)); rod("GloveThumb", cg + Vector((.085, .005, -.04)), thumb, .030, leather, .024); ball("GloveThumbTip", thumb, .024, leather)
+    plate("GloveWeb", [(-.085, -.005), (-.150, .070), (-.098, .185), (-.070, .110)], .014, dark, (cg.x, cg.y - .004, cg.z), FACE_N, .004)
+    for k in range(3): rod(f"GloveWebLace{k}", cg + Vector((.09 + k * .02, .012, .07 + k * .035)), cg + Vector((.075 + k * .012, .012, .095 + k * .035)), .0035, M("glovelace2", '#d9c9a8', .6), seg=6)
+    B("GloveWrist", cg + Vector((0, .02, -.125)), (.15, .05, .05), dark, .015)
+    cb = cg + Vector((.01, .055, .03)); red = M("seamred", '#b8242c', .6)
+    ball("Baseball", cb, .037, M("baseballwhite", '#f3efe4', .6))
+    ring("BaseballSeamA", cb, .0372, .0018, red, (.6, .3, 0), 40); ring("BaseballSeamB", cb, .0372, .0018, red, (-.6, .3, R90), 40)
+    # the cleats, hanging toe down by their laces
+    def cleat(tag):
+        navy, sole = M("capnavy", '#1c2b48', .8), M("rackdark", '#14171a', .5)
+        outline = [(.135 * math.cos(a), (.05 if math.cos(a) > 0 else .042) * math.sin(a)) for a in (2 * math.pi * k / 24 for k in range(24))]
+        plate(f"Cleat{tag}Sole", outline, .012, M("cleatwhite", '#eef0f0', .5), (0, 0, .006), (0, 0, 0), .002)
+        ball(f"Cleat{tag}Upper", (.005, 0, .045), .1, M("cleatblack", '#1e2023', .45), (1.32, .45, .50))
+        rod(f"Cleat{tag}Collar", (-.075, 0, .060), (-.075, 0, .098), .036, M("cleatblack", '#1e2023', .45))
+        for s in (-1, 1): B(f"Cleat{tag}Stripe{s}", (-.005, s * .043, .05), (.11, .012, .016), M("cleatwhite", '#eef0f0', .5), .004, (0, .5, 0))
+        for k in range(4): rod(f"Cleat{tag}Lace{k}", (.02 + k * .022, -.02, .092 - k * .004), (.02 + k * .022, .02, .092 - k * .004), .003, M("cleatwhite", '#eef0f0', .5), seg=6)
+        for k, (sx, sy) in enumerate(((.10, .025), (.10, -.025), (.05, .03), (.05, -.03), (-.09, .022), (-.09, -.022))):
+            rod(f"Cleat{tag}Spike{k}", (sx, sy, 0), (sx, sy, -.012), .006, sole, .002, 8)
+    profile = Matrix(((0, 0, 1), (0, 1, 0), (-1, 0, 0))).to_4x4()      # local X (toe) down, the upper toward +X: the side faces the room
+    rod("CleatPeg", (C, w, 2.02), (C, w + .07, 2.02), .007, black, seg=12)
+    for s in (-1, 1):                                                     # soles out, toes down, hanging from one peg
+        o = Vector((C + s * .115, w + .062, 1.80))
+        placed(Matrix.Translation(o) @ Matrix.Rotation(s * .10, 4, 'Y') @ Matrix.Rotation(math.pi if s > 0 else 0, 4, 'Z') @ profile, lambda: cleat("L" if s < 0 else "R"))
+        rod(f"CleatLace{s}", (C, w + .062, 2.022), o + Vector((-s * .085, 0, .072)), .0025, M("cleatwhite", '#eef0f0', .5), seg=6)
+    # the basketball, in a wall claw
+    cb = Vector((C, w + .135, 1.27)); seam = M("seam", '#1d1a17', .6)
+    ring("BallHolder", cb - Vector((0, 0, .082)), .086, .006, black); rod("BallHolderArm", (C, w, cb.z - .082), (C, w + .052, cb.z - .082), .008, black, seg=12)
+    ball("Basketball", cb, .12, M("basketball", '#cf5e26', .7))
+    for k, rot in enumerate(((R90, 0, 0), (R90, 0, R90), (0, 0, 0))): ring(f"BallSeam{k}", cb, .1205, .0026, seam, rot, 56)
+
+
+def door():
+    """The way in: a walnut four-panel door in the front wall, cream casing, a brass lever."""
+    y, x0, x1, top = ROOM_Y[0], -.46, .46, 2.06
+    walnut, walnut2, trim, brass = M("doorwalnut", '#7d5033', .42), M("doorwalnut2", '#87593a', .42), M("windowtrim", '#efe9dd', .5), M("brass", '#b9975a', .3, 1.0)
+    B("DoorSlab", (0, y + .016, top / 2 + .004), (x1 - x0, .032, top - .008), walnut, .004)
+    for (z0, z1) in ((.16, .88), (1.00, 1.90)):
+        for s in (-1, 1): B(f"DoorPanel{z0}{s}", (s * .195, y + .036, (z0 + z1) / 2), (.30, .008, z1 - z0), walnut2, .006)
+    # the legs stop under the head, which stands 4 mm proud of them: pieces that share space bake dark where they overlap
+    B("DoorCasingL", (x0 - .035, y + .011, top / 2), (.07, .022, top), trim, .003)
+    B("DoorCasingR", (x1 + .035, y + .011, top / 2), (.07, .022, top), trim, .003)
+    B("DoorCasingTop", (0, y + .013, top + .0375), (x1 - x0 + .16, .026, .075), trim, .003)
+    xh = x0 + .075
+    rod("DoorRose", (xh, y + .03, 1.0), (xh, y + .045, 1.0), .027, brass, seg=32); rod("DoorNeck", (xh, y + .045, 1.0), (xh, y + .075, 1.0), .009, brass, seg=16)
+    rod("DoorLever", (xh - .005, y + .075, 1.0), (xh + .115, y + .075, 1.0), .0095, brass, seg=16)
+    for z in (.25, 1.0, 1.80): B(f"DoorHinge{z}", (x1 - .004, y + .034, z), (.012, .006, .09), brass, .001)
 
 
 # ---- the rest of a beach house ----------------------------------------------------------------
@@ -681,7 +863,7 @@ def beams():
 
 
 def furnish():
-    COL["cur"] = "DecorB"; clock(); sideboard(); projector(); piano(); palm_tree()
-    COL["cur"] = "DecorL"; drums(); guitar(); bed(); pinboard(); banners()
-    COL["cur"] = "DecorR"; globe(); screen(); rack(); desk(); certificates()
-    COL["cur"] = "Shell"; pendant(); beams()
+    COL["cur"] = "DecorB"; clock(); bookshelf(); piano(); guitar(); corkboard(); couch()
+    COL["cur"] = "DecorL"; drums(); bed(); nightstands(); sports_wall(); coat_rack()
+    COL["cur"] = "DecorR"; globe(); screen(); rack(); desk(); certificates(); beanbag(); waste_bin()
+    COL["cur"] = "Shell"; pendant(); beams(); door()

@@ -12,7 +12,8 @@ test('the production build loads, opens SessionTV and returns', async ({page}) =
   await expect(page.locator('#loader')).toBeHidden({timeout: 30_000});
   expect(await page.evaluate(() => typeof window.__room)).toBe('undefined');
   await page.getByRole('button', {name: 'Projects'}).click();
-  await page.getByRole('button', {name: 'SessionTV'}).click();
+  await page.getByRole('button', {name: 'Open SessionTV'}).focus();      // no test hook here to find the TV on screen: the keyboard's way in
+  await page.keyboard.press('Enter');
   await expect(page.locator('#app')).toBeVisible({timeout: 5000});
   await page.locator('#app-back').click();
   await expect(page.locator('#app')).toBeHidden();

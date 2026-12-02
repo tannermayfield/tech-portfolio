@@ -14,8 +14,10 @@
 <link rel="stylesheet" href="/src/styles.css">
 </head>
 <body data-mode="loading">
-<nav id="menu" aria-label="Room areas"></nav>
-<div id="times" role="group" aria-label="Time of day"></div>
+<nav id="menu" aria-label="Room">
+  <div class="bar-row"><span class="bar-title" id="quick-title">Quick View:</span><div id="quick" role="group" aria-labelledby="quick-title"></div></div>
+  <div class="bar-row"><span class="bar-title" id="times-title">Time of Day:</span><div id="times" role="group" aria-labelledby="times-title"></div></div>
+</nav>
 <main id="stage" aria-label="Tanner Mayfield's room"></main>
 <div id="label" role="status" aria-live="polite" hidden></div>
 

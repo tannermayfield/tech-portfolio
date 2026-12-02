@@ -25,7 +25,7 @@ Exported nodes (the web app relies on these names):
     Ctl_*, TVHardware the TV's knob, buttons, trim and antennas: real materials, lit live (hardware.py)
     TVScreen          CRT face, UV 0..1 over SessionTV's .crt box    extras: object_id, screen
     Anchor_sessiontv  layout (640, 314) on the cabinet's front plane; its -Y is the TV front
-    Spawn             the visitor's eye;  SpawnTarget  what they look at first
+    Spawn             the visitor's eye, in the middle of the room;  SpawnTarget  what they look at first (the TV)
 """
 import bpy, bmesh, math, os, sys
 from mathutils import Vector, Matrix
@@ -396,11 +396,12 @@ def add_shell():
     # baseboards
     bb = 0.09
     box("BaseBack", x0, y1 - 0.015, 0, x1, y1, bb, trim)
-    box("BaseFront", x0, y0, 0, x1, y0 + 0.015, bb, trim)
+    box("BaseFront", x0, y0, 0, -0.53, y0 + 0.015, bb, trim)                 # stops at the door's casing (furnish.py door)
+    box("BaseFront2", 0.53, y0, 0, x1, y0 + 0.015, bb, trim)
     box("BaseRight", x1 - 0.015, y0, 0, x1, y1, bb, trim)
     box("BaseLeft", x0, y0, 0, x0 + 0.015, y1, bb, trim)
-    # rug in front of the TV
-    box("Rug", -1.15, -1.2, 0.0, 1.15, 1.15, 0.004, rug)
+    # rug between the sofa and the TV
+    box("Rug", -1.15, -1.50, 0.0, 1.15, 1.10, 0.004, rug)
     # the TV stands on four splayed, tapered walnut legs with brass feet
     brass = mat_plain("Room_Brass", '#b8904f', 0.3, metal=1.0)
     for name, top, foot in tv_legs():
@@ -434,8 +435,9 @@ def add_lights():
     light("NightBulb", 'POINT', (0, -0.1, ROOM_H - 0.60), 16, '#ffcf93', shadow_soft_size=0.06)      # inside the shade: lights it and the ceiling
     light("NightGlow", 'AREA', (0, -0.6, ROOM_H - 0.03), 20, '#ffd9ae', shape='DISK', size=3.0)
     light("NightDesk", 'POINT', (1.90, -3.18, 1.09), 11, '#ffd7a0', shadow_soft_size=0.05)
-    light("NightBed", 'AREA', (-2.3, -2.2, ROOM_H - 0.05), 12, '#ffd9ae', shape='DISK', size=1.4)
-    light("NightSideboard", 'POINT', (1.55, y1 - 0.45, 1.30), 7, '#ffc98a', shadow_soft_size=0.10)
+    light("NightBed", 'AREA', (-2.5, -2.1, ROOM_H - 0.05), 10, '#ffd9ae', shape='DISK', size=1.4)
+    for tag, y in (("L", -3.255), ("R", -0.965)):                     # the nightstand lamps (furnish.py), just under their bulbs
+        light("NightLamp" + tag, 'POINT', (-3.455, y, 0.86), 6, '#ffc98a', shadow_soft_size=0.04)
     o = light("NightMoon", 'AREA', (x0 - 0.02, (lw["a0"] + lw["a1"]) / 2, 1.55), 5, '#8fb0e6', shape='RECTANGLE', size=1.3, size_y=2.0)
     o.rotation_euler = (0, math.radians(-90), 0)
     use_lights("Day")
@@ -462,8 +464,8 @@ def add_empties():
         ob = put(bpy.data.objects.new(name, None), "Export"); ob.location = loc; ob.empty_display_size = 0.1
         return ob
     empty("Anchor_" + TV_ID, Vector((0, TV_FRONT_Y, TV_ORIGIN.z)))     # layout (640, 314), cabinet front
-    empty("Spawn", Vector((0.0, -2.0, 1.45)))
-    empty("SpawnTarget", Vector((0.0, TV_FRONT_Y, TV_ORIGIN.z + 0.05)))
+    empty("Spawn", Vector((0.0, (ROOM_Y[0] + ROOM_Y[1]) / 2, 1.45)))          # the middle of the room: the visitor turns all the way round
+    empty("SpawnTarget", Vector((0.0, TV_FRONT_Y, 1.45)))                       # level, straight at the TV (the app sets the tilt)
 
 
 def setup_render(samples=256):
@@ -677,7 +679,7 @@ def bake_all(out_dir, samples=256, room_size=4096, tv_size=4096, reuse=()):
     for name in ("Ctl_Timer", "Ctl_DialGlass", "Disp_Labels", "Clock_Hour", "Clock_Minute"):
         bpy.data.objects[name].hide_render = True
     for ob in list(col("Shell").objects):                             # narrow strips: their own, finer texture
-        if ob.name.startswith(("Win", "Base", "TVLeg")): col("Shell").objects.unlink(ob); put(ob, "Trim")
+        if ob.name.startswith(("Win", "Base", "TVLeg", "Door")): col("Shell").objects.unlink(ob); put(ob, "Trim")
     groups = [("trim_bake", "Trim", 2048, "TrimBaked", {"baked": True}),
               ("room_bake", "Shell", 3072, "RoomBaked", {"baked": True}),
               ("walls_bake", "Walls", 2048, "WallsBaked", {"baked": True}),          # alone, so it can be stored without block artefacts

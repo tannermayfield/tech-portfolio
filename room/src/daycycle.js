@@ -10,8 +10,9 @@ const rad = d => (d * Math.PI) / 180;
 
 export const hourAt = (elapsedMs, startHour) => (((startHour + (elapsedMs / DAY_MS) * 24) % 24) + 24) % 24;
 
-// The visitor can hold the room at one time of day, or let it cycle.
-export const HELD = {morning: 7, afternoon: 14, evening: 18.85};
+// The visitor can hold the room at one time of day, or let it cycle. Morning is the sun half up out
+// of the sea; night is midnight, with the moon and stars out.
+export const HELD = {morning: 6.15, afternoon: 14, night: 0};
 export const DAY_MODES = [...Object.keys(HELD), 'cycle'];
 const CHANGE_MS = 2400;
 
@@ -27,20 +28,21 @@ export const localHour = (date = new Date()) => date.getHours() + date.getMinute
 // degrees clockwise from 12
 export const handAngles = hour => ({hour: (hour % 12) * 30, minute: (hour % 1) * 360});
 
-// The sun rises behind the visitor and sets over the sea, in the window (azimuth -56°).
-const SUNSET_AZIMUTH = -56, NOON = 12.5, HALF_DAY = 6.4, HIGHEST = 64, LOWEST = 34;
+// The sun rises out of the sea, in the window as seen from the middle of the room (azimuth -72°), and
+// sets behind the house.
+const SUNRISE_AZIMUTH = -72, NOON = 12.5, HALF_DAY = 6.4, HIGHEST = 64, LOWEST = 34;
 
 export function skyAt(hour) {
   let fromNoon = hour - NOON;                              // -12..12 hours
   if (fromNoon > 12) fromNoon -= 24; if (fromNoon < -12) fromNoon += 24;
   const c = Math.cos((fromNoon / HALF_DAY) * (Math.PI / 2) * (Math.abs(fromNoon) <= HALF_DAY ? 1 : 0)), past = Math.abs(fromNoon) - HALF_DAY;
   const elevation = past <= 0 ? HIGHEST * c : -LOWEST * Math.sin((past / (12 - HALF_DAY)) * (Math.PI / 2));
-  const azimuth = SUNSET_AZIMUTH + 90 * (1 - fromNoon / HALF_DAY);
+  const azimuth = SUNRISE_AZIMUTH + 90 * (1 + fromNoon / HALF_DAY);
   const el = rad(elevation), az = rad(azimuth);
   const sun = [Math.cos(el) * Math.sin(az), Math.sin(el), -Math.cos(el) * Math.cos(az)];
   // a low moon drifting over the water across the window through the night
   const night = (((hour - 19) % 24) + 24) % 24 / 11;      // 0 at 19:00, 1 at 06:00
-  const mEl = rad(night <= 1 ? 3 + 6 * Math.sin(Math.PI * night) - (night < 0.04 || night > 0.96 ? 8 * (1 - Math.min(night, 1 - night) / 0.04) : 0) : -20), mAz = rad(-64 + 18 * Math.min(night, 1));
+  const mEl = rad(night <= 1 ? 3 + 6 * Math.sin(Math.PI * night) - (night < 0.04 || night > 0.96 ? 8 * (1 - Math.min(night, 1 - night) / 0.04) : 0) : -20), mAz = rad(-80 + 18 * Math.min(night, 1));
   return {
     elevation, sun,
     moon: [Math.cos(mEl) * Math.sin(mAz), Math.sin(mEl), -Math.cos(mEl) * Math.cos(mAz)],
