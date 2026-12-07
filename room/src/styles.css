@@ -94,6 +94,22 @@ body:not([data-mode="room"]) #menu { visibility: hidden; }
 #app.in-room #mirror { display: block; }
 .visually-hidden { position: absolute !important; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
 
+/* close-ups: Back at top left, the hint beside it; the game's bar along the bottom */
+#zoom { position: fixed; z-index: 30; }
+#zoom .hint { margin: 0; font-size: 13px; color: var(--ink-soft); cursor: default; }
+#hoop-hud { position: fixed; left: 50%; bottom: max(18px, env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 30; max-width: calc(100vw - 24px);
+  display: grid; grid-template-columns: max-content auto; gap: 8px 12px; align-items: center; padding: 10px 12px;
+  border-radius: 18px; border: 1px solid var(--line); background: var(--glass); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
+#hoop-hud .bar-row { display: contents; }
+#hoop-hud .bar-title { font-size: 12px; font-weight: 600; letter-spacing: .06em; color: var(--ink-soft); white-space: nowrap; }
+#hoop-spots { display: flex; flex-wrap: wrap; gap: 6px; }
+#hoop-spots .chip, #hoop-shoot { font-size: 13px; padding: .42em .95em; background: rgba(243, 236, 223, 0.06); backdrop-filter: none; -webkit-backdrop-filter: none; }
+#hoop-spots .chip[aria-pressed="true"] { color: #1c140d; background: var(--accent); border-color: var(--accent); }
+.hoop-line { display: flex; align-items: center; gap: 12px; }
+#hoop-score { font-weight: 600; font-variant-numeric: tabular-nums; }
+#hoop-hint { flex: 1; color: var(--ink-soft); font-size: 13px; min-width: 9em; }
+body[data-mode="focused"] #stage { cursor: grab; }
+
 /* phones: each title above its row */
 /* smaller windows: a smaller toolbar, so it stays off the clock and the tops of the walls */
 @media (max-width: 1180px) {

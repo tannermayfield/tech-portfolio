@@ -670,6 +670,12 @@ def _merged(objs, name):
     return out
 
 
+# Every empty texel round an island takes the colour of the island's edge, all the way out: a thin margin left the
+# black of the cleared image next to the edges, and mipmaps pulled it in as dark seams (the ceiling's edge, the door's
+# panels and the window at night).
+MARGIN = 32
+
+
 def bake_all(out_dir, samples=256, room_size=4096, tv_size=4096, reuse=()):
     """reuse: image names ("room_bake", "tv_bake") to take from out_dir instead of baking
     again, e.g. to re-bake only the controls in a minute instead of the room in twenty."""
@@ -694,7 +700,7 @@ def bake_all(out_dir, samples=256, room_size=4096, tv_size=4096, reuse=()):
         _realize(objs)
         if collection == "Walls": _inner_faces(objs)
         if collection in ("Shell", "Trim"): _drop_hidden(objs)
-        _unwrap(objs, 0.008 if collection == "Shell" else 0.003 if collection in ("Shell", "TV", "Walls", "Trim") else 0.0008)
+        _unwrap(objs, 0.008 if collection == "Shell" else 0.006 if collection in ("Walls", "Trim") else 0.003 if collection == "TV" else 0.0008)
         if collection == "Art":                                      # prints bake onto their own cells of the atlas
             for ob in objs: _copy_uv(ob)
         ball = bpy.data.objects.get("GlobeBall")
@@ -713,7 +719,7 @@ def bake_all(out_dir, samples=256, room_size=4096, tv_size=4096, reuse=()):
         for which, suffix, px in (("Day", "", size), ("Night", "_night", size // 2)):
             use_lights(which); n = image_name + suffix
             sc().cycles.samples = samples * 4 if name in ("TVBaked", "WallsBaked", "TrimBaked") else samples
-            imgs.append(_reuse(n, out_dir) if n in reuse else _bake_group(objs, n, out_dir, px, margin=(10 if px > 2048 else 6) if name in ("RoomBaked", "TVBaked", "WallsBaked", "TrimBaked") else (4 if px > 2048 else 2)))
+            imgs.append(_reuse(n, out_dir) if n in reuse else _bake_group(objs, n, out_dir, px, margin=MARGIN))
             print("BAKED", n, len(objs), "objects", flush=True)
         baked.append((objs, name, imgs, extras))
     use_lights("Day")

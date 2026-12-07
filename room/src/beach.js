@@ -52,9 +52,10 @@ const SKY = /* glsl */`
 
 const passThrough = /* glsl */`varying vec3 vWorld; void main() { vec4 w = modelMatrix * vec4(position, 1.); vWorld = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`;
 
-// Breakers: crests march toward the beach, steepen over the shallows, pitch forward and break.
-// s is metres out from the waterline, q metres along it; the same maths places the water's
-// surface, its foam and the spray.
+// Breakers: crests march toward the beach and steepen over the shallows. Each crest breaks first at its peaks
+// and the break peels sideways along it; once broken it pitches forward, throws spray, and slumps into a lower
+// bore of white water that rolls on to the sand. s is metres out from the waterline, q metres along it; the same
+// maths places the water's surface, its foam and the spray.
 const SURF = /* glsl */`
   const float WAVE = 17.;
   float along(float q) { return (noise(vec2(q * .046, 3.7)) - .5) * 1.25 + (noise(vec2(q * .15, 9.1)) - .5) * .22; }
@@ -63,12 +64,18 @@ const SURF = /* glsl */`
     float grow = mix(.20, 1.55, smoothstep(58., 21., s)) * smoothstep(.6, 8., s) * smoothstep(70., 58., s);
     return grow * mix(1., .62, smoothstep(15., 7., s)) * (.62 + .55 * hash(vec2(cell, 4.))) * (.34 + 1.02 * noise(vec2(q * .062, cell * 7.3)));
   }
-  float breaking(float s, float q, float cell) { return smoothstep(28., 15., s + 18. * (noise(vec2(q * .075, cell * 3.1)) - .5)); }
+  // how far out this crest starts to break at q: furthest at its peaks (one every 58 m or so), nearest between them
+  float breakAt(float q, float cell) {
+    float d = abs(fract((q + 97. * hash(vec2(cell, 2.))) / 58.) - .5) * 2.;
+    return 27. - 14. * d * d + 6. * (noise(vec2(q * .06, cell * 3.1)) - .5);
+  }
+  float breaking(float s, float q, float cell) { float k = breakAt(q, cell); return smoothstep(k + 1.5, k - 3., s); }
+  float spent(float s, float q, float cell) { return smoothstep(0., 9., breakAt(q, cell) - s); }      // 0 as it breaks, 1 well after
   // x: shoreward shift, y: height, z: 0..1 up the face, w: where in the wave (crest at .5)
   vec4 wave(float s, float q) {
-    float ph = phase(s, q), cell = floor(ph), f = ph - cell, b = breaking(s, q, cell), a = size(s, q, cell);
-    float front = mix(.30, .41, b), g = f < .5 ? smoothstep(front, .5, f) : 1. - smoothstep(.5, .96, f);
-    return vec4(a * (.35 + 1.0 * b) * g * g * g, a * g, g, f);
+    float ph = phase(s, q), cell = floor(ph), f = ph - cell, b = breaking(s, q, cell), a = size(s, q, cell), k = spent(s, q, cell);
+    float front = mix(.30, mix(.42, .36, k), b), g = f < .5 ? smoothstep(front, .5, f) : 1. - smoothstep(.5, .96, f);
+    return vec4(a * (.35 + 1.1 * b * (1. - .65 * k)) * g * g * g, a * g * (1. - .5 * k), g, f);
   }`;
 
 const SEA = /* glsl */`
@@ -113,16 +120,16 @@ function createSurf(uniforms) {
       void main() {
         vec3 toEye = cameraPosition - vWorld; float dist = length(toEye); vec3 V = toEye / dist; vec2 p = vWorld.xz;
         float sea = vS + swashAt(p); if (sea < .3) discard;
-        vec3 light = lightNow(); float ph = phase(vS, p.y), cell = floor(ph), f = ph - cell, g = vWave.z, b = breaking(vS, p.y, cell), tall = smoothstep(.25, 1.1, vWave.y);
+        vec3 light = lightNow(); float ph = phase(vS, p.y), cell = floor(ph), f = ph - cell, g = vWave.z, b = breaking(vS, p.y, cell), k = spent(vS, p.y, cell), tall = smoothstep(.25, 1.1, vWave.y);
         vec3 col = waterColour(p, sea, V, dist, vTilt * .55, light);
         // light through the thin upper part of a rising face
-        float face = smoothstep(.5, .40, f) * smoothstep(.15, .8, g) * tall;
+        float face = smoothstep(.5, .40, f) * smoothstep(.15, .8, g) * tall * (1. - b);
         col = mix(col, vec3(.20, .62, .57) * light, face * .55);
         float fine = noise(p * vec2(2.2, 1.5) + uTime * vec2(.9, .2)), coarse = noise(p * .55 + uTime * vec2(.25, .05)), streak = noise(vec2(p.x * .9 + uTime * 1.6, p.y * .22));
         float froth = noise(p * 5.5 + uTime * vec2(1.6, .3)) * .5 + noise(p * 12. - uTime * vec2(.7, 1.1)) * .3 + fine * .2;
-        float lip = smoothstep(.58, .92, g) * b * tall * smoothstep(.34, .62, froth * .6 + fine * .3 + .24 * g);                                     // the lip throws
-        float tumble = step(f, .52) * smoothstep(.04, .5, g) * smoothstep(21., 12., vS + 9. * (coarse - .5)) * smoothstep(.30, .60, froth * .62 + coarse * .22 + .30 * g);   // white water tumbling in front
-        float wake = smoothstep(.5, .55, f) * (1. - smoothstep(.62, .98, f)) * b * smoothstep(.36, .70, fine * .55 + streak * .55) * smoothstep(1., 5., vS);    // torn foam left behind
+        float lip = smoothstep(.58, .92, g) * b * (1. - .5 * k) * tall * smoothstep(.34, .62, froth * .6 + fine * .3 + .24 * g);                    // the lip throws
+        float tumble = step(f, .53) * smoothstep(.02, .4, g) * smoothstep(.04, .30, k + .22 * (coarse - .5)) * smoothstep(.22, .55, froth * .62 + coarse * .22 + .34 * g);   // the bore: white water rolling in front
+        float wake = smoothstep(.5, .55, f) * (1. - smoothstep(.62, .98, f * (1. - .25 * k) + .1)) * b * smoothstep(.36, .70, fine * .55 + streak * .55 + .15 * k) * smoothstep(1., 5., vS);    // torn foam left behind
         float foam = clamp(max(max(lip, tumble), max(wake * .75, lace(p, sea))), 0., 1.);
         vec3 white = vec3(.96, .975, .98) * light * (.70 + .34 * froth - .16 * smoothstep(.5, .3, f) * (1. - g));
         col = mix(col, white, foam * .95);
@@ -141,7 +148,7 @@ function createSurf(uniforms) {
       void main() {
         float q = mix(6., -116., aSeed.x), life = fract(uTime * (.42 + .25 * aSeed.y) + aSeed.z), K = uTime * .150 + along(q);
         float j = floor(aSeed.w * 3.), c = ceil(K - .5) + j, s = WAVE * (c + .5 - K), b = breaking(s, q, c), a = size(s, q, c);
-        vA = b * smoothstep(6., 11., s) * smoothstep(.35, 1., a) * (1. - life) * smoothstep(0., .08, life) * .62;
+        vA = b * (1. - .75 * spent(s, q, c)) * smoothstep(5., 10., s) * smoothstep(.35, 1., a) * (1. - life) * smoothstep(0., .08, life) * .70;     // where the lip lands
         float up = (.7 + 1.9 * fract(aSeed.w * 17.)) * a;
         vec3 p = vec3(-${SHORE.toFixed(1)} - s + a * 1.2 + life * (.2 + 1.3 * aSeed.y), a * .90 + up * life - 2.6 * life * life, q + (aSeed.z - .5) * 1.2);
         vec4 world = modelMatrix * vec4(p, 1.), mv = viewMatrix * world;
@@ -160,7 +167,7 @@ export function createBeach() {
   const group = new Group(); group.name = 'Beach';
   const u = {uSun: {value: new Vector3(0, 1, 0)}, uMoon: {value: new Vector3(0, -1, 0)}, uDay: {value: 1}, uWarm: {value: 0}, uStars: {value: 0}, uTime: {value: 0}, uPx: {value: 1000}};
 
-  const sky = new Mesh(new SphereGeometry(FAR * 1.3, 48, 24), new ShaderMaterial({
+  const sky = new Mesh(new SphereGeometry(FAR * 1.65, 48, 24), new ShaderMaterial({
     uniforms: u, side: DoubleSide, depthWrite: false, vertexShader: passThrough,
     fragmentShader: `varying vec3 vWorld; ${SKY} void main() { gl_FragColor = vec4(skyFull(normalize(vWorld - cameraPosition)), 1.); \n#include <colorspace_fragment>\n }`,
   }));

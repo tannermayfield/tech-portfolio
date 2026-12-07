@@ -4,14 +4,16 @@ import {mode, openRoom, screenPoint} from './helpers.js';
 const day = page => page.evaluate(() => window.__room.day());
 const at = (page, hour) => page.evaluate(h => window.__room.setHour(h), hour);
 const TV_PARTS = ['TVBaked', 'TVHardware', 'TVScreen', 'Ctl_Knob', 'Ctl_Menu', 'Ctl_Settings', 'Ctl_Timer'];
+const HOTSPOTS = ['about-me', 'server-rack', 'certifications', 'desk', 'globe', 'hoop'].map(id => `Hotspot_${id}`);
 
 test.describe('the furnished room', () => {
-  test('only the TV can be picked: the furnishings do nothing yet', async ({page}) => {
+  test('the TV and the close-ups can be picked; the rest of the furniture does nothing', async ({page}) => {
     await openRoom(page);
-    expect((await page.evaluate(() => window.__room.pickable())).sort()).toEqual([...TV_PARTS].sort());
-    const boxes = await page.evaluate(() => ['TVBaked', 'TVHardware'].map(name => window.__room.projectBox(name)));
+    expect((await page.evaluate(() => window.__room.pickable())).sort()).toEqual([...TV_PARTS, ...HOTSPOTS].sort());
+    const boxes = await page.evaluate(names => names.map(name => window.__room.projectBox(name)), ['TVBaked', 'TVHardware', ...HOTSPOTS]);
     const onTV = (x, y) => boxes.some(b => x > b.left - 20 && x < b.right + 20 && y > b.top - 20 && y < b.bottom + 20);
-    // facing the TV: the piano and radio, the board, the clock, the bookshelf, the floor; then turned round to the sofa and door
+    // facing the TV: the piano, the clock, the book shelves, the beanbag, the floor (skipping the TV and the About Me board);
+    // then turned round to the sofa and door
     const points = [[60, 470], [150, 250], [720, 140], [1250, 300], [1350, 600], [720, 860]];
     for (const [x, y] of points) {
       if (onTV(x, y)) continue;
@@ -19,7 +21,7 @@ test.describe('the furnished room', () => {
       await expect(page.locator('#label')).toBeHidden();
       await page.mouse.click(x, y);
     }
-    await page.evaluate(() => window.__room.aim(180));                    // the door, the coat stand and the sofa
+    await page.evaluate(() => window.__room.aim(190));                    // the door and the sofa; the hoop is off to the left
     for (const [x, y] of [[720, 450], [900, 500], [720, 850]]) {
       await page.mouse.move(x, y);
       await expect(page.locator('#label')).toBeHidden();

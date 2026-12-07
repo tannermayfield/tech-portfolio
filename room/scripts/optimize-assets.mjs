@@ -40,3 +40,8 @@ run('webp', walls, walls, '--pattern', 'art_bake*', '--quality', '78');
 run('etc1s', walls, temp, '--pattern', '!({walls,art}_bake*)', '--quality', quality);
 run('draco', temp, output);
 console.log(`room.glb: ${(statSync(input).size / 1048576).toFixed(1)} MB -> ${(statSync(output).size / 1048576).toFixed(1)} MB`);
+
+// the globe's own colour map, for lighting it live while it spins (scene.js globeMaterial): Blender writes it while building
+const sharp = (await import('sharp')).default, globe = join(room, 'public/assets/globe-map.jpg');
+await sharp(join(room, 'blender/out/globe_map.png')).resize(1024, 512).jpeg({quality: 80, progressive: true, mozjpeg: true}).toFile(globe);
+console.log(`globe-map.jpg: ${(statSync(globe).size / 1024).toFixed(0)} KB`);

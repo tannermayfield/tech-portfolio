@@ -1,7 +1,7 @@
 // The 3D side: renderer, loading the baked room, and the camera. It knows node names from
 // blender/build_room.py, nothing about menus or app overlays.
 import {
-  Box3, Color, LoadingManager, PMREMGenerator, MeshBasicMaterial, PerspectiveCamera, Quaternion, Scene, SRGBColorSpace,
+  Box3, BoxGeometry, Color, LoadingManager, Mesh, PMREMGenerator, MeshBasicMaterial, PerspectiveCamera, Quaternion, Scene, SRGBColorSpace,
   NoToneMapping, ShaderMaterial, TextureLoader, Vector3, WebGLRenderer,
 } from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
@@ -10,6 +10,7 @@ import {KTX2Loader} from 'three/addons/loaders/KTX2Loader.js';
 import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
 import {createBeach} from './beach.js';
 import {handAngles} from './daycycle.js';
+import {toThree} from './zoom.js';
 
 const BASE = import.meta.env.BASE_URL;
 export const ROOM_FOV = 50;
@@ -55,6 +56,27 @@ function twoLightMaterial(day, night, light) {
   };
   material.customProgramCacheKey = () => 'two-light';
   return material;
+}
+
+// The globe, lit live so it can turn: its own colour map under the room's two lights (the window by day, the
+// pendant at night), blended in over its bake (uLive) before it starts to spin. Blender places the ball with its
+// axis tipped 12 degrees sideways as seen from the middle of the room (furnish.py globe).
+const GLOBE_TILT = (12 * Math.PI) / 180;
+function globeMaterial(baked, map, light) {
+  return new ShaderMaterial({
+    uniforms: {baked: {value: baked}, map: {value: map}, uLive: {value: 0}, uDayLight: light.day, uNightLight: light.night,
+      uWindow: {value: new Vector3(-1, 0.32, 0.1).normalize()}, uLamp: {value: new Vector3(-3.07, 1.28, -0.9).normalize()}},
+    vertexShader: /* glsl */`varying vec2 vUv; varying vec3 vN;
+      void main() { vUv = uv; vN = normalize(mat3(modelMatrix) * normal); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }`,
+    fragmentShader: /* glsl */`uniform sampler2D baked, map; uniform float uLive; uniform vec3 uDayLight, uNightLight, uWindow, uLamp; varying vec2 vUv; varying vec3 vN;
+      void main() {
+        vec3 n = normalize(vN), albedo = texture2D(map, vUv).rgb;
+        vec3 day = uDayLight * (.50 + .26 * n.y + .55 * max(dot(n, uWindow), 0.)), lamp = uNightLight * (.30 + .55 * max(dot(n, uLamp), 0.)) * vec3(1., .86, .66);
+        vec3 live = albedo * (day + lamp);
+        gl_FragColor = vec4(mix(texture2D(baked, vUv).rgb, live, uLive), 1.);
+        #include <colorspace_fragment>
+      }`,
+  });
 }
 
 export async function createScene(host, {onProgress = () => {}, onContextLost = () => {}} = {}) {
@@ -113,6 +135,19 @@ export async function createScene(host, {onProgress = () => {}, onContextLost = 
     if (own(node, 'object_id')) pickables.push(node);
   });
   scene.add(gltf.scene);
+  // The globe turns about its own axis through its centre; its pose at load is where the spin starts.
+  const globe = nodes.GlobeBaked?.isMesh ? nodes.GlobeBaked : null;
+  let globeSpin = null;
+  if (globe) {
+    globe.geometry.computeVertexNormals();                       // the export drops a bake's normals
+    globe.geometry.computeBoundingSphere();
+    const view = toThree([3.07, -0.25, 0]).normalize();           // from the middle of the room to the globe, level
+    globeSpin = {
+      centre: globe.localToWorld(globe.geometry.boundingSphere.center.clone()),
+      axis: new Vector3(0, 1, 0).applyAxisAngle(view, GLOBE_TILT),
+      position: globe.position.clone(), quaternion: globe.quaternion.clone(), angle: 0, material: null,
+    };
+  }
   const beach = createBeach();
   scene.add(beach.group);
   scene.updateMatrixWorld(true);
@@ -154,9 +189,47 @@ export async function createScene(host, {onProgress = () => {}, onContextLost = 
   const draw = now => { frames++; for (const fn of beforeDraw) fn(now); renderer.render(scene, camera); };
   renderer.setAnimationLoop(draw);
 
+  // Invisible boxes that make furniture pickable (objects.js box, in Blender metres).
+  function addHotspots(objects) {
+    for (const object of objects) {
+      if (!object.box) continue;
+      const [a, b] = object.box.map(toThree), min = a.clone().min(b), max = a.clone().max(b);
+      const mesh = new Mesh(new BoxGeometry(...max.clone().sub(min).toArray()), new MeshBasicMaterial({visible: false}));
+      mesh.position.copy(min).add(max).multiplyScalar(0.5);
+      mesh.name = `Hotspot_${object.id}`; mesh.userData.object_id = object.id;
+      scene.add(mesh); mesh.updateMatrixWorld(); pickables.push(mesh); nodes[mesh.name] = mesh;
+    }
+  }
+
   return {
     camera,
     setLook,
+    addHotspots,
+    add: object => scene.add(object),
+    // The globe: fade its live lighting in (1) or out (0), and turn it about its axis (radians, absolute).
+    globe: {
+      async setLive(live) {
+        if (!globeSpin) return;
+        if (!globeSpin.material) {
+          const map = await new TextureLoader().loadAsync(`${BASE}assets/globe-map.jpg`);
+          map.colorSpace = SRGBColorSpace; map.flipY = false; map.anisotropy = renderer.capabilities.getMaxAnisotropy();
+          const material = node => node.material;
+          globeSpin.material = globeMaterial(material(globe).map, map, light);
+          globe.material = globeSpin.material;
+        }
+        globeSpin.material.uniforms.uLive.value = live;
+      },
+      live: () => globeSpin?.material?.uniforms.uLive.value ?? 0,
+      spin(angle) {
+        if (!globeSpin) return;
+        const turn = new Quaternion().setFromAxisAngle(globeSpin.axis, angle);
+        globe.quaternion.copy(turn).multiply(globeSpin.quaternion);
+        globe.position.copy(globeSpin.position).sub(globeSpin.centre).applyQuaternion(turn).add(globeSpin.centre);
+        globe.updateMatrixWorld();
+        globeSpin.angle = angle;
+      },
+      angle: () => globeSpin?.angle ?? 0,
+    },
     getLook: () => ({...look}),
     pickables: () => pickables,
     controls: () => controlMeshes,

@@ -37,6 +37,16 @@
   <p>You can still <a href="/">see the portfolio</a> or <a href="/session-tv/">open SessionTV</a>.</p>
 </section>
 
+<!-- a close-up of something in the room (objects.js 'zoom' and 'game'): the way back, and how to use it -->
+<div id="zoom" class="app-bar" hidden>
+  <button id="zoom-back" class="chip" type="button">← Back to the room</button>
+  <p id="zoom-hint" class="chip hint" hidden></p>
+</div>
+<section id="hoop-hud" aria-label="Basketball" hidden>
+  <div class="bar-row"><span class="bar-title" id="hoop-spots-title">Shoot from:</span><div id="hoop-spots" role="group" aria-labelledby="hoop-spots-title"></div></div>
+  <div class="bar-row"><span class="bar-title">Made:</span><div class="hoop-line"><output id="hoop-score">0 / 0</output><span id="hoop-hint" aria-live="polite"></span><button id="hoop-shoot" class="chip" type="button">Shoot</button></div></div>
+</section>
+
 <section id="app" aria-label="Project" hidden>
   <header class="app-bar">
     <button id="app-back" class="chip" type="button">← Back to the room</button>

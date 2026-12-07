@@ -54,7 +54,7 @@ export function skyAt(hour) {
 }
 
 // One small plane at a time: it takes 46 s to cross, then the sky is empty for a while.
-const PLANE_EVERY = 118000, PLANE_CROSSES = 46000;
+const PLANE_EVERY = 118000, PLANE_CROSSES = 24000;
 export function planeAt(elapsedMs) {
   const n = Math.floor(elapsedMs / PLANE_EVERY), t = elapsedMs - n * PLANE_EVERY;
   return t < PLANE_CROSSES ? {along: t / PLANE_CROSSES, n} : null;

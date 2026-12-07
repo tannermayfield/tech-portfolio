@@ -1,0 +1,218 @@
+// The hoop by the door (blender/furnish.py hoop): a shooting game. Pick a spot in the room, then swipe up to
+// shoot a mini basketball. The physics works in Blender metres (x, y, z up) like the room's furniture, and is
+// pure so tests can play it; createHoopGame draws it and takes the swipes.
+import {CanvasTexture, Mesh, MeshBasicMaterial, SphereGeometry, SRGBColorSpace, Vector3} from 'three';
+import {toThree} from './zoom.js';
+
+const WALL = -3.4, HOOP_X = -1.12, BOARD_Z = 1.91;                    // furnish.py HOOP and ROOM_Y[0]
+export const RIM = {x: HOOP_X, y: WALL + 0.19, z: BOARD_Z - 0.17, r: 0.115, tube: 0.0075};
+const BOARD = {y: WALL + 0.044, x0: HOOP_X - 0.31, x1: HOOP_X + 0.31, z0: BOARD_Z - 0.21, z1: BOARD_Z + 0.21};
+const ROOM = {x0: -3.6, x1: 3.6, y0: WALL, y1: 2.3, z1: 2.8};
+export const BALL_R = 0.062, G = 9.81, EYE = 1.45;
+
+// Where the visitor can shoot from: clear floor, each with a different look at the hoop.
+export const SPOTS = [
+  {id: 'free-throw', label: 'Free throw', at: [-1.12, -2.15]},
+  {id: 'bed', label: 'Foot of the bed', at: [-2.05, -0.95]},
+  {id: 'middle', label: 'Middle of the room', at: [0, -0.55]},
+  {id: 'desk', label: 'By the desk', at: [1.3, -1.85]},
+];
+
+// The ball leaves the hand a little in front of the eye and below it, toward the hoop.
+export function releasePoint(spot) {
+  const [x, y] = spot.at, dx = RIM.x - x, dy = RIM.y - y, d = Math.hypot(dx, dy);
+  return [x + (dx / d) * 0.35, y + (dy / d) * 0.35, EYE - 0.22];
+}
+
+// The velocity that drops the ball through the middle of the rim, leaving at `angle` (radians) above level.
+export function idealShot(from, angle = (54 * Math.PI) / 180) {
+  const dx = RIM.x - from[0], dy = RIM.y - from[1], d = Math.hypot(dx, dy), h = RIM.z + 0.01 - from[2];
+  // close in, loft it: through (d, h) the path's slope is 2h/d - tan(a), so this comes down onto the rim at 40 degrees or more
+  const a = Math.max(angle, Math.atan((2 * h) / d + 0.85));
+  const v = Math.sqrt((G * d * d) / (2 * Math.cos(a) ** 2 * (d * Math.tan(a) - h)));
+  return [(dx / d) * v * Math.cos(a), (dy / d) * v * Math.cos(a), v * Math.sin(a)];
+}
+
+// A swipe as the shot it makes. power 1 is the ideal speed; aim turns it left (−) or right (+). The further the
+// hoop, the less a swipe's error counts, so a fair swipe has about the same chance from every spot.
+export function shotFrom(from, {power = 1, aim = 0}) {
+  const d = Math.hypot(RIM.x - from[0], RIM.y - from[1]), turn = aim * Math.min(1, 0.6 / d);
+  const [vx, vy, vz] = idealShot(from), k = 1 + Math.min(0.25, 0.17 / d) * (power - 1), c = Math.cos(turn), s = Math.sin(turn);
+  return [(vx * c + vy * s) * k, (-vx * s + vy * c) * k, vz * k];
+}
+
+// How a swipe on screen becomes power and aim. A brisk flick of about a third of the screen's height in a
+// sixth of a second is a good shot; slower falls short, faster flies long.
+export const FLICK = 2.1;                                               // screen heights per second for power 1
+export function swipeShot({dx, dy, ms, width, height}) {
+  if (dy > -0.06 * height || ms <= 0) return null;                       // not upward enough to be a shot
+  const speed = (-dy / height) / (Math.max(ms, 40) / 1000);
+  return {power: Math.min(1.8, Math.max(0.4, speed / FLICK)), aim: Math.max(-0.35, Math.min(0.35, Math.atan2(dx / width, -dy / height) * 0.45))};
+}
+
+// A swipe's trail of [x, y, time] points and its release as a shot. The flick is the motion in the 180 ms
+// before the release, timed by the events themselves, so a page busy drawing doesn't shorten it; a swipe
+// whose last moment barely moves is read whole, so a slow push is a short shot rather than none.
+export function trailShot(trail, [x, y, t], {width, height}) {
+  const from = ([fx, fy, ft]) => swipeShot({dx: x - fx, dy: y - fy, ms: t - ft, width, height});
+  return from(trail.find(([, , ft]) => t - ft < 180) ?? trail[0]) ?? from(trail[0]);
+}
+
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const len = a => Math.hypot(a[0], a[1], a[2]);
+
+function bounce(ball, n, e, friction = 0.85) {
+  const vn = dot(ball.v, n);
+  if (vn >= 0) return;
+  ball.v = ball.v.map((c, i) => (c - vn * n[i]) * friction - e * vn * n[i]);
+}
+
+// One step of flight: gravity, then the rim (as a ring of points), the backboard, the walls, ceiling and floor.
+// Marks `made` when the ball drops down through the rim from above.
+export function step(ball, dt) {
+  const prev = ball.p;
+  ball.v = [ball.v[0], ball.v[1], ball.v[2] - G * dt];
+  ball.p = ball.p.map((c, i) => c + ball.v[i] * dt);
+  for (let k = 0; k < 32; k++) {
+    const a = (2 * Math.PI * k) / 32, q = [RIM.x + RIM.r * Math.cos(a), RIM.y + RIM.r * Math.sin(a), RIM.z], d = sub(ball.p, q), l = len(d);
+    if (l < BALL_R + RIM.tube && l > 1e-6) {
+      const n = d.map(c => c / l);
+      ball.p = q.map((c, i) => c + n[i] * (BALL_R + RIM.tube));
+      bounce(ball, n, 0.5); ball.touched = true;
+    }
+  }
+  const [x, y, z] = ball.p;
+  if (y - BALL_R < BOARD.y && prev[1] - BALL_R >= BOARD.y - 0.02 && x > BOARD.x0 && x < BOARD.x1 && z > BOARD.z0 && z < BOARD.z1) {
+    ball.p[1] = BOARD.y + BALL_R; bounce(ball, [0, 1, 0], 0.55); ball.touched = true;
+  }
+  if (ball.p[1] - BALL_R < ROOM.y0) { ball.p[1] = ROOM.y0 + BALL_R; bounce(ball, [0, 1, 0], 0.5); }
+  if (ball.p[1] + BALL_R > ROOM.y1) { ball.p[1] = ROOM.y1 - BALL_R; bounce(ball, [0, -1, 0], 0.5); }
+  if (ball.p[0] - BALL_R < ROOM.x0) { ball.p[0] = ROOM.x0 + BALL_R; bounce(ball, [1, 0, 0], 0.5); }
+  if (ball.p[0] + BALL_R > ROOM.x1) { ball.p[0] = ROOM.x1 - BALL_R; bounce(ball, [-1, 0, 0], 0.5); }
+  if (ball.p[2] + BALL_R > ROOM.z1) { ball.p[2] = ROOM.z1 - BALL_R; bounce(ball, [0, 0, -1], 0.4); }
+  if (ball.p[2] - BALL_R < 0) { ball.p[2] = BALL_R; bounce(ball, [0, 0, 1], 0.55, 0.8); }
+  if (!ball.made && prev[2] > RIM.z && ball.p[2] <= RIM.z && Math.hypot(ball.p[0] - RIM.x, ball.p[1] - RIM.y) < RIM.r - BALL_R * 0.25) {
+    ball.made = true; ball.v = ball.v.map(c => c * 0.45);                // the net takes the pace off it
+  }
+  ball.t += dt;
+  return ball;
+}
+
+export const launch = (from, v) => ({p: [...from], v: [...v], t: 0, made: false, touched: false});
+// a shot is over once it is through the rim and below it, rolling on the floor, or after a few seconds
+export const settled = ball => ball.t > 3.5 || (ball.made && ball.p[2] < RIM.z - 0.5) || (ball.p[2] < BALL_R + 0.01 && len(ball.v) < 0.3);
+
+// Fly a ball to the end; returns whether it went in. For tests and the keyboard's "shoot" (a fair shot).
+export function play(from, v) {
+  const ball = launch(from, v);
+  for (let i = 0; i < 2000 && !settled(ball); i++) for (let k = 0; k < 4; k++) step(ball, 1 / 240);
+  return ball.made;
+}
+
+// ---- drawing and input -------------------------------------------------------------------------------------
+function ballTexture() {
+  const c = document.createElement('canvas'); c.width = 256; c.height = 128;
+  const g = c.getContext('2d');
+  g.fillStyle = '#d9692e'; g.fillRect(0, 0, 256, 128);
+  for (let i = 0; i < 1400; i++) { g.fillStyle = `rgba(90,30,10,${Math.random() * 0.12})`; g.fillRect(Math.random() * 256, Math.random() * 128, 1.5, 1.5); }   // pebbled leather
+  g.strokeStyle = '#2a1a12'; g.lineWidth = 3;
+  for (const x of [0, 64, 128, 192]) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, 128); g.stroke(); }
+  g.beginPath(); g.moveTo(0, 64); g.lineTo(256, 64); g.stroke();
+  for (const s of [-1, 1]) { g.beginPath(); for (let x = 0; x <= 256; x += 4) g.lineTo(x, 64 + s * (26 + 22 * Math.cos((x / 256) * 4 * Math.PI))); g.stroke(); }
+  const t = new CanvasTexture(c); t.colorSpace = SRGBColorSpace;
+  return t;
+}
+
+// room: the scene (camera, setPose, onFrame, ambient light); hud: {root, spots, score, hint}
+export function createHoopGame(room, hud, {reducedMotion = () => false} = {}) {
+  const mesh = new Mesh(new SphereGeometry(BALL_R, 32, 18), new MeshBasicMaterial({map: ballTexture()}));
+  mesh.visible = false; mesh.name = 'HoopBall';
+  room.add(mesh);
+  let active = false, spot = 0, ball = null, made = 0, shots = 0, swipe = null, moving = null, result = '';
+
+  const poseAt = index => {
+    const [x, y] = SPOTS[index].at;
+    return {position: toThree([x, y, EYE]).toArray(), target: toThree([RIM.x, RIM.y, RIM.z + 0.12]).toArray(), fov: 50};
+  };
+  const inHand = () => {                                                   // in front of the eye, low in the view
+    const cam = room.camera, dir = cam.getWorldDirection(new Vector3());
+    return cam.position.clone().addScaledVector(dir, 0.5).add(new Vector3(0, -0.12, 0));
+  };
+  const render = () => {
+    hud.score.textContent = `${made} / ${shots}`;
+    hud.hint.textContent = result || 'Swipe up to shoot';
+    for (const b of hud.spots.querySelectorAll('button')) b.setAttribute('aria-pressed', String(+b.dataset.spot === spot));
+  };
+
+  function shoot(shot) {
+    if (!active || ball || moving || !shot) return false;
+    const from = releasePoint(SPOTS[spot]);
+    ball = launch(from, shotFrom(from, shot)); shots++; result = ''; render();
+    return true;
+  }
+  function moveTo(index) {
+    if (index === spot && !moving) return;
+    spot = index; ball = null; result = ''; render();
+    const from = {position: room.camera.position.toArray(), target: room.camera.position.clone().add(room.camera.getWorldDirection(new Vector3())).toArray()};
+    const to = poseAt(index), start = performance.now(), ms = reducedMotion() ? 0 : 700;
+    moving = {from, to, start, ms};
+  }
+
+  room.onFrame(now => {
+    if (!active) return;
+    if (moving) {
+      const t = moving.ms ? Math.min(1, (now - moving.start) / moving.ms) : 1, k = t * t * (3 - 2 * t);
+      const mix = (a, b) => a.map((v, i) => v + (b[i] - v) * k);
+      room.setPose({position: mix(moving.from.position, moving.to.position), target: mix(moving.from.target, moving.to.target)}, 50);
+      if (t >= 1) moving = null;
+    }
+    if (ball) {
+      // real time in the same 1/240 s steps play() is tested with; a slow frame catches up (up to a quarter second)
+      const dt = Math.min(0.25, (now - (ball.last ?? now)) / 1000); ball.last = now;
+      for (let k = Math.round(dt * 240); k > 0 && !settled(ball); k--) step(ball, 1 / 240);
+      mesh.position.copy(toThree(ball.p));
+      mesh.rotation.x -= dt * 9;                                          // backspin
+      if (ball.made && !ball.counted) { ball.counted = true; made++; result = 'Swish!'; render(); }
+      if (settled(ball)) { if (!ball.made) result = ball.touched ? 'So close' : 'Missed'; ball = null; render(); }
+    } else mesh.position.copy(inHand());
+  });
+
+  // swipes anywhere on the room
+  // timed by event.timeStamp (when the input happened), not when a busy page gets round to the handler
+  const down = event => { if (active && !ball && !moving) swipe = {start: [event.clientX, event.clientY, event.timeStamp], trail: []}; };
+  const move = event => { if (swipe) { swipe.trail.push([event.clientX, event.clientY, event.timeStamp]); if (swipe.trail.length > 12) swipe.trail.shift(); } };
+  const up = event => {
+    if (!swipe) return;
+    const shot = trailShot([swipe.start, ...swipe.trail], [event.clientX, event.clientY, event.timeStamp], {width: innerWidth, height: innerHeight});
+    swipe = null;
+    shoot(shot);
+  };
+
+  hud.spots.replaceChildren(...SPOTS.map((s, i) => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'chip'; b.textContent = s.label; b.dataset.spot = String(i);
+    b.addEventListener('click', () => moveTo(i));
+    return b;
+  }));
+  // the keyboard's way to play: a fair shot, with a bit of the luck a swipe has
+  hud.shoot.addEventListener('click', () => shoot({power: 1 + (Math.random() - 0.5) * 0.3, aim: (Math.random() - 0.5) * 0.2}));
+
+  return {
+    pose: () => poseAt(spot),
+    start(stage) {
+      active = true; made = 0; shots = 0; ball = null; result = ''; mesh.visible = true;
+      stage.addEventListener('pointerdown', down); stage.addEventListener('pointermove', move); stage.addEventListener('pointerup', up);
+      this.stage = stage;
+      hud.root.hidden = false; render();
+    },
+    stop() {
+      active = false; ball = null; swipe = null; moving = null; mesh.visible = false; hud.root.hidden = true;
+      this.stage?.removeEventListener('pointerdown', down); this.stage?.removeEventListener('pointermove', move); this.stage?.removeEventListener('pointerup', up);
+    },
+    shoot,
+    moveTo,
+    setAmbient: colour => mesh.material.color.setRGB(Math.min(1, colour.r), Math.min(1, colour.g), Math.min(1, colour.b)),
+    state: () => ({active, spot: SPOTS[spot].id, made, shots, flying: !!ball, ball: ball ? [...ball.p] : null, result}),
+  };
+}

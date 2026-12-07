@@ -2,9 +2,14 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {OBJECTS, VIEWS, quickViews, getObject} from '../src/objects.js';
 
-test('slice registry has only SessionTV, interactive, opening /session-tv/', () => {
-  assert.equal(OBJECTS.length, 1);
+test('SessionTV opens /session-tv/; the other things in the room open close-ups or the game', () => {
   assert.deepEqual(OBJECTS[0], {id: 'sessiontv', name: 'SessionTV', area: 'projects', interactive: true, open: {type: 'app', url: '/session-tv/', title: 'SessionTV'}});
+  assert.deepEqual(OBJECTS.map(object => object.id), ['sessiontv', 'about-me', 'server-rack', 'certifications', 'desk', 'globe', 'hoop']);
+  for (const object of OBJECTS.slice(1)) {
+    assert.ok(object.interactive && ['zoom', 'game'].includes(object.open.type), object.id);
+    const [min, max] = object.box;
+    assert.ok(min.every((v, i) => v < max[i]), `${object.id}: box corners out of order`);
+  }
   assert.equal(getObject('sessiontv'), OBJECTS[0]);
   assert.equal(getObject('nope'), undefined);
 });
@@ -23,14 +28,14 @@ test('each view turns toward its part of the room', () => {
   assert.ok(heading('fun') > 120 && heading('fun') < 160, 'the sports wall, over the bed');
 });
 
-test('each view lists the things in it that open: SessionTV is under Projects', () => {
+test('each view lists the things in it that open', () => {
   const views = quickViews(OBJECTS);
   assert.deepEqual(views.map(view => view.id), ['about', 'projects', 'certifications', 'fun']);
-  assert.deepEqual(views.map(view => view.objects.map(object => object.id)), [[], ['sessiontv'], [], []]);
+  assert.deepEqual(views.map(view => view.objects.map(object => object.id)), [['about-me'], ['sessiontv', 'server-rack'], ['certifications', 'desk', 'globe'], ['hoop']]);
 });
 
 test('non-interactive objects never get an open button', () => {
-  const objects = [...OBJECTS,
+  const objects = [OBJECTS[0],
     {id: 'bravos', name: 'BravOS', area: 'projects', interactive: false, status: 'In development'},
     {id: 'drums', name: 'Drums', area: 'fun', interactive: true}];
   assert.deepEqual(quickViews(objects).map(view => view.objects.map(object => object.id)), [[], ['sessiontv'], [], ['drums']]);

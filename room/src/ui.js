@@ -7,6 +7,7 @@ import {getObject} from './objects.js';
 import {ROOM_FOV} from './scene.js';
 import {command, connect} from './stv.js';
 import {blockZoom} from './nozoom.js';
+import {SPIN_PER_PX, spinFriction, zoomPose} from './zoom.js';
 
 export const HANDOFF_FOV = 30;
 const TV_HALF_WIDTH = 0.68;                 // cabinet half-width plus a margin, metres
@@ -45,8 +46,8 @@ function embedUrl(object) {
   return stub ? `/__stv-stub/?${encodeURIComponent(stub)}` : `${object.open.url}?embed=room`;
 }
 
-export function createFlow({room, dispatch, getState, onState, controls = null}) {
-  const app = $('app');
+export function createFlow({room, dispatch, getState, onState, controls = null, game = null}) {
+  const app = $('app'), zoomBar = $('zoom'), zoomHint = $('zoom-hint');
   let frame = $('app-frame');
   let flight = null, returnTo = null, savedLook = null;
   // in the room: the stv/1 link to the app, whether it is shown on the 3D TV, and which visit this is
@@ -106,6 +107,67 @@ export function createFlow({room, dispatch, getState, onState, controls = null})
   }
 
   const viewport = () => ({width: innerWidth, height: innerHeight});
+  // where the camera goes for each kind of object: the TV's hand-off pose, a close-up, or the game's shooting spot
+  const poseFor = object => object.open?.type === 'app' ? focusPose(room.anchorOf(object.id), viewport())
+    : object.open?.type === 'game' ? game.pose() : zoomPose(object.view, viewport());
+
+  // The globe, in its close-up: a sideways scroll, a drag or the arrow keys turn it, and it coasts to a stop.
+  let spin = null;
+  async function startSpin() {
+    const stage = $('stage'), started = visit;
+    await room.globe.setLive(room.globe.live());
+    if (visit !== started) return;
+    let velocity = 0, last = performance.now(), live = room.globe.live(), drag = null;
+    const turn = by => room.globe.spin(room.globe.angle() + by);
+    const tick = now => {
+      const dt = Math.min(now - last, 50); last = now;
+      if (live < 1) { live = Math.min(1, live + dt / 350); room.globe.setLive(live); }
+      else if (!drag && Math.abs(velocity) > 2e-5) { turn(velocity * dt); velocity = spinFriction(velocity, dt); }
+      spin.raf = requestAnimationFrame(tick);
+    };
+    const ready = () => live >= 1;
+    const wheel = event => {
+      const d = Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.shiftKey ? event.deltaY : 0;
+      if (!d) return;
+      event.preventDefault();
+      if (!ready()) return;
+      turn(-d * SPIN_PER_PX); velocity = (-d * SPIN_PER_PX) / 220;          // radians a millisecond, coasting on
+    };
+    const down = event => { if (ready()) { drag = {x: event.clientX, t: performance.now()}; stage.setPointerCapture?.(event.pointerId); } };
+    const move = event => {
+      if (!drag) return;
+      const now = performance.now(), by = (event.clientX - drag.x) * SPIN_PER_PX;
+      turn(by); velocity = by / Math.max(8, now - drag.t); drag = {x: event.clientX, t: now};
+    };
+    const up = () => { if (drag && performance.now() - drag.t > 80) velocity = 0; drag = null; };
+    const key = event => {
+      const dir = {ArrowLeft: -1, ArrowRight: 1}[event.key];
+      if (dir && ready()) { event.preventDefault(); velocity = dir * 0.004; }
+    };
+    stage.addEventListener('wheel', wheel, {passive: false});
+    stage.addEventListener('pointerdown', down); stage.addEventListener('pointermove', move); stage.addEventListener('pointerup', up);
+    addEventListener('keydown', key);
+    spin = {raf: requestAnimationFrame(tick), stop() {
+      cancelAnimationFrame(spin.raf);
+      stage.removeEventListener('wheel', wheel); stage.removeEventListener('pointerdown', down); stage.removeEventListener('pointermove', move); stage.removeEventListener('pointerup', up);
+      removeEventListener('keydown', key);
+    }};
+  }
+
+  const HINTS = {spin: 'Scroll sideways or drag to spin the globe'};
+  function showZoom(object) {
+    zoomBar.hidden = false;
+    const hint = object.open.spin ? HINTS.spin : '';
+    zoomHint.textContent = hint; zoomHint.hidden = !hint;
+    $('zoom-back').focus({preventScroll: true, focusVisible: false});
+    if (object.open.spin) startSpin();
+    if (object.open.type === 'game') game.start($('stage'));
+  }
+  function hideZoom() {
+    zoomBar.hidden = true;
+    spin?.stop(); spin = null;
+    game?.stop();
+  }
   const currentPose = () => {
     const dir = room.camera.getWorldDirection(new Vector3());
     return {position: room.camera.position.toArray(), target: room.camera.position.clone().addScaledVector(dir, 2).toArray(), fov: room.camera.fov};
@@ -171,10 +233,11 @@ export function createFlow({room, dispatch, getState, onState, controls = null})
       if (!event.restore) {
         history.pushState({room: object.id}, '', `#${object.id}`);
       }
-      fly(() => focusPose(room.anchorOf(object.id), viewport()), event.instant ? 0 : ms, () => dispatch({type: 'arrived'}));
+      fly(() => poseFor(object), event.instant ? 0 : ms, () => dispatch({type: 'arrived'}));
     }
     if (event.type === 'arrived' && state.mode === 'focused') {
       const object = getObject(state.focusId);
+      if (object.open?.type === 'zoom' || object.open?.type === 'game') showZoom(object);
       if (object.open?.type === 'app') {
         // open on the 3D TV if the app answered the handshake, else full-window as before
         const thisVisit = visit, id = state.focusId;
@@ -195,6 +258,7 @@ export function createFlow({room, dispatch, getState, onState, controls = null})
     }
     if (event.type === 'back') {
       room.setPaused(false);
+      hideZoom();
       hideApp();
       const back = returnTo ?? {...room.spawnPose(), fov: ROOM_FOV};
       fly(() => back, ms, () => {
@@ -213,6 +277,7 @@ export function createFlow({room, dispatch, getState, onState, controls = null})
     dispatch({type: 'back'});
   }
   $('app-back').addEventListener('click', leave);
+  $('zoom-back').addEventListener('click', leave);
   addEventListener('keydown', event => { if (event.key === 'Escape') leave(); });
   // Esc inside the app belongs to the app (SessionTV closes its log, sheets and menus with
   // it), so only Esc pressed in the room itself leaves; the Back button is always there.
@@ -223,7 +288,7 @@ export function createFlow({room, dispatch, getState, onState, controls = null})
   addEventListener('resize', () => {
     const state = getState();
     if ((state.mode === 'focused' || state.mode === 'app') && !flight) {
-      const pose = focusPose(room.anchorOf(state.focusId), viewport());
+      const pose = poseFor(getObject(state.focusId));
       room.setPose(pose, pose.fov);
     }
   });

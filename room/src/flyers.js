@@ -125,7 +125,7 @@ function createAirliner(uniforms) {
         vec3 sun = mix(vec3(1., .97, .92), vec3(1., .62, .34), uWarm);
         vec3 sky = mix(vec3(.05, .06, .09), vec3(.60, .70, .80), uDay) * (.62 + .38 * n.y);
         vec3 c = vColour * (sky + sun * max(dot(n, uSun), 0.) * .62 * smoothstep(-.05, .1, uSun.y));
-        gl_FragColor = vec4(mix(c, mix(vec3(.06, .08, .12), vec3(.66, .80, .91), uDay), .18), 1.);       // a little air in between
+        gl_FragColor = vec4(mix(c, mix(vec3(.06, .08, .12), vec3(.66, .80, .91), uDay), .30), 1.);       // a kilometre of air in between
         #include <colorspace_fragment>
       }`,
   }));
@@ -136,7 +136,7 @@ function createAirliner(uniforms) {
 }
 
 export function createFlyers(uniforms, {shore = 34} = {}) {
-  const group = new Group(), gulls = createGulls(uniforms, 9, shore), {plane, lamps} = createAirliner(uniforms);
+  const group = new Group(), gulls = createGulls(uniforms, 4, shore), {plane, lamps} = createAirliner(uniforms);
   group.add(gulls, plane);
   return {
     group, gulls, plane,
@@ -145,7 +145,8 @@ export function createFlyers(uniforms, {shore = 34} = {}) {
       plane.visible = !!where;
       if (!where) return;
       const dir = where.n % 2 ? -1 : 1;
-      plane.position.set(-440 - 40 * (where.n % 3), 30 + 7 * (where.n % 3) + 14 * where.along, -140 - dir * (where.along - 0.5) * 620);
+      // about a kilometre out, and quick: it crosses the window in a quarter of a minute
+      plane.position.set(-880 - 70 * (where.n % 3), 42 + 10 * (where.n % 3) + 20 * where.along, -140 - dir * (where.along - 0.5) * 1500);
       plane.rotation.set(0, dir * (Math.PI / 2), 0.05);
       lamps.forEach((m, i) => { m.visible = day < 0.5 && (i < 2 || (seconds * (i === 2 ? 1.1 : 0.8)) % 1 < 0.16); });
     },

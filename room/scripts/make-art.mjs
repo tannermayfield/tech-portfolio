@@ -21,7 +21,7 @@ const CERTS = [
   {id: 'mtc-professionalism-1', award: 'Professionalism I', ...MTC}, {id: 'mtc-professionalism-2', award: 'Professionalism II', ...MTC},
 ];
 const file = id => ['png', 'jpg', 'jpeg'].map(e => join(art, `${id}.${e}`)).find(existsSync);
-const dataUrl = path => `data:image/${path.endsWith('png') ? 'png' : 'jpeg'};base64,${readFileSync(path).toString('base64')}`;
+const dataUrl = path => `data:image/${path.endsWith('png') ? 'png' : path.endsWith('webp') ? 'webp' : 'jpeg'};base64,${readFileSync(path).toString('base64')}`;
 const cell = (x, y, w, h, html) => `<div class="cell" style="left:${x}px;top:${y}px;width:${w}px;height:${h}px">${html}</div>`;
 const picture = path => `<img src="${dataUrl(path)}">`;
 
@@ -137,10 +137,33 @@ let html = CERTS.map((c, i) => cell((i % 3) * CW, Math.floor(i / 3) * CH, CW, CH
 ['photo-desk-left', 'photo-radio', 'photo-desk-right'].forEach((id, i) => { html += cell(i * PW, TOP, PW, PH, file(id) ? picture(file(id)) : beach); });
 PAGES.forEach((p, i) => { html += cell((3 + i) * PW, TOP, PW, PH, engrave(p, i === 0)); });
 
+// ---- pennants over the bed: photos of real felt pennants, warped so each one's triangle (top and bottom of
+// the hoist, then the tip) fills a 660x260 cell; furnish.py maps the cell's triangle onto a felt pennant. ----
+export const PENNANTS = [
+  {id: 'byu', file: 'byu.png', at: [682, 1040], corners: [[16, 31], [16, 271], [604, 140]]},
+  {id: 'braves', file: 'braves.webp', at: [1342, 1040], corners: [[34, 45], [34, 799], [1922, 421]]},
+  {id: 'jazz', file: 'jazz.webp', at: [682, 1300], corners: [[20, 32], [20, 715], [1726, 373]]},
+];
+export const PEN_W = 660, PEN_H = 260;
+function warped({file: name, corners}) {
+  // the affine map taking the photo's three corners, pulled 3% toward the middle so no background shows,
+  // onto the cell's (0,0), (0,H) and (W,H/2)
+  const mid = [0, 1].map(k => corners.reduce((s, p) => s + p[k], 0) / 3);
+  const [p0, p1, p2] = corners.map(p => p.map((v, k) => v + (mid[k] - v) * 0.03));
+  const u = [p1[0] - p0[0], p1[1] - p0[1]], v = [p2[0] - p0[0], p2[1] - p0[1]], det = u[0] * v[1] - u[1] * v[0];
+  const inv = [v[1] / det, -v[0] / det, -u[1] / det, u[0] / det];                // rows of [u v]^-1
+  const D = [[0, PEN_W], [PEN_H, PEN_H / 2]];                                       // columns: where u and v go
+  const a = D[0][0] * inv[0] + D[0][1] * inv[2], c = D[0][0] * inv[1] + D[0][1] * inv[3];
+  const b = D[1][0] * inv[0] + D[1][1] * inv[2], d = D[1][0] * inv[1] + D[1][1] * inv[3];
+  const e = -(a * p0[0] + c * p0[1]), f = -(b * p0[0] + d * p0[1]);
+  return `<div class="pen"><img src="${dataUrl(join(art, 'pennants', name))}" style="transform:matrix(${[a, b, c, d, e, f].map(n => n.toFixed(6))})"></div>`;
+}
+for (const p of PENNANTS) html += cell(...p.at, PEN_W, PEN_H, warped(p));
+
 const browser = await chromium.launch({channel: 'msedge'});
 const page = await browser.newPage({viewport: {width: 2048, height: 2048}});
 await page.setContent(`<!doctype html><meta charset="utf-8"><style>
-  body{margin:0;background:#f4eedd;width:2048px;height:2048px;position:relative} .cell{position:absolute;overflow:hidden} .cell>*{width:100%;height:100%;display:block} img{object-fit:cover}
+  body{margin:0;background:#f4eedd;width:2048px;height:2048px;position:relative} .cell{position:absolute;overflow:hidden} .cell>*{width:100%;height:100%;display:block} img{object-fit:cover} .pen{position:relative;background:#6d6d6d} .pen img{position:absolute;left:0;top:0;width:auto!important;height:auto!important;transform-origin:0 0;object-fit:none}
   .cert{position:relative;background:radial-gradient(#fffdf5,#f4ead0)} .paper{position:absolute;inset:0} .txt{position:absolute;inset:52px 60px 44px;text-align:center;font-family:Georgia,serif;color:#2a2622}
   p{margin:0} .org{font:700 32px/1.1 "Palatino Linotype",Georgia;letter-spacing:.05em;color:var(--hue)} .kind{font:400 19px/1.5 Georgia;letter-spacing:.22em;text-transform:uppercase;color:#5b4c33;margin-top:8px}
   .to{font:italic 18px/1 Georgia;margin-top:12px;color:#5d5648} .name{font:400 66px/1.06 "Edwardian Script ITC","Monotype Corsiva","Segoe Script",cursive;margin-top:4px} .txt i{display:block;width:62%;margin:3px auto 0;border-top:1.5px solid var(--hue2)}

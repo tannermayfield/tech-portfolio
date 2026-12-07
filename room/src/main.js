@@ -12,6 +12,7 @@ import {getObject, quickViews, OBJECTS} from './objects.js';
 import {easeInOutCubic} from './flight.js';
 import {Raycaster, Vector2} from 'three';
 import {createFlow, renderQuickView} from './ui.js';
+import {createHoopGame} from './hoop.js';
 
 const $ = id => document.getElementById(id);
 const deg = d => (d * Math.PI) / 180;
@@ -109,13 +110,15 @@ function wireDay() {
   room.onFrame(() => {
     const now = performance.now();
     hourNow = dayHour(day, now);
-    tvControls.setAmbient(room.setTime(hourNow, now - opened, {calm: reduced.matches, clockHour: localHour()}));
+    const ambient = room.setTime(hourNow, now - opened, {calm: reduced.matches, clockHour: localHour()});
+    tvControls.setAmbient(ambient); game?.setAmbient(ambient);
   });
   wireTimes($('times'), {onChoose: mode => { day = chooseDay(day, mode, performance.now(), {instant: reduced.matches}); }});
 }
 
 export let lookInput = null;
 let tvControls = null;                // the 3D TV's knob, buttons and displays (controls3d.js)
+let game = null;                      // the hoop's shooting game (hoop.js)
 let hoveredId = null;                // what the cursor rests on (or what a first tap named)
 
 // The TV is off until the cursor rests on it; it is held on while flying in and using the app.
@@ -217,9 +220,12 @@ async function boot() {
   wirePicking(stage);
   wirePower();
   tvControls = createControls(room, {reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches});
+  room.addHotspots(OBJECTS);
+  game = createHoopGame(room, {root: $('hoop-hud'), spots: $('hoop-spots'), score: $('hoop-score'), hint: $('hoop-hint'), shoot: $('hoop-shoot')},
+    {reducedMotion: () => matchMedia('(prefers-reduced-motion: reduce)').matches});
   wireDay();
   room.onFrame(now => tvControls.tick(now));
-  const flow = createFlow({room, dispatch, getState, onState, controls: tvControls});
+  const flow = createFlow({room, dispatch, getState, onState, controls: tvControls, game});
   wireControls(stage, flow);
   renderQuickView($('quick'), quickViews(OBJECTS), {onView: view => turnTo(view.yaw), onOpen: object => dispatch({type: 'focus', id: object.id})});
   await room.warmUp();
@@ -250,6 +256,11 @@ if (import.meta.env.DEV) {
     controls: () => tvControls?.debug(),
     nodePoint: name => room?.nodePoint(name),
     screenRect: () => room?.screenRect(),
+    room: () => room,                                   // for screenshot scripts: the same instance the page runs
+    globe: () => ({angle: room.globe.angle(), live: room.globe.live()}),
+    game: () => game.state(),
+    shoot: shot => game.shoot(shot),
+    spot: index => game.moveTo(index),
   };
 }
 

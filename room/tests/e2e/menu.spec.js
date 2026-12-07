@@ -21,8 +21,8 @@ test.describe('quick view', () => {
     expect(times.y).toBeGreaterThan(quick.y + quick.height - 1);                 // the second row is below the first
     expect(quick.x).toBeLessThan(400);                                           // at the top left
     expect(quick.y).toBeLessThan(80);
-    await expect(page.locator('#quick .open-object')).toHaveText(['Open SessionTV']);
-    expect((await page.locator('#quick .open-object').boundingBox()).width).toBeLessThan(2);   // out of sight until it has focus
+    await expect(page.locator('#quick .open-object')).toHaveText(['Open About Me', 'Open SessionTV', 'Open Server Rack', 'Open Certifications', 'Open Desk', 'Open Globe', 'Open Basketball Hoop']);
+    for (const open of await page.locator('#quick .open-object').all()) expect((await open.boundingBox()).width).toBeLessThan(2);   // out of sight until it has focus
   });
 
   test('each button turns the view to its part of the room, the short way round, and stops there', async ({page}) => {
@@ -72,13 +72,11 @@ test.describe('quick view', () => {
   test('keyboard reaches everything', async ({page}) => {
     await openRoom(page);
     const focused = () => page.evaluate(() => document.activeElement?.id || document.activeElement?.textContent.trim());
-    await page.keyboard.press('Tab');
-    expect(await focused()).toBe('About Me');
-    await page.keyboard.press('Tab');
-    expect(await focused()).toBe('Projects');
-    await page.keyboard.press('Tab');
-    expect(await focused()).toBe('Open SessionTV');
-    expect((await page.locator('#quick .open-object').boundingBox()).width).toBeGreaterThan(40);   // shown while focused
+    for (const name of ['About Me', 'Open About Me', 'Projects', 'Open SessionTV']) {
+      await page.keyboard.press('Tab');
+      expect(await focused()).toBe(name);
+    }
+    expect((await page.locator('#quick .open-object[data-object-id="sessiontv"]').boundingBox()).width).toBeGreaterThan(40);   // shown while focused
     await page.keyboard.press('Enter');
     await expect(page.locator('#app')).toBeVisible({timeout: APP_TIMEOUT});
     await page.locator('#app-back').focus();
