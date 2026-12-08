@@ -899,8 +899,10 @@ def door():
     y, x0, x1, top = ROOM_Y[0], -.46, .46, 2.06
     walnut, walnut2, trim, brass = M("doorwalnut", '#7d5033', .42), M("doorwalnut2", '#87593a', .42), M("windowtrim", '#efe9dd', .5), M("brass", '#b9975a', .3, 1.0)
     B("DoorSlab", (0, y + .016, top / 2 + .004), (x1 - x0, .032, top - .008), walnut, .004)
+    # the bevel stays under half the panels' 8 mm: a wider one is clamped flat, and the zero-width faces it leaves still
+    # take texture space, baking over the panel's own (a black bar along the upper panel's foot at night)
     for (z0, z1) in ((.16, .88), (1.00, 1.90)):
-        for s in (-1, 1): B(f"DoorPanel{z0}{s}", (s * .195, y + .036, (z0 + z1) / 2), (.30, .008, z1 - z0), walnut2, .006)
+        for s in (-1, 1): B(f"DoorPanel{z0}{s}", (s * .195, y + .036, (z0 + z1) / 2), (.30, .008, z1 - z0), walnut2, .003)
     # the legs stop under the head, which stands 4 mm proud of them: pieces that share space bake dark where they overlap
     B("DoorCasingL", (x0 - .035, y + .011, top / 2), (.07, .022, top), trim, .003)
     B("DoorCasingR", (x1 + .035, y + .011, top / 2), (.07, .022, top), trim, .003)

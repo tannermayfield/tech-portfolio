@@ -660,7 +660,8 @@ def _drop_hidden(objs):
 
 
 def _merged(objs, name):
-    """One mesh per furniture group bakes many times faster than hundreds. Objects hidden from reflections stay apart."""
+    """One mesh per group bakes many times faster than hundreds, and no object's margin lands on another's texels.
+    Objects hidden from reflections stay apart."""
     keep = [o for o in objs if not o.visible_glossy]; rest = [o for o in objs if o.visible_glossy]
     out = []
     for part, tag in ((rest, "_src"), (keep, "_srcq")):
@@ -671,8 +672,8 @@ def _merged(objs, name):
 
 
 # Every empty texel round an island takes the colour of the island's edge, all the way out: a thin margin left the
-# black of the cleared image next to the edges, and mipmaps pulled it in as dark seams (the ceiling's edge, the door's
-# panels and the window at night).
+# black of the cleared image next to the edges, and mipmaps pulled it in as dark seams (the ceiling's edge and the
+# window at night). A margin this wide is only safe because each group bakes as one mesh (bake_all, _merged).
 MARGIN = 32
 
 
@@ -712,7 +713,10 @@ def bake_all(out_dir, samples=256, room_size=4096, tv_size=4096, reuse=()):
     baked = []
     for image_name, objs, size, name, extras in done:
         imgs, load = [], image_name in reuse
-        if name.startswith("DecorBaked"):
+        # Baked as one mesh: Blender bakes each selected object in turn and draws its margin over texels the others
+        # already wrote, so with islands a few texels apart a neighbour's margin painted over a door panel's foot at
+        # night. One object's margin only fills empty texels. (A reused bake keeps the layout it was baked with.)
+        if name not in ("ArtBaked", "GlobeBaked"):
             import numpy as np
             if not load or name + "_src" in np.load(os.path.join(out_dir, image_name + "_uv.npz")).files: objs = _merged(objs, name)
         _layout(objs, image_name, out_dir, load=load)

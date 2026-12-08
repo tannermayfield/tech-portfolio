@@ -12,7 +12,7 @@ import {fileURLToPath} from 'node:url';
 const room = fileURLToPath(new URL('../', import.meta.url));
 const input = join(room, 'blender/out/room.glb');
 const temp = join(room, 'blender/out/room.ktx2.glb'), lean = join(room, 'blender/out/room.lean.glb'), walls = join(room, 'blender/out/room.walls.glb');
-const quality = process.argv[2] ?? '160';
+const quality = process.argv[2] ?? '136';             // ETC1S; 160 no longer fits the 10 MB budget with the fuller furnishing
 const output = join(room, 'public/assets/room.glb');
 const cli = join(room, 'node_modules/@gltf-transform/cli/bin/cli.js');
 
