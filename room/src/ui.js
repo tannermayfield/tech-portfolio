@@ -296,7 +296,7 @@ export function createFlow({room, dispatch, getState, onState, controls = null, 
   // /room/#sessiontv opens straight into the app (shared links, reloads).
   function openFromUrl() {
     const object = getObject(decodeURIComponent(location.hash.slice(1)));
-    if (!object?.interactive) return;
+    if (!object?.interactive || object.open?.type === 'toggle') return;
     history.replaceState({room: object.id}, '', `#${object.id}`);
     dispatch({type: 'focus', id: object.id, restore: true, instant: true});
   }
@@ -321,7 +321,8 @@ export function renderQuickView(host, views, {onView, onOpen}) {
     button.type = 'button'; button.className = 'chip'; button.textContent = view.label; button.dataset.view = view.id;
     button.addEventListener('click', () => onView(view));
     host.append(button);
-    for (const object of view.objects) {
+    // the radio has the Music button for the keyboard instead
+    for (const object of view.objects.filter(object => object.open?.type !== 'toggle')) {
       const open = document.createElement('button');
       open.type = 'button'; open.className = 'chip open-object'; open.textContent = `Open ${object.name}`; open.dataset.objectId = object.id;
       open.addEventListener('click', () => onOpen(object));

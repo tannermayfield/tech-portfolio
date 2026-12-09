@@ -13,6 +13,7 @@ import {easeInOutCubic} from './flight.js';
 import {Raycaster, Vector2} from 'three';
 import {createFlow, renderQuickView} from './ui.js';
 import {createHoopGame} from './hoop.js';
+import {createSound} from './sound.js';
 
 const $ = id => document.getElementById(id);
 const deg = d => (d * Math.PI) / 180;
@@ -119,7 +120,17 @@ function wireDay() {
 export let lookInput = null;
 let tvControls = null;                // the 3D TV's knob, buttons and displays (controls3d.js)
 let game = null;                      // the hoop's shooting game (hoop.js)
-let hoveredId = null;                // what the cursor rests on (or what a first tap named)
+let hoveredId = null;
+// The sea is always on; the radio and the Music button turn the music on and off.
+const musicButton = $('music');
+const sound = createSound({onMusic: on => {
+  musicButton.setAttribute('aria-pressed', String(on));
+  musicButton.title = on ? 'Turn the music off' : 'Turn the music on';
+}});
+musicButton.addEventListener('click', () => sound.toggleMusic());
+// Clicking a thing in the room (or its Open button): the radio plays or stops; everything else is flown to.
+const openObject = object => object.open?.type === 'toggle' ? sound.toggleMusic() : dispatch({type: 'focus', id: object.id});
+                // what the cursor rests on (or what a first tap named)
 
 // The TV is off until the cursor rests on it; it is held on while flying in and using the app.
 let power = initialPower, powerChange = null, screen = null;
@@ -162,7 +173,7 @@ function wirePicking(stage) {
     const action = tapAction({pointerType: event.pointerType, id: object?.id ?? null, lastTapId, interactive: !!object?.interactive});
     if (action === 'clear') { lastTapId = null; showLabel(null); }
     if (action === 'name') { lastTapId = object.id; showLabel(object); }
-    if (action === 'open') { lastTapId = null; showLabel(null); dispatch({type: 'focus', id: object.id}); }
+    if (action === 'open') { lastTapId = null; showLabel(null); openObject(object); }
   });
 }
 
@@ -227,7 +238,7 @@ async function boot() {
   room.onFrame(now => tvControls.tick(now));
   const flow = createFlow({room, dispatch, getState, onState, controls: tvControls, game});
   wireControls(stage, flow);
-  renderQuickView($('quick'), quickViews(OBJECTS), {onView: view => turnTo(view.yaw), onOpen: object => dispatch({type: 'focus', id: object.id})});
+  renderQuickView($('quick'), quickViews(OBJECTS), {onView: view => turnTo(view.yaw), onOpen: openObject});
   await room.warmUp();
   if (contextLost) { dispatch({type: 'failed'}); return; }
   showOnly(null);

@@ -5,7 +5,8 @@
 // RoomObject = {id, name, area: a VIEWS id, interactive, status?, open?, box?, view?}
 // `status: 'In development'` marks an object that is in the room but not clickable yet.
 // open.type: 'app' flies to the TV and opens the app on it; 'zoom' flies up close and stays there until Back;
-// 'game' does that and starts the hoop's shooting game. SessionTV is picked by its own meshes (object_id in the
+// 'game' does that and starts the hoop's shooting game; 'toggle' does its action (the radio: music on or off) and
+// stays where it is. SessionTV is picked by its own meshes (object_id in the
 // export); everything else by `box`, [min corner, max corner] in Blender metres (x, y, z up) round the furniture
 // placed in blender/furnish.py. `view` frames it: the point to centre (`at`), the direction from there toward the
 // camera (`from`), and the width and height that must fit on screen.
@@ -34,6 +35,8 @@ export const OBJECTS = [
     box: [[2.65, -1.22, 0.36], [3.49, -0.38, 1.2]], view: {at: [3.07, -0.8, 0.8], from: [-0.96, 0.08, 0.27], w: 1.1, h: 1.02}},
   {id: 'hoop', name: 'Basketball Hoop', area: 'fun', interactive: true, open: {type: 'game'},
     box: [[-1.44, -3.4, 1.48], [-0.8, -3.13, 2.13]]},
+  {id: 'radio', name: 'Radio', area: 'about', interactive: true, open: {type: 'toggle', action: 'music'},  // on the piano's lid
+    box: [[-1.92, 1.9, 1.22], [-1.4, 2.26, 1.57]]},
 ];
 
 export const getObject = id => OBJECTS.find(object => object.id === id);

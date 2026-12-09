@@ -4,9 +4,9 @@ import {OBJECTS, VIEWS, quickViews, getObject} from '../src/objects.js';
 
 test('SessionTV opens /session-tv/; the other things in the room open close-ups or the game', () => {
   assert.deepEqual(OBJECTS[0], {id: 'sessiontv', name: 'SessionTV', area: 'projects', interactive: true, open: {type: 'app', url: '/session-tv/', title: 'SessionTV'}});
-  assert.deepEqual(OBJECTS.map(object => object.id), ['sessiontv', 'about-me', 'server-rack', 'certifications', 'desk', 'globe', 'hoop']);
+  assert.deepEqual(OBJECTS.map(object => object.id), ['sessiontv', 'about-me', 'server-rack', 'certifications', 'desk', 'globe', 'hoop', 'radio']);
   for (const object of OBJECTS.slice(1)) {
-    assert.ok(object.interactive && ['zoom', 'game'].includes(object.open.type), object.id);
+    assert.ok(object.interactive && ['zoom', 'game', 'toggle'].includes(object.open.type), object.id);
     const [min, max] = object.box;
     assert.ok(min.every((v, i) => v < max[i]), `${object.id}: box corners out of order`);
   }
@@ -31,7 +31,7 @@ test('each view turns toward its part of the room', () => {
 test('each view lists the things in it that open', () => {
   const views = quickViews(OBJECTS);
   assert.deepEqual(views.map(view => view.id), ['about', 'projects', 'certifications', 'fun']);
-  assert.deepEqual(views.map(view => view.objects.map(object => object.id)), [['about-me'], ['sessiontv', 'server-rack'], ['certifications', 'desk', 'globe'], ['hoop']]);
+  assert.deepEqual(views.map(view => view.objects.map(object => object.id)), [['about-me', 'radio'], ['sessiontv', 'server-rack'], ['certifications', 'desk', 'globe'], ['hoop']]);
 });
 
 test('non-interactive objects never get an open button', () => {
@@ -39,4 +39,10 @@ test('non-interactive objects never get an open button', () => {
     {id: 'bravos', name: 'BravOS', area: 'projects', interactive: false, status: 'In development'},
     {id: 'drums', name: 'Drums', area: 'fun', interactive: true}];
   assert.deepEqual(quickViews(objects).map(view => view.objects.map(object => object.id)), [[], ['sessiontv'], [], ['drums']]);
+});
+
+test('the radio turns the music on and off where it stands, without flying anywhere', () => {
+  const radio = getObject('radio');
+  assert.deepEqual(radio.open, {type: 'toggle', action: 'music'});
+  assert.equal(radio.view, undefined);
 });
