@@ -6,10 +6,10 @@ const deg = d => d * Math.PI / 180;
 const off = (yaw, target) => Math.abs(Math.atan2(Math.sin(yaw - deg(target)), Math.cos(yaw - deg(target))));
 // what each view turns toward, as points in Blender's coordinates (blender/furnish.py)
 const SUBJECTS = {
-  'About Me': [[-2.33, 2.26, 2.395], [-1.87, 2.26, 2.395]],                     // the ends of the ABOUT ME card
+  'About Me': [[-3.08, 2.26, 2.466], [-2.62, 2.26, 2.466]],                     // the ends of the ABOUT ME card
   Projects: [[-0.177, 2.27, 2.237], [0.177, 2.27, 2.237]],                       // the clock's upper rim, above the TV
   Certifications: [[3.59, -1.517, 2.316], [3.59, -3.023, 2.316]],                // the top row of awards
-  'Fun Clicks': [[-1.49, -3.39, 2.445], [-3.35, -3.39, 2.33]],                   // the Braves pennant's hoist, the Jazz pennant's tip
+  'Fun Clicks': [[-2.52, -3.39, 2.40], [-1.45, -3.39, 2.42]],                    // the Braves pennant's hoist, the Jazz pennant's tip
 };
 
 test.describe('quick view', () => {
@@ -27,7 +27,7 @@ test.describe('quick view', () => {
 
   test('each button turns the view to its part of the room, the short way round, and stops there', async ({page}) => {
     await openRoom(page);
-    for (const [name, heading] of [['Certifications', -115], ['Fun Clicks', 150], ['About Me', 40], ['Projects', 0]]) {
+    for (const [name, heading] of [['Certifications', -115], ['Fun Clicks', 150], ['About Me', 50], ['Projects', 0]]) {
       const before = (await look(page)).yaw;
       await page.getByRole('button', {name, exact: true}).click();
       await expect.poll(async () => off((await look(page)).yaw, heading), {timeout: 10_000}).toBeLessThan(0.001);

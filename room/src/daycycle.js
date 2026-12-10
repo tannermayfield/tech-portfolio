@@ -28,24 +28,31 @@ export const localHour = (date = new Date()) => date.getHours() + date.getMinute
 // degrees clockwise from 12
 export const handAngles = hour => ({hour: (hour % 12) * 30, minute: (hour % 1) * 360});
 
-// The sun rises out of the sea, in the window as seen from the middle of the room (azimuth -72°), and
-// sets behind the house.
-const SUNRISE_AZIMUTH = -72, NOON = 12.5, HALF_DAY = 6.4, HIGHEST = 64, LOWEST = 34;
+// The sun goes round a tilted circle at an even pace, like the real one, so it comes up out of the sea no faster
+// than it crosses the sky: up at 6:06, highest (64°) at 12:30, down behind the house at 18:54. LATITUDE and
+// DECLINATION are chosen for those numbers; AZIMUTH turns the sky so the morning sun (HELD.morning) sits in the
+// window's right-hand pane, clear of its middle bar (azimuth -71° from the middle of the room).
+const NOON = 12.5, LATITUDE = rad(34.6), DECLINATION = rad(8.6), AZIMUTH = -144;
+// The moon stays low over the water and moves slowly all night: an even ellipse of sky round its midnight high
+// point in the window's left-hand pane. It rises at about 18:50 and sets at about 5:10.
+const MOON_AT = -79, MOON_SWING = 20, MOON_HIGH = 7, MOON_LOW = -2;
+
+const direction = (elevation, azimuth) => {
+  const el = rad(elevation), az = rad(azimuth);
+  return [Math.cos(el) * Math.sin(az), Math.sin(el), -Math.cos(el) * Math.cos(az)];
+};
+const fromHour = (hour, at) => ((((hour - at) % 24) + 36) % 24) - 12;                      // -12..12 hours
 
 export function skyAt(hour) {
-  let fromNoon = hour - NOON;                              // -12..12 hours
-  if (fromNoon > 12) fromNoon -= 24; if (fromNoon < -12) fromNoon += 24;
-  const c = Math.cos((fromNoon / HALF_DAY) * (Math.PI / 2) * (Math.abs(fromNoon) <= HALF_DAY ? 1 : 0)), past = Math.abs(fromNoon) - HALF_DAY;
-  const elevation = past <= 0 ? HIGHEST * c : -LOWEST * Math.sin((past / (12 - HALF_DAY)) * (Math.PI / 2));
-  const azimuth = SUNRISE_AZIMUTH + 90 * (1 + fromNoon / HALF_DAY);
-  const el = rad(elevation), az = rad(azimuth);
-  const sun = [Math.cos(el) * Math.sin(az), Math.sin(el), -Math.cos(el) * Math.cos(az)];
-  // a low moon drifting over the water across the window through the night
-  const night = (((hour - 19) % 24) + 24) % 24 / 11;      // 0 at 19:00, 1 at 06:00
-  const mEl = rad(night <= 1 ? 3 + 6 * Math.sin(Math.PI * night) - (night < 0.04 || night > 0.96 ? 8 * (1 - Math.min(night, 1 - night) / 0.04) : 0) : -20), mAz = rad(-80 + 18 * Math.min(night, 1));
+  const H = rad(fromHour(hour, NOON) * 15);                                                // the sun's hour angle, + after noon
+  const east = -Math.cos(DECLINATION) * Math.sin(H);
+  const north = Math.sin(DECLINATION) * Math.cos(LATITUDE) - Math.cos(DECLINATION) * Math.cos(H) * Math.sin(LATITUDE);
+  const up = Math.sin(DECLINATION) * Math.sin(LATITUDE) + Math.cos(DECLINATION) * Math.cos(H) * Math.cos(LATITUDE);
+  const elevation = (Math.asin(up) * 180) / Math.PI, sun = direction(elevation, (Math.atan2(east, north) * 180) / Math.PI + AZIMUTH);
+  const m = rad(fromHour(hour, 0) * 15);                                                   // the moon: 0 at midnight
+  const moon = direction(MOON_LOW + (MOON_HIGH - MOON_LOW) * Math.cos(m), MOON_AT + MOON_SWING * Math.sin(m));
   return {
-    elevation, sun,
-    moon: [Math.cos(mEl) * Math.sin(mAz), Math.sin(mEl), -Math.cos(mEl) * Math.cos(mAz)],
+    elevation, sun, moon,
     day: smooth(-9, 22, elevation),
     warm: smooth(-9, 1, elevation) * (1 - smooth(5, 24, elevation)),
     lamps: 1 - smooth(-5, 9, elevation),

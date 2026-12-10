@@ -2,7 +2,7 @@ import {test, expect} from '@playwright/test';
 import {mode, openRoom, screenPoint} from './helpers.js';
 
 // headings (degrees from the TV, positive to the left) that bring each close-up's subject into view
-const SUBJECTS = [['about-me', 'About Me', 40], ['server-rack', 'Server Rack', -45], ['certifications', 'Certifications', -115],
+const SUBJECTS = [['about-me', 'About Me', 50], ['server-rack', 'Server Rack', -45], ['certifications', 'Certifications', -115],
   ['desk', 'Desk', -135], ['globe', 'Globe', -95], ['hoop', 'Basketball Hoop', 155]];
 
 async function open(page, id, yaw) {
@@ -27,7 +27,7 @@ test.describe('close-ups', () => {
       expect(await page.evaluate(() => location.hash)).toBe(`#${id}`);
       await expect(page.locator('#zoom-back')).toBeVisible();
       await expect(page.locator('#menu')).toBeHidden();
-      // the subject is in view (the rack sits to the left so the whole projector screen shows too)
+      // the subject is in view
       const centre = await screenPoint(page, id), size = page.viewportSize();
       expect(centre.x).toBeGreaterThan(0); expect(centre.x).toBeLessThan(size.width);
       expect(centre.y).toBeGreaterThan(0); expect(centre.y).toBeLessThan(size.height);
@@ -49,7 +49,7 @@ test.describe('close-ups', () => {
   test('the globe spins with a sideways scroll, a drag, or the arrow keys', async ({page}) => {
     await openRoom(page);
     await open(page, 'globe', -95);
-    await expect(page.locator('#zoom-hint')).toHaveText(/spin the globe/);
+    await expect(page.locator('#zoom-hint')).toHaveText(/spin it/);
     await expect.poll(async () => (await page.evaluate(() => window.__room.globe())).live, {timeout: 10_000}).toBe(1);
     await page.mouse.move(720, 450);
     await page.mouse.wheel(120, 0);
@@ -62,6 +62,35 @@ test.describe('close-ups', () => {
     await expect.poll(async () => (await page.evaluate(() => window.__room.globe())).angle).toBeLessThan(after - 0.05);
     await page.keyboard.press('Escape');
     await expect.poll(() => mode(page), {timeout: 10_000}).toBe('room');
+  });
+});
+
+test.describe('the globe', () => {
+  test('is lit from the start; a language, or a country, typed or clicked, is ready to learn', async ({page}) => {
+    await openRoom(page);
+    expect((await page.evaluate(() => window.__room.globe())).live).toBe(1);          // its brighter face, before any click
+    await open(page, 'globe', -95);
+    await expect(page.locator('#learn')).toBeVisible();
+    await expect(page.locator('#learn-start')).toBeHidden();
+    await expect.poll(async () => (await page.evaluate(() => window.__room.globe())).loaded, {timeout: 15_000}).toBe(true);
+    // typed: the list shows languages, then countries
+    await page.locator('#learn-input').fill('jap');
+    await expect(page.locator('#learn-list .learn-option').first()).toContainText('Japanese');
+    await page.keyboard.press('Enter');
+    await expect(page.locator('#learn-start')).toHaveText('Start learning Japanese');
+    expect(await page.evaluate(() => window.__room.globe())).toMatchObject({language: 'Japanese', country: 'Japan'});
+    // it turns Japan to the front and stops there
+    await expect.poll(() => page.evaluate(() => Math.abs(window.__room.globe().angle - window.__room.room().globe.angleToFace(138, 37))), {timeout: 15_000}).toBeLessThan(0.05);
+    await page.waitForTimeout(1500);
+    // clicked: the country now in the middle of the globe
+    const point = await page.evaluate(() => window.__room.blenderPoint([3.07, -0.8, 0.79]));
+    await page.mouse.click(point.x, point.y);
+    await expect.poll(async () => (await page.evaluate(() => window.__room.globe())).language).not.toBeNull();
+    // the arrow keys belong to the list while typing, not to the globe
+    const angle = (await page.evaluate(() => window.__room.globe())).angle;
+    await page.locator('#learn-input').fill('spa');
+    await page.keyboard.press('ArrowDown');
+    expect((await page.evaluate(() => window.__room.globe())).angle).toBe(angle);
   });
 });
 

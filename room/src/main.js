@@ -14,6 +14,7 @@ import {Raycaster, Vector2} from 'three';
 import {createFlow, renderQuickView} from './ui.js';
 import {createHoopGame} from './hoop.js';
 import {createSound} from './sound.js';
+import {createLearn} from './learn.js';
 
 const $ = id => document.getElementById(id);
 const deg = d => (d * Math.PI) / 180;
@@ -120,6 +121,7 @@ function wireDay() {
 export let lookInput = null;
 let tvControls = null;                // the 3D TV's knob, buttons and displays (controls3d.js)
 let game = null;                      // the hoop's shooting game (hoop.js)
+let learn = null;                     // the globe's language picker (learn.js)
 let hoveredId = null;
 // The sea is always on; the radio and the Music button turn the music on and off.
 const musicButton = $('music');
@@ -236,7 +238,10 @@ async function boot() {
     {reducedMotion: () => matchMedia('(prefers-reduced-motion: reduce)').matches});
   wireDay();
   room.onFrame(now => tvControls.tick(now));
-  const flow = createFlow({room, dispatch, getState, onState, controls: tvControls, game});
+  // the globe always shows its brighter, live-lit face (the bake under it is a little dim), from the start
+  await room.globe.setLive(1);
+  learn = createLearn(room);
+  const flow = createFlow({room, dispatch, getState, onState, controls: tvControls, game, learn});
   wireControls(stage, flow);
   renderQuickView($('quick'), quickViews(OBJECTS), {onView: view => turnTo(view.yaw), onOpen: openObject});
   await room.warmUp();
@@ -268,7 +273,8 @@ if (import.meta.env.DEV) {
     nodePoint: name => room?.nodePoint(name),
     screenRect: () => room?.screenRect(),
     room: () => room,                                   // for screenshot scripts: the same instance the page runs
-    globe: () => ({angle: room.globe.angle(), live: room.globe.live()}),
+    globe: () => ({angle: room.globe.angle(), live: room.globe.live(), ...learn?.state()}),
+    learn: () => learn,
     game: () => game.state(),
     shoot: shot => game.shoot(shot),
     spot: index => game.moveTo(index),

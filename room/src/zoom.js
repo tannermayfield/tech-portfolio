@@ -3,7 +3,7 @@ import {Vector3} from 'three';
 
 export const ZOOM_FOV = 40;
 // furthest a close-up backs off before it widens the lens instead: every view stays inside the room
-export const ZOOM_MAX_DISTANCE = 3.2;
+export const ZOOM_MAX_DISTANCE = 3.6;          // the server rack and its screen, straight on, need 3.5
 
 // Blender (x, y, z up) to three.js (x, y up, z toward the viewer)
 export const toThree = ([x, y, z]) => new Vector3(x, z, -y);

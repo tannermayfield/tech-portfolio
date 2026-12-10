@@ -46,7 +46,7 @@ function embedUrl(object) {
   return stub ? `/__stv-stub/?${encodeURIComponent(stub)}` : `${object.open.url}?embed=room`;
 }
 
-export function createFlow({room, dispatch, getState, onState, controls = null, game = null}) {
+export function createFlow({room, dispatch, getState, onState, controls = null, game = null, learn = null}) {
   const app = $('app'), zoomBar = $('zoom'), zoomHint = $('zoom-hint');
   let frame = $('app-frame');
   let flight = null, returnTo = null, savedLook = null;
@@ -117,12 +117,15 @@ export function createFlow({room, dispatch, getState, onState, controls = null, 
     const stage = $('stage'), started = visit;
     await room.globe.setLive(room.globe.live());
     if (visit !== started) return;
-    let velocity = 0, last = performance.now(), live = room.globe.live(), drag = null;
+    let velocity = 0, last = performance.now(), live = room.globe.live(), drag = null, goal = null;
     const turn = by => room.globe.spin(room.globe.angle() + by);
     const tick = now => {
       const dt = Math.min(now - last, 50); last = now;
       if (live < 1) { live = Math.min(1, live + dt / 350); room.globe.setLive(live); }
-      else if (!drag && Math.abs(velocity) > 2e-5) { turn(velocity * dt); velocity = spinFriction(velocity, dt); }
+      else if (goal !== null && !drag) {                                    // turning a chosen country to the front
+        const left = goal - room.globe.angle(), by = left * (1 - Math.exp(-dt / 260));
+        if (Math.abs(left) < 1e-3) { room.globe.spin(goal); goal = null; } else turn(by);
+      } else if (!drag && Math.abs(velocity) > 2e-5) { turn(velocity * dt); velocity = spinFriction(velocity, dt); }
       spin.raf = requestAnimationFrame(tick);
     };
     const ready = () => live >= 1;
@@ -131,30 +134,41 @@ export function createFlow({room, dispatch, getState, onState, controls = null, 
       if (!d) return;
       event.preventDefault();
       if (!ready()) return;
-      turn(-d * SPIN_PER_PX); velocity = (-d * SPIN_PER_PX) / 220;          // radians a millisecond, coasting on
+      goal = null; turn(-d * SPIN_PER_PX); velocity = (-d * SPIN_PER_PX) / 220;          // radians a millisecond, coasting on
     };
-    const down = event => { if (ready()) { drag = {x: event.clientX, t: performance.now()}; stage.setPointerCapture?.(event.pointerId); } };
+    // a drag spins it; a click (hardly any movement) chooses the country under the pointer
+    const down = event => { if (ready()) { drag = {x: event.clientX, y: event.clientY, x0: event.clientX, y0: event.clientY, t: performance.now()}; stage.setPointerCapture?.(event.pointerId); } };
     const move = event => {
-      if (!drag) return;
+      if (!drag) { learn?.hover(event.clientX, event.clientY); return; }
+      if (Math.hypot(event.clientX - drag.x0, event.clientY - drag.y0) < 5 && !drag.moved) return;
+      drag.moved = true; goal = null; learn?.hover(null);
       const now = performance.now(), by = (event.clientX - drag.x) * SPIN_PER_PX;
-      turn(by); velocity = by / Math.max(8, now - drag.t); drag = {x: event.clientX, t: now};
+      turn(by); velocity = by / Math.max(8, now - drag.t); drag = {...drag, x: event.clientX, t: now};
     };
-    const up = () => { if (drag && performance.now() - drag.t > 80) velocity = 0; drag = null; };
+    const up = event => {
+      if (drag && !drag.moved) { velocity = 0; learn?.tap(event.clientX, event.clientY); }
+      else if (drag && performance.now() - drag.t > 80) velocity = 0;
+      drag = null;
+    };
+    const leave = () => learn?.hover(null);
     const key = event => {
       const dir = {ArrowLeft: -1, ArrowRight: 1}[event.key];
-      if (dir && ready()) { event.preventDefault(); velocity = dir * 0.004; }
+      if (dir && ready()) { event.preventDefault(); goal = null; velocity = dir * 0.004; }
     };
     stage.addEventListener('wheel', wheel, {passive: false});
-    stage.addEventListener('pointerdown', down); stage.addEventListener('pointermove', move); stage.addEventListener('pointerup', up);
+    stage.addEventListener('pointerdown', down); stage.addEventListener('pointermove', move); stage.addEventListener('pointerup', up); stage.addEventListener('pointerleave', leave);
     addEventListener('keydown', key);
+    learn?.start(angle => { velocity = 0; goal = angle; });
     spin = {raf: requestAnimationFrame(tick), stop() {
       cancelAnimationFrame(spin.raf);
       stage.removeEventListener('wheel', wheel); stage.removeEventListener('pointerdown', down); stage.removeEventListener('pointermove', move); stage.removeEventListener('pointerup', up);
+      stage.removeEventListener('pointerleave', leave);
       removeEventListener('keydown', key);
+      learn?.stop();
     }};
   }
 
-  const HINTS = {spin: 'Scroll sideways or drag to spin the globe'};
+  const HINTS = {spin: 'Drag or scroll sideways to spin it · click a country to choose it'};
   function showZoom(object) {
     zoomBar.hidden = false;
     const hint = object.open.spin ? HINTS.spin : '';

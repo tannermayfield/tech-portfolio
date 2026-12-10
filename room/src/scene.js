@@ -1,7 +1,7 @@
 // The 3D side: renderer, loading the baked room, and the camera. It knows node names from
 // blender/build_room.py, nothing about menus or app overlays.
 import {
-  Box3, BoxGeometry, Color, LoadingManager, Mesh, PMREMGenerator, MeshBasicMaterial, PerspectiveCamera, Quaternion, Scene, SRGBColorSpace,
+  Box3, BoxGeometry, CanvasTexture, Color, LoadingManager, Raycaster, Vector2, Mesh, PMREMGenerator, MeshBasicMaterial, PerspectiveCamera, Quaternion, Scene, SRGBColorSpace,
   NoToneMapping, ShaderMaterial, TextureLoader, Vector3, WebGLRenderer,
 } from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
@@ -64,7 +64,7 @@ function twoLightMaterial(day, night, light) {
 const GLOBE_TILT = (12 * Math.PI) / 180;
 function globeMaterial(baked, map, light) {
   return new ShaderMaterial({
-    uniforms: {baked: {value: baked}, map: {value: map}, uLive: {value: 0}, uDayLight: light.day, uNightLight: light.night,
+    uniforms: {baked: {value: baked}, map: {value: map}, base: {value: map}, uLive: {value: 0}, uDayLight: light.day, uNightLight: light.night,
       uWindow: {value: new Vector3(-1, 0.32, 0.1).normalize()}, uLamp: {value: new Vector3(-3.07, 1.28, -0.9).normalize()}},
     vertexShader: /* glsl */`varying vec2 vUv; varying vec3 vN;
       void main() { vUv = uv; vN = normalize(mat3(modelMatrix) * normal); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }`,
@@ -148,6 +148,7 @@ export async function createScene(host, {onProgress = () => {}, onContextLost = 
       position: globe.position.clone(), quaternion: globe.quaternion.clone(), angle: 0, material: null,
     };
   }
+  const ray = new Raycaster();
   const beach = createBeach();
   scene.add(beach.group);
   scene.updateMatrixWorld(true);
@@ -229,6 +230,41 @@ export async function createScene(host, {onProgress = () => {}, onContextLost = 
         globeSpin.angle = angle;
       },
       angle: () => globeSpin?.angle ?? 0,
+      // the colour map as an image, to draw the countries over (learn.js)
+      async mapImage() { await this.setLive(this.live()); return globeSpin.material.uniforms.base.value.image; },
+      // draw the globe from this canvas instead of its own map (null: its own map again)
+      setMap(canvas) {
+        const u = globeSpin?.material?.uniforms;
+        if (!u) return;
+        if (!canvas) { u.map.value = u.base.value; return; }
+        if (u.map.value?.image !== canvas) {
+          const texture = new CanvasTexture(canvas);
+          texture.colorSpace = SRGBColorSpace; texture.flipY = false; texture.anisotropy = renderer.capabilities.getMaxAnisotropy();
+          u.map.value = texture;
+        }
+        u.map.value.needsUpdate = true;
+      },
+      // the texture coordinates of the globe under a point on the screen, or null off it
+      uvAt(x, y) {
+        if (!globeSpin) return null;
+        ray.setFromCamera(new Vector2((x / innerWidth) * 2 - 1, -(y / innerHeight) * 2 + 1), camera);
+        const hit = ray.intersectObject(globe, false)[0];
+        return hit?.uv ? [hit.uv.x, hit.uv.y] : null;
+      },
+      // the spin angle that turns this longitude and latitude to face the camera (as near the current angle as can be)
+      angleToFace(lon, lat) {
+        if (!globeSpin) return 0;
+        const uv = globe.geometry.attributes.uv, pos = globe.geometry.attributes.position, u = (lon + 180) / 360, v = (90 - lat) / 180;
+        let best = 0, far = Infinity;
+        for (let i = 0; i < uv.count; i++) {
+          const d = (uv.getX(i) - u) ** 2 + (uv.getY(i) - v) ** 2;
+          if (d < far) { far = d; best = i; }
+        }
+        const flat = vector => vector.sub(globeSpin.axis.clone().multiplyScalar(vector.dot(globeSpin.axis)));
+        const there = flat(globe.localToWorld(new Vector3().fromBufferAttribute(pos, best)).sub(globeSpin.centre));
+        const eye = flat(camera.position.clone().sub(globeSpin.centre));
+        return globeSpin.angle + Math.atan2(globeSpin.axis.dot(there.clone().cross(eye)), there.dot(eye));
+      },
     },
     getLook: () => ({...look}),
     pickables: () => pickables,

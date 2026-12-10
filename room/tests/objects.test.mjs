@@ -23,7 +23,7 @@ test('Quick View: About Me, Projects, Certifications and Fun Clicks, in that ord
 test('each view turns toward its part of the room', () => {
   const heading = id => VIEWS.find(view => view.id === id).yaw;
   assert.equal(heading('projects'), 0);                                         // the TV
-  assert.ok(heading('about') > 25 && heading('about') < 50, 'the About Me board, above the piano');
+  assert.ok(heading('about') > 35 && heading('about') < 60, 'the About Me board, above the piano in the corner');
   assert.ok(heading('certifications') < -100 && heading('certifications') > -130, 'the awards, above the desk');
   assert.ok(heading('fun') > 120 && heading('fun') < 160, 'the sports wall, over the bed');
 });

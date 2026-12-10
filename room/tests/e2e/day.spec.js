@@ -4,7 +4,7 @@ import {mode, openRoom, screenPoint} from './helpers.js';
 const day = page => page.evaluate(() => window.__room.day());
 const at = (page, hour) => page.evaluate(h => window.__room.setHour(h), hour);
 const TV_PARTS = ['TVBaked', 'TVHardware', 'TVScreen', 'Ctl_Knob', 'Ctl_Menu', 'Ctl_Settings', 'Ctl_Timer'];
-const HOTSPOTS = ['about-me', 'server-rack', 'certifications', 'desk', 'globe', 'hoop'].map(id => `Hotspot_${id}`);
+const HOTSPOTS = ['about-me', 'server-rack', 'certifications', 'desk', 'globe', 'hoop', 'radio'].map(id => `Hotspot_${id}`);
 
 test.describe('the furnished room', () => {
   test('the TV and the close-ups can be picked; the rest of the furniture does nothing', async ({page}) => {

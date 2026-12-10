@@ -436,8 +436,8 @@ def add_lights():
     light("NightGlow", 'AREA', (0, -0.6, ROOM_H - 0.03), 20, '#ffd9ae', shape='DISK', size=3.0)
     light("NightDesk", 'POINT', (1.90, -3.18, 1.09), 11, '#ffd7a0', shadow_soft_size=0.05)
     light("NightBed", 'AREA', (-2.5, -2.1, ROOM_H - 0.05), 10, '#ffd9ae', shape='DISK', size=1.4)
-    for tag, y in (("L", -3.255), ("R", -0.965)):                     # the nightstand lamps (furnish.py), just under their bulbs
-        light("NightLamp" + tag, 'POINT', (-3.455, y, 0.86), 6, '#ffc98a', shadow_soft_size=0.04)
+    for tag, y in (("L", -3.255), ("R", -0.965)):                     # the nightstand lamps (furnish.py LAMP_BULB), just under their bulbs
+        light("NightLamp" + tag, 'POINT', (-3.455, y, 1.04), 6, '#ffc98a', shadow_soft_size=0.04)
     o = light("NightMoon", 'AREA', (x0 - 0.02, (lw["a0"] + lw["a1"]) / 2, 1.55), 5, '#8fb0e6', shape='RECTANGLE', size=1.3, size_y=2.0)
     o.rotation_euler = (0, math.radians(-90), 0)
     use_lights("Day")
@@ -545,7 +545,7 @@ def _unwrap(objs, island=0.0008):
     bpy.ops.object.mode_set(mode='OBJECT')
 
 
-def _bake_group(objs, image_name, out_dir, size, margin=8):
+def _bake_group(objs, image_name, out_dir, size, margin=8, shrink=False):
     img = bpy.data.images.get(image_name)
     if img: bpy.data.images.remove(img)
     img = bpy.data.images.new(image_name, size, size, float_buffer=True)
@@ -563,6 +563,9 @@ def _bake_group(objs, image_name, out_dir, size, margin=8):
     s.render.image_settings.file_format = 'PNG'; s.render.image_settings.color_depth = '8'
     img.save_render(path, scene=s)                    # applies the Standard view transform -> sRGB
     if size > 1000 and not image_name.startswith(("tv_", "art_", "trim_")): denoise(path)      # the TV is seen close up: its grille cloth must stay crisp
+    if shrink:                                        # baked at full size, stored at half (see bake_all)
+        small = bpy.data.images.load(path, check_existing=False); small.scale(size // 2, size // 2)
+        small.filepath_raw = path; small.file_format = 'PNG'; small.save(); bpy.data.images.remove(small)
     baked = bpy.data.images.load(path, check_existing=False); baked.name = image_name + "_png"
     return baked
 
@@ -675,6 +678,10 @@ def _merged(objs, name):
 # black of the cleared image next to the edges, and mipmaps pulled it in as dark seams (the ceiling's edge and the
 # window at night). A margin this wide is only safe because each group bakes as one mesh (bake_all, _merged).
 MARGIN = 32
+# The gap smart_project leaves between the furnishings' islands, as a fraction of the texture. At 0.0008 islands sat
+# 1.6 texels apart in the half-size night bakes, and filtering and mipmaps mixed a neighbour into thin faces (bright
+# blue along the server rack's drawer lips and the desk's legs at night); 0.0025 is 5 night texels.
+ISLAND = 0.0025
 
 
 def bake_all(out_dir, samples=256, room_size=4096, tv_size=4096, reuse=()):
@@ -701,7 +708,7 @@ def bake_all(out_dir, samples=256, room_size=4096, tv_size=4096, reuse=()):
         _realize(objs)
         if collection == "Walls": _inner_faces(objs)
         if collection in ("Shell", "Trim"): _drop_hidden(objs)
-        _unwrap(objs, 0.008 if collection == "Shell" else 0.006 if collection in ("Walls", "Trim") else 0.003 if collection == "TV" else 0.0008)
+        _unwrap(objs, 0.008 if collection == "Shell" else 0.006 if collection in ("Walls", "Trim") else 0.003 if collection == "TV" else ISLAND)
         if collection == "Art":                                      # prints bake onto their own cells of the atlas
             for ob in objs: _copy_uv(ob)
         ball = bpy.data.objects.get("GlobeBall")
@@ -720,10 +727,14 @@ def bake_all(out_dir, samples=256, room_size=4096, tv_size=4096, reuse=()):
             import numpy as np
             if not load or name + "_src" in np.load(os.path.join(out_dir, image_name + "_uv.npz")).files: objs = _merged(objs, name)
         _layout(objs, image_name, out_dir, load=load)
-        for which, suffix, px in (("Day", "", size), ("Night", "_night", size // 2)):
+        # The furnishings' night bakes are made at full size and stored at half: baked straight at half size, a bevel
+        # or a thin edge narrower than a texel was never drawn, and its texels took the colour of whatever island's
+        # margin reached them first (the monitors' code lines: blue and pink along desk legs and frames at night).
+        full = name.startswith("DecorBaked")
+        for which, suffix, px in (("Day", "", size), ("Night", "_night", size if full else size // 2)):
             use_lights(which); n = image_name + suffix
             sc().cycles.samples = samples * 4 if name in ("TVBaked", "WallsBaked", "TrimBaked") else samples
-            imgs.append(_reuse(n, out_dir) if n in reuse else _bake_group(objs, n, out_dir, px, margin=MARGIN))
+            imgs.append(_reuse(n, out_dir) if n in reuse else _bake_group(objs, n, out_dir, px, margin=MARGIN, shrink=full and which == "Night"))
             print("BAKED", n, len(objs), "objects", flush=True)
         baked.append((objs, name, imgs, extras))
     use_lights("Day")

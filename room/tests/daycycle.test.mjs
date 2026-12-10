@@ -53,6 +53,26 @@ test('the sun rises over the sea, in the window as seen from the middle of the r
   assert.ok(skyAt(0.5).sun[1] < -0.5, 'far below at midnight');
 });
 
+// degrees of sky the sun or moon moves through between two moments
+const arc = (a, b) => Math.acos(Math.min(1, a[0] * b[0] + a[1] * b[1] + a[2] * b[2])) * 180 / Math.PI;
+
+test('the sun and moon come up and go down no faster than they cross the sky', () => {
+  const step = 1 / 6;                                       // ten minutes of the room's day
+  const speeds = (key, hours) => hours.map(h => arc(skyAt(h)[key], skyAt(h + step)[key]) / step);
+  const sun = speeds('sun', [6.0, 6.1, 9, 12.5, 16, 18.8]);                 // degrees an hour: at the horizon and high up
+  assert.ok(Math.max(...sun) - Math.min(...sun) < 0.5, `sun ${sun.map(v => v.toFixed(1))}`);
+  const moon = speeds('moon', [18.85, 21, 0, 3, 5.1]);
+  assert.ok(Math.max(...moon.slice(0, 1), ...moon.slice(-1)) <= Math.max(...moon.slice(1, -1)) + 1e-9, `moon ${moon.map(v => v.toFixed(1))}`);
+});
+
+test('the morning sun and the night moon are clear of the window\'s middle bar', () => {
+  // the bar is at azimuth -71; each pane is about 14 degrees wide
+  for (const [what, v] of [['sun', skyAt(HELD.morning).sun], ['moon', skyAt(HELD.night).moon]]) {
+    assert.ok(Math.abs(azimuthOf(v) - -71) > 5, `${what} at ${azimuthOf(v)}`);
+    assert.ok(azimuthOf(v) > -85 && azimuthOf(v) < -59, `${what} at ${azimuthOf(v)}`);
+  }
+});
+
 test('a plane crosses now and then, and is otherwise out of sight', () => {
   let seen = 0;
   for (let t = 0; t < DAY_MS; t += 1000) { const p = planeAt(t); if (p) { seen++; assert.ok(p.along >= 0 && p.along <= 1); } }

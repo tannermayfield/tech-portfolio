@@ -12,7 +12,7 @@ import {fileURLToPath} from 'node:url';
 const room = fileURLToPath(new URL('../', import.meta.url));
 const input = join(room, 'blender/out/room.glb');
 const temp = join(room, 'blender/out/room.ktx2.glb'), lean = join(room, 'blender/out/room.lean.glb'), walls = join(room, 'blender/out/room.walls.glb');
-const quality = process.argv[2] ?? '136';             // ETC1S; 160 no longer fits the 10 MB budget with the fuller furnishing
+const quality = process.argv[2] ?? '124';             // ETC1S; 160, then 136, no longer fit the 10 MB budget as the room filled up
 const output = join(room, 'public/assets/room.glb');
 const cli = join(room, 'node_modules/@gltf-transform/cli/bin/cli.js');
 
@@ -37,6 +37,8 @@ await io.write(lean, doc);
 // smooth walls show a block-compressed texture's blocks as coloured spots, and small print blurs: those stay WebP
 run('webp', lean, walls, '--pattern', 'walls_bake*', '--quality', '95');
 run('webp', walls, walls, '--pattern', 'art_bake*', '--quality', '78');
+// the globe is always drawn live from its own colour map (scene.js globeMaterial, uLive 1): its bake is never seen
+run('resize', walls, walls, '--pattern', 'globe_bake*', '--width', '256', '--height', '256');
 run('etc1s', walls, temp, '--pattern', '!({walls,art}_bake*)', '--quality', quality);
 run('draco', temp, output);
 console.log(`room.glb: ${(statSync(input).size / 1048576).toFixed(1)} MB -> ${(statSync(output).size / 1048576).toFixed(1)} MB`);
