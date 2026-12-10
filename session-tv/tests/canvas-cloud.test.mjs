@@ -98,3 +98,39 @@ test('the private academic summary view shows freshness and prioritizes assignme
   assert.match(window.document.querySelector('#assignments a').href,/byu\.instructure\.com/);
  }finally{window.close();}
 });
+
+test('Canvas records load only the selected course and keep synced text inert',async()=>{
+ const {readFile}=await import('node:fs/promises');
+ const {JSDOM}=await import('jsdom');
+ const html=await readFile(new URL('../public/academic-summary.html',import.meta.url),'utf8');
+ const source=await readFile(new URL('../public/js/academic-summary.js',import.meta.url),'utf8');
+ const {window}=new JSDOM(html,{url:'https://session.test/academic-summary.html?view=records',runScripts:'outside-only'});
+ try{
+  const requested=[];
+  window.SessionCloud={
+   ready:Promise.resolve(),user:{id:'sample-owner'},
+   canvasSummary:async()=>({refreshedAt:'2026-12-09T13:30:00.000Z',assignments:[]}),
+   canvasAcademicRecords:async id=>{
+    requested.push(id);
+    if(!id)return [{id:'10',name:'Sample course',code:'SAMPLE'}];
+    return {course:{announcements:[{title:'Sample announcement',text:'News'}],materials:[]},assignments:[
+     {title:'Sample graded assignment',description:'<img src=x onerror=alert(1)>',publishedGrade:{grade:'A',score:10},
+      points:10,submission:{submitted:true},feedback:[{text:'Sample feedback'}],url:'javascript:alert(1)'}
+    ]};
+   }
+  };
+  await window.eval(source);
+  const output=window.document.querySelector('#assignments');
+  assert.deepEqual(requested,[undefined]);
+  assert.equal(window.document.querySelector('h1').textContent,'Canvas records');
+  const course=output.querySelector('details');
+  course.open=true;
+  course.dispatchEvent(new window.Event('toggle'));
+  await new Promise(resolve=>setImmediate(resolve));
+  assert.deepEqual(requested,[undefined,'10']);
+  assert.match(output.textContent,/Grade A · 10\/10 points/);
+  assert.match(output.textContent,/Sample announcement/);
+  assert.match(output.textContent,/Sample feedback/);
+  assert.equal(output.querySelector('img, a[href^="javascript:"]'),null);
+ }finally{window.close();}
+});

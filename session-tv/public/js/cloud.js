@@ -121,6 +121,7 @@
  }
  globalThis.SessionCloud={configured,ready,open,validateBackup,get user(){return signingOut?null:session?.user||null;},
   async canvasSummary(){await ready;return rpc('sessiontv_canvas_summary');},
+  async canvasAcademicRecords(course=null){await ready;return rpc('sessiontv_canvas_academic_records',{course_id:course});},
   async requestCanvasSync(poll=false){await ready;return rpc('sessiontv_canvas_manual_sync',{poll});},
   async reloadCanvasWorkspace(){const workspace=await open();await workspace.flush();return workspace.load();},
   async accessToken(){await ready;await refresh();return session?.user?session.access_token:null;},

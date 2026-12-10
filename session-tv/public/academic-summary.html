@@ -10,6 +10,9 @@
   main { max-width: 48rem; margin: 3rem auto; padding: 0 1rem; }
   h1, h2 { line-height: 1.2; }
   li { margin-block: .55rem; }
+  details { padding: .45rem 0; }
+  summary { cursor: pointer; }
+  .canvas-text { white-space: pre-line; }
  </style>
  <script defer src="js/config.js"></script>
  <script defer src="js/storage.js"></script>
@@ -21,6 +24,7 @@
   <a href="./">Open SessionTV</a>
   <h1>Academic summary</h1>
   <p id="summary-status" role="status">Checking your SessionTV sign-in…</p>
+  <p id="academic-navigation" hidden></p>
   <div id="assignments"></div>
  </main>
 </body>
