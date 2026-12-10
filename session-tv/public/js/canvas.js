@@ -1,9 +1,11 @@
-/* Read-only BYU Canvas imports. Access tokens stay only in the local companion. */
+/* Read-only BYU Canvas imports. The hosted credential stays in Supabase. */
 (() => {
  const school='https://byu.instructure.com';
  let container=null,connection=null,active=null,controller=null,epoch=0,resumeTimer=null,lastAuto=0,pendingAuto=false,pendingForce=false,message='',disconnecting=false;
+ let cloudSyncing=false;
  let mutationQueue=Promise.resolve(),mutationPending=0;
  const privateUser=()=>globalThis.SessionWorkspace?.mode==='private'&&!!globalThis.SessionCloud?.user;
+ const hostedOwner=()=>privateUser()&&!!globalThis.SessionTVConfig?.ownerId&&SessionTVConfig.ownerId===SessionCloud.user.id&&typeof SessionCloud.requestCanvasSync==='function';
  const current=e=>e===epoch&&privateUser();
  const enabled=()=>recall('sb.canvasSync',true)!==false;
  const button=(text,action,write)=>{const b=document.createElement('button');b.type='button';b.className='btn';b.textContent=text;b.onclick=action;if(write)b.dataset.write='';return b};
@@ -22,9 +24,14 @@
  function render(){
   if(!container||!privateUser())return;container.replaceChildren();
   const title=document.createElement('h4');title.textContent='BYU Canvas';container.append(title);
-  const state=document.createElement('p');state.setAttribute('role','status');state.textContent=message||(connection?.connected?'Connected'+(connection.account?.name?' · '+connection.account.name:''):connection?.error||'Not connected');container.append(state);
+  const hosted=hostedOwner();
+  const state=document.createElement('p');state.setAttribute('role','status');state.textContent=message||(hosted?'Cloud sync scheduled':connection?.connected?'Connected'+(connection.account?.name?' · '+connection.account.name:''):connection?.error||'Not connected');container.append(state);
   const last=document.createElement('p');last.className='canvas-note';const date=recall('sb.canvasLastSync',null);last.textContent=date?'Last successful sync: '+new Date(date).toLocaleString():'No successful sync yet.';container.append(last);
-  const note=document.createElement('p');note.className='canvas-note';note.textContent='Imports classes, assignments, deadlines and submission status. Changes in SessionTV do not update Canvas. Automatic sync runs once per day when you first open the site online. Use Sync now for additional updates.';container.append(note);
+  const note=document.createElement('p');note.className='canvas-note';note.textContent=hosted?'The cloud sync runs daily at 6:30 a.m. Mountain time. Sync now runs it on demand.':'Imports classes, assignments, deadlines and submission status. Changes in SessionTV do not update Canvas. Automatic sync runs once per day when you first open the site online. Use Sync now for additional updates.';container.append(note);
+  if(hosted){
+   const cloudButton=button(cloudSyncing?'Syncing…':'Sync now',syncHosted,true);cloudButton.disabled=cloudSyncing;container.append(cloudButton);
+   const summary=document.createElement('a');summary.href='academic-summary.html';summary.className='btn ghost';summary.textContent='Open Academic Summary';container.append(summary);
+  }
   if(!connection?.connected){
    const steps=document.createElement('p');steps.className='canvas-note';steps.textContent='In BYU Canvas, open Account → Settings → Approved Integrations → New Access Token. Use SessionTV as the purpose, choose an expiration, then paste the token here.';
    const link=document.createElement('a');link.href=school+'/profile/settings';link.target='_blank';link.rel='noopener noreferrer';link.textContent='Open BYU Canvas settings';
@@ -33,17 +40,36 @@
    form.onsubmit=async event=>{event.preventDefault();if(!privateUser()||active||disconnecting||!input.value.trim())return;const e=epoch;submit.disabled=true;const abort=new AbortController();controller=abort;try{await SessionCompanion.connectCanvas(input.value.trim(),abort.signal);if(!current(e))return;message='';await refresh();if(current(e)&&connection?.connected)await sync()}catch(error){if(current(e)){message=safeError(error,'Could not connect Canvas. Check the token, its expiration, and the local companion.');render()}}finally{input.value='';if(controller===abort)controller=null;submit.disabled=false}};
    container.append(steps,link,form);
   }else{
-   container.append(button(active?'Syncing…':'Sync now',()=>sync(),true),button('Disconnect',async()=>{epoch++;const e=epoch;controller?.abort();controller=null;active=null;clearTimeout(resumeTimer);resumeTimer=null;disconnecting=true;render();try{await SessionCompanion.disconnectCanvas();if(!current(e))return;connection={connected:false};store('sb.canvasAccount',null);message='';render()}catch{if(current(e)){message='Could not disconnect Canvas. Check the companion and retry.';render()}}finally{if(current(e)){disconnecting=false;render()}}}));
-   const label=document.createElement('label');label.className='canvas-auto';const checkbox=document.createElement('input');checkbox.type='checkbox';checkbox.dataset.write='';checkbox.checked=enabled();checkbox.onchange=()=>{store('sb.canvasSync',checkbox.checked);resumeSchedule()};label.append(checkbox,'Sync automatically once per day');container.append(label);
+   container.append(button(active?'Syncing…':hosted?'Sync from companion':'Sync now',()=>sync(),true),button('Disconnect',async()=>{epoch++;const e=epoch;controller?.abort();controller=null;active=null;clearTimeout(resumeTimer);resumeTimer=null;disconnecting=true;render();try{await SessionCompanion.disconnectCanvas();if(!current(e))return;connection={connected:false};store('sb.canvasAccount',null);message='';render()}catch{if(current(e)){message='Could not disconnect Canvas. Check the companion and retry.';render()}}finally{if(current(e)){disconnecting=false;render()}}}));
+   const label=document.createElement('label');label.hidden=hosted;label.className='canvas-auto';const checkbox=document.createElement('input');checkbox.type='checkbox';checkbox.dataset.write='';checkbox.checked=enabled();checkbox.onchange=()=>{store('sb.canvasSync',checkbox.checked);resumeSchedule()};label.append(checkbox,'Sync automatically once per day');container.append(label);
   }
-  if(globalThis.SessionTVConfig?.ownerId===globalThis.SessionCloud?.user?.id){
-   const summary=document.createElement('a');summary.href='academic-summary.html';summary.className='btn ghost';summary.textContent='Open Academic Summary';container.append(summary);
-  }
-  container.append(button('Check status',refresh));for(const b of container.querySelectorAll('button'))if(disconnecting||(active&&b.textContent!=='Disconnect'))b.disabled=true;
+  container.append(button('Check status',refresh));for(const b of container.querySelectorAll('button'))if(cloudSyncing||disconnecting||(active&&b.textContent!=='Disconnect'))b.disabled=true;
+ }
+ async function syncHosted(){
+  if(!hostedOwner()||cloudSyncing||active||mutationPending)return;
+  const e=epoch;cloudSyncing=true;message='Syncing Canvas in the cloud…';render();
+  try{
+   let result=await SessionCloud.requestCanvasSync();
+   const deadline=Date.now()+155000;
+   while(result==='queued'&&current(e)&&Date.now()<deadline){
+    await new Promise(resolve=>setTimeout(resolve,2000));
+    if(!current(e))return;
+    result=await SessionCloud.requestCanvasSync(true);
+   }
+   if(!current(e))return;
+   if(result==='success'){
+    await SessionCloud.reloadCanvasWorkspace();
+    if(current(e))message='Canvas is up to date.';
+   }else if(result==='busy')message='A cloud sync is already running.';
+   else if(result==='queued')message='The cloud sync is still running. Check the Academic Summary for the last refresh.';
+   else if(result==='credential_missing'||result==='credential_rejected')message='Cloud sync needs a valid Canvas credential in Supabase.';
+   else message='Cloud sync failed. Your existing records were kept.';
+  }catch{if(current(e))message='Cloud sync status is unavailable. Check the Academic Summary for the last refresh.'}
+  finally{if(current(e)){cloudSyncing=false;render()}}
  }
  async function refresh(){
   if(!privateUser())return;const e=epoch;
-  try{const result=await SessionCompanion.canvasStatus();if(!current(e))return;connection=result;message='';render();return result}catch{if(current(e)){message='Canvas status unavailable. Check the local companion and pairing.';render()}}
+  try{const result=await SessionCompanion.canvasStatus();if(!current(e))return;connection=result;if(!cloudSyncing)message='';render();return result}catch{if(current(e)&&!hostedOwner()){message='Canvas status unavailable. Check the local companion and pairing.';render()}}
  }
  function sync(){
   if(!privateUser()||disconnecting||mutationPending)return Promise.resolve();if(active)return active;
@@ -75,7 +101,7 @@
   });
  }
  function automatic(force=false){
-  if(!privateUser()||disconnecting||!connection?.connected||!enabled())return;
+  if(!privateUser()||hostedOwner()||disconnecting||!connection?.connected||!enabled())return;
   if(document.hidden||navigator.onLine===false||mutationPending){pendingAuto=true;pendingForce=pendingForce||force;return}
   const now=new Date(),day=[now.getFullYear(),now.getMonth()+1,now.getDate()].join('-');
   if(recall('sb.canvasAutoSyncDay',null)===day)return;
@@ -97,8 +123,8 @@
   // Keep the serialization chain handled even when the caller handles its own error.
   mutationQueue.catch(()=>{});return result;
  }
- function clear(){epoch++;controller?.abort();controller=null;clearTimeout(resumeTimer);resumeTimer=null;active=null;connection=null;lastAuto=0;pendingAuto=false;pendingForce=false;message='';disconnecting=false;container?.replaceChildren();container=null}
- function init(){if(!privateUser())return;refresh().then(result=>{if(privateUser()&&result?.connected)automatic(true)})}
+ function clear(){epoch++;cloudSyncing=false;controller?.abort();controller=null;clearTimeout(resumeTimer);resumeTimer=null;active=null;connection=null;lastAuto=0;pendingAuto=false;pendingForce=false;message='';disconnecting=false;container?.replaceChildren();container=null}
+ function init(){if(!privateUser()||hostedOwner())return;refresh().then(result=>{if(privateUser()&&result?.connected)automatic(true)})}
  globalThis.SessionCanvas={mountSettings(node){if(!node||!privateUser())return;container=node;render();refresh()},sync,status:refresh,mutateClasses,get syncing(){return !!active},get connection(){return connection?JSON.parse(JSON.stringify(connection)):null}};
  addEventListener('sessiontv:auth',()=>{clear();init()});addEventListener('pagehide',clear);
  addEventListener('online',()=>resumeSchedule(true));

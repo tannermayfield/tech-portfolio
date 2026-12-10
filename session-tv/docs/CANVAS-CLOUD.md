@@ -1,6 +1,6 @@
 # Hosted Canvas sync
 
-The existing Supabase project runs one job named `sessiontv-canvas-daily`. It checks the two possible UTC times and dispatches only at 6:30 a.m. America/Denver. The local companion’s manual sync remains available.
+The existing Supabase project runs one job named `sessiontv-canvas-daily`. It checks the two possible UTC times and dispatches only at 6:30 a.m. America/Denver. The owner can also trigger the hosted job with **Sync now** in Canvas settings. **Sync from companion** remains available for a paired companion and uses that companion’s own credential.
 
 ## Canvas access
 
