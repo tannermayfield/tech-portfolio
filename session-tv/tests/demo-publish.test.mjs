@@ -16,7 +16,8 @@ const P='PRIVATE';
 function privateBackup(){
  const database={
   tasks:{
-   a:{track:'class',title:'Essay draft',course:'ENG 101 — Writing',due:'2026-12-01',status:'todo',order:1,codexPrompt:P,canvas:{courseId:P,url:P,assignmentId:P},url:P,notes:P,folder:P},
+   a:{track:'class',title:'Essay draft',course:'ENG 101 — Writing',due:'2026-12-01',status:'todo',order:1,codexPrompt:P,url:P,notes:P,folder:P},
+   'canvas-12-34':{track:'class',title:P,canvas:{assignmentId:'34'}},
    b:{track:'develop',title:'CTEs',course:'SQL',cat:'Data',level:2,reps:3,skillChat:{turns:[{content:P}]}},
    c:{track:'project',title:'Ship page',course:'Portfolio',goal:'Launch',status:'done',doneAt:'2026-11-01T00:00:00Z',codexPrompt:P}
   },
@@ -25,7 +26,7 @@ function privateBackup(){
   state:{current:{active:P}},settings:{main:{email:P,token:P}}
  };
  return {format:'session-tv-backup',version:1,values:{'sessiontv.database.v1':JSON.stringify(database),
-  'sb.classes':JSON.stringify({'ENG 101 — Writing':{code:'ENG 101',name:'Writing',url:P,canvasId:P,description:P}}),
+  'sb.classes':JSON.stringify({'ENG 101 — Writing':{code:'ENG 101',name:'Writing',url:P,description:P},'Private class':{code:P,name:P,canvasId:'12'}}),
   'sb.skillCategories':JSON.stringify(['Data','Design']),
   'sb.skills':JSON.stringify({Data:['SQL','dbt'],Design:['Figma']}),
   'sb.skillChannels':JSON.stringify({'skill:Data:SQL':{level:3,reps:4,lastPracticed:'2026-11-19T00:00:00Z',chat:P,threadId:P}}),

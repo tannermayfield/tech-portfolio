@@ -120,6 +120,7 @@
   SessionStore.validate(JSON.parse(backup.values[SessionStore.KEY]));return backup;
  }
  globalThis.SessionCloud={configured,ready,open,validateBackup,get user(){return signingOut?null:session?.user||null;},
+  async canvasSummary(){await ready;return rpc('sessiontv_canvas_summary');},
   async accessToken(){await ready;await refresh();return session?.user?session.access_token:null;},
   async getAccessToken(){await ready;await refresh();if(!session?.user)throw new Error('Sign in first.');return session.access_token;},
   async signInWithPassword(identifier,password){

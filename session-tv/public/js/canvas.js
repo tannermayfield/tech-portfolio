@@ -36,6 +36,9 @@
    container.append(button(active?'Syncing…':'Sync now',()=>sync(),true),button('Disconnect',async()=>{epoch++;const e=epoch;controller?.abort();controller=null;active=null;clearTimeout(resumeTimer);resumeTimer=null;disconnecting=true;render();try{await SessionCompanion.disconnectCanvas();if(!current(e))return;connection={connected:false};store('sb.canvasAccount',null);message='';render()}catch{if(current(e)){message='Could not disconnect Canvas. Check the companion and retry.';render()}}finally{if(current(e)){disconnecting=false;render()}}}));
    const label=document.createElement('label');label.className='canvas-auto';const checkbox=document.createElement('input');checkbox.type='checkbox';checkbox.dataset.write='';checkbox.checked=enabled();checkbox.onchange=()=>{store('sb.canvasSync',checkbox.checked);resumeSchedule()};label.append(checkbox,'Sync automatically once per day');container.append(label);
   }
+  if(globalThis.SessionTVConfig?.ownerId===globalThis.SessionCloud?.user?.id){
+   const summary=document.createElement('a');summary.href='academic-summary.html';summary.className='btn ghost';summary.textContent='Open Academic Summary';container.append(summary);
+  }
   container.append(button('Check status',refresh));for(const b of container.querySelectorAll('button'))if(disconnecting||(active&&b.textContent!=='Disconnect'))b.disabled=true;
  }
  async function refresh(){
@@ -56,8 +59,8 @@
     for(const assignment of snapshot.assignments){
      if(!current(e)||abort.signal.aborted)return;const id=String(assignment.id),courseId=String(assignment.courseId);if(!/^[0-9]+$/.test(id)||!map[courseId]||excluded.has(courseId))continue;
      const key='canvas-'+courseId+'-'+id,existing=typeof T==='function'?T(key):tasks.find(task=>task.id===key),submission=assignment.submission||{};
-     const patch={track:'class',title:String(assignment.title||'Canvas assignment'),description:description(assignment.description),course:map[courseId],...dates(assignment.dueAt),points:assignment.points??null,kind:kind(assignment),status:submission.submitted?'done':'todo',canvas:{assignmentId:id,courseId,accountId:account,url:safeURL(assignment.url),dueAt:assignment.dueAt||null,missing:!!submission.missing,submitted:!!submission.submitted,submittedAt:submission.submittedAt||null,workflowState:String(submission.workflowState||'')}};
-     if(Object.keys(patch).some(field=>JSON.stringify(existing?.[field])!==JSON.stringify(patch[field]))){if(!current(e)||abort.signal.aborted)return;const doc=db.doc('tasks/'+key);if(existing)await doc.update(patch);else await doc.set(patch)}
+     const patch={track:'class',title:String(assignment.title||'Canvas assignment'),description:description(assignment.description),course:map[courseId],...dates(assignment.dueAt),points:assignment.points??null,kind:kind(assignment),canvas:{assignmentId:id,courseId,accountId:account,url:safeURL(assignment.url),dueAt:assignment.dueAt||null,missing:!!submission.missing,submitted:!!submission.submitted,submittedAt:submission.submittedAt||null,workflowState:String(submission.workflowState||'')}};
+     if(Object.keys(patch).some(field=>JSON.stringify(existing?.[field])!==JSON.stringify(patch[field]))){if(!current(e)||abort.signal.aborted)return;const doc=db.doc('tasks/'+key);if(existing)await doc.update(patch);else await doc.set({...patch,status:'todo'})}
     }
     if(!current(e))return;for(const [key,value] of [['sb.classes',classes],['sb.canvasCourses',map],['sb.canvasAccount',account],['sb.canvasAvailableCourses',snapshot.courses.map(course=>String(course.id))]]){if(!current(e))return;if(JSON.stringify(recall(key,null))!==JSON.stringify(value))store(key,value)}store('sb.canvasLastSync',new Date().toISOString());message='Canvas is up to date.';if(typeof renderGuide==='function'&&typeof TV!=='undefined'&&TV.mode==='guide')renderGuide();
    }catch(error){if(current(e))message=abort.signal.aborted?'':safeError(error,'Canvas sync failed. Your existing records were kept. Check the companion and try again.')}

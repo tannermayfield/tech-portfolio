@@ -58,14 +58,15 @@
   const out=[];
   for(const [id,value] of entries(source,label)){
    if(!ID.test(id)||!isObject(value))fail('Invalid '+label+' record.');
-   const record=build(value);if(record)out.push([id,record]);
+   const record=build(value,id);if(record)out.push([id,record]);
   }
   return Object.fromEntries(out);
  }
  function database(original){
   if(!isObject(original))fail('Invalid database.');
   return {
-   tasks:collection(original.tasks,'tasks',task=>{
+   tasks:collection(original.tasks,'tasks',(task,id)=>{
+    if(task.canvas||/^canvas-\d+-\d+$/.test(id))return null;
     const record=select(task,TASK_FIELDS);
     if(record.track!=='project'||!['me','ai'].includes(record.projectAssignee))delete record.projectAssignee;
     return record;
@@ -79,7 +80,7 @@
  const named=(value,build)=>Object.fromEntries(entries(isObject(value)?value:{},'records').map(([key,item])=>[text(key),build(item)]).filter(([key,item])=>key!==null&&item!==null));
  const section=value=>Object.fromEntries(SECTIONS.filter(key=>isObject(value)&&text(value[key],200)!==null).map(key=>[key,value[key]]));
  const PREFERENCES={
-  'sb.classes':value=>named(value,item=>isObject(item)?select(item,CLASS_FIELDS):{}),
+  'sb.classes':value=>named(value,item=>isObject(item)?(item.canvasId?null:select(item,CLASS_FIELDS)):{}),
   'sb.skillCategories':value=>texts(value),
   'sb.skills':value=>named(value,item=>texts(item)),
   'sb.skillChannels':value=>Object.fromEntries(entries(isObject(value)?value:{},'skill levels').filter(([id,item])=>typeof id==='string'&&id.startsWith('skill:')&&id.length<=600&&isObject(item)).map(([id,item])=>[id,select(item,SKILL_CHANNEL_FIELDS)])),
