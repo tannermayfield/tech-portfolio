@@ -1,176 +1,119 @@
-/* Free Apple Music embeds live in a persistent TV Radio popup. */
+/* TV Radio: the owner's approved MP3s, played on the TV while you work.
+   The songs live in public/music/ and are listed, in order, in public/music/playlist.json as
+   [{"title": "...", "artist": "...", "file": "song.mp3"}]. Only plain .mp3 file names in that
+   folder are played. Controls are in Preferences → TV Radio; when a song starts, a toast says
+   what is playing. The radio never starts by itself (browsers need a click to play sound);
+   it remembers the last song and the volume. */
 (() => {
- const sections = {class:'Classes', skill:'Skills', project:'Projects'};
- const defaultPlaylists = {
-  class:'https://music.apple.com/us/playlist/study/pl.u-vxy6JJxI82jM32P',
-  skill:'https://music.apple.com/us/playlist/study/pl.u-vxy6JJxI82jM32P',
-  project:'https://music.apple.com/us/playlist/creativity/pl.u-RRbVLGNTebXKMbo'
- };
- const privateMode = () => SessionWorkspace.mode === 'private';
- const preferences = () => recall('sb.music', {});
- let section = '', loadedURL = '', started = false, frame = null;
- function initializePlaylists() {
-  if (!privateMode() || preferences().player === 'embed') return;
-  const config = preferences();
-  const playlists = Object.fromEntries(Object.entries(defaultPlaylists).map(([key,url]) => [key,{url,name:sections[key]+' playlist'}]));
-  store('sb.music',{...config,player:'embed',playlists,autoSwitch:true,tryAutoplay:true});
+ const MUSIC = 'music/';
+ const SAFE_FILE = /^[^/\\?#:]+\.mp3$/i;             // a file in music/, nothing else
+ let tracks = [], index = 0, volume = 1, audio = null, playing = false;
+ const panels = new Set();
+
+ const saved = recall('sb.music', {}) || {};
+ if (Number.isFinite(saved.volume)) volume = Math.min(1, Math.max(0, saved.volume));
+ const remember = () => store('sb.music', {volume, index});
+
+ function clean(list) {
+  if (!Array.isArray(list)) return [];
+  return list.filter(entry => entry && typeof entry === 'object' && typeof entry.file === 'string' && SAFE_FILE.test(entry.file) && !entry.file.includes('..'))
+   .map(entry => ({
+    title: typeof entry.title === 'string' && entry.title.trim() ? entry.title.trim() : entry.file.replace(/\.mp3$/i, ''),
+    artist: typeof entry.artist === 'string' ? entry.artist.trim() : '',
+    file: entry.file,
+   }));
  }
- const radio = document.createElement('dialog');
- radio.id = 'tv-radio';
- radio.className = 'confirm-dlg';
- radio.setAttribute('aria-labelledby', 'radio-heading');
- radio.innerHTML = `<div class="local-panel radio-panel">
-  <header class="row spread"><h2 id="radio-heading">TV Radio</h2><button type="button" class="btn ghost" data-radio-close>Close</button></header>
-  <div class="radio-station"><span data-radio-section></span><button type="button" class="btn ghost" data-radio-stop>Stop music</button></div>
-  <div class="radio-player"></div><p class="small" role="status" data-radio-status></p>
- </div>`;
- document.body.appendChild(radio);
- const player = radio.querySelector('.radio-player');
- const status = radio.querySelector('[data-radio-status]');
- function currentSection() {
-  return (TV.mode === 'guide' ? TV.guideCat : null) || current?.mood || 'class';
+
+ const ready = (async () => {
+  try {
+   const response = await fetch(MUSIC + 'playlist.json', {cache: 'no-cache'});
+   tracks = response.ok ? clean(await response.json()) : [];
+  } catch { tracks = []; }
+  if (Number.isInteger(saved.index) && saved.index >= 0 && saved.index < tracks.length) index = saved.index;
+  render();
+ })();
+
+ function player() {
+  if (audio) return audio;
+  audio = new Audio();
+  audio.preload = 'none';
+  audio.volume = volume;
+  audio.addEventListener('ended', () => { next(); });
+  audio.addEventListener('error', () => { if (playing) toast?.('That song could not play. Skipping it.'); if (tracks.length > 1) next(); else pause(); });
+  return audio;
  }
- function mapping(kind) {
-  const saved = preferences().playlists?.[kind];
-  if (saved && Object.hasOwn(saved,'url')) return saved;
-  const legacy = typeof playlistUrl === 'function' ? playlistUrl(kind) : '';
-  return legacy ? {...saved,url:legacy} : {...saved,url:defaultPlaylists[kind] || ''};
+
+ async function play(at) {
+  if (!tracks.length) return;
+  if (Number.isInteger(at)) index = (at + tracks.length) % tracks.length;
+  const track = tracks[index], a = player();
+  const src = new URL(MUSIC + encodeURIComponent(track.file), document.baseURI).href;
+  const fresh = a.src !== src;
+  if (fresh) a.src = src;
+  playing = true; remember(); render();
+  try { await a.play(); }
+  catch { playing = false; render(); return; }          // the browser wants a click first
+  if (fresh) toast?.('♪ ' + track.title + (track.artist ? ' — ' + track.artist : ''));
  }
- function validateURL(value) {
-  if (!value) return '';
-  let url;
-  try { url = new URL(value); } catch { throw new Error('Paste an Apple Music playlist share link.'); }
-  const path = url.pathname.replace(/\/$/, '');
-  if (url.protocol !== 'https:' || !['music.apple.com','embed.music.apple.com'].includes(url.hostname) || url.username || url.password || !/^\/(?:[a-z]{2}\/)?playlist\/(?:[^/]+\/)?pl\.[a-z0-9.-]+$/i.test(path)) {
-   throw new Error('Use a playlist share link from Apple Music. Library-only links need a shareable playlist link.');
+ function pause() { audio?.pause(); playing = false; render(); }
+ const toggle = () => (playing ? pause() : play());
+ const next = () => play(index + 1);
+ const prev = () => play(index - 1);
+ function setVolume(value) {
+  volume = Math.min(1, Math.max(0, Number(value) || 0));
+  if (audio) audio.volume = volume;
+  remember();
+ }
+
+ // ---------- Preferences → TV Radio ----------
+ function render() {
+  for (const panel of panels) {
+   if (!panel.isConnected) { panels.delete(panel); continue; }
+   draw(panel);
   }
-  return 'https://music.apple.com' + path;
  }
- function embedURL(value) {
-  const url = new URL(validateURL(value));
-  url.hostname = 'embed.music.apple.com';
-  if (preferences().tryAutoplay !== false) url.searchParams.set('autoplay', 'true');
-  return url.href;
- }
- function renderPlayer() {
-  const note = document.getElementById('song-note');
-  if (!note) return;
-  note.replaceChildren();
-  const heading = document.createElement('b'); heading.textContent = 'TV Radio';
-  const title = document.createElement('div'); title.className = 'sn-name';
-  title.textContent = sections[currentSection()] + ' playlist';
-  const controls = document.createElement('div'); controls.className = 'radio-note-controls';
-  const open = document.createElement('button'); open.type = 'button'; open.className = 'btn';
-  open.textContent = 'Open radio'; open.disabled = !privateMode(); open.onclick = openRadio;
-  controls.append(open); note.append(heading,title,controls);
- }
- function loadPlaylist(force = false) {
-  radio.querySelector('[data-radio-section]').textContent = sections[currentSection()];
-  if (!started || !privateMode()) return;
-  let url;
-  try { url = mapping(currentSection()).url ? embedURL(mapping(currentSection()).url) : ''; }
-  catch (error) { stop(); status.textContent = error.message; return; }
-  if (!url) {
-   stop();
-   status.textContent = 'Add a ' + sections[currentSection()] + ' playlist share link in Session Preferences → Apple Music.';
-   return;
+ function draw(panel) {
+  panel.replaceChildren();
+  const box = document.createElement('div'); box.className = 'music-preferences radio-controls';
+  if (!tracks.length) {
+   const empty = document.createElement('p'); empty.className = 'prefs-note';
+   empty.textContent = 'No songs yet. Add approved MP3s to the music folder and list them in music/playlist.json.';
+   box.append(empty); panel.append(box); return;
   }
-  if (!force && url === loadedURL) return;
-  loadedURL = url;
-  status.textContent = 'Loading Apple Music…';
-  const next = document.createElement('iframe');
-  next.title = sections[currentSection()] + ' Apple Music player';
-  next.allow = 'autoplay; encrypted-media';
-  next.setAttribute('sandbox','allow-forms allow-popups allow-same-origin allow-scripts allow-storage-access-by-user-activation allow-top-navigation-by-user-activation');
-  next.referrerPolicy = 'strict-origin-when-cross-origin';
-  next.onload = () => {
-   if (frame !== next) return;
-   status.textContent = preferences().tryAutoplay !== false
-    ? 'Autoplay requested. If music has not started, press Play in Apple’s player.'
-    : 'Press Play in Apple’s player. Sign in there for full tracks.';
-  };
-  next.src = url;
-  frame = next;
-  player.replaceChildren(next);
- }
- function openRadio() {
-  if (!privateMode()) { toast('Sign in to use your section playlists.'); return; }
-  initializePlaylists();
-  started = true;
-  loadPlaylist();
-  radio.showModal();
- }
- function stop() {
-  started = false;
-  frame = null; loadedURL = ''; player.replaceChildren();
-  status.textContent = 'Music stopped. Open radio to load the section playlist.';
- }
- function syncSection() {
-  const next = currentSection();
-  if (section === next) return;
-  section = next;
-  if (preferences().autoSwitch !== false) loadPlaylist();
-  renderPlayer();
- }
- function cleanup() {
-  stop(); started = false; radio.close(); renderPlayer();
+  const track = tracks[index];
+  const now = document.createElement('p'); now.className = 'radio-now';
+  now.textContent = (playing ? 'Now playing: ' : 'Ready: ') + track.title + (track.artist ? ' — ' + track.artist : '');
+  const row = document.createElement('div'); row.className = 'music-actions';
+  const button = (label, data, onClick) => { const b = document.createElement('button'); b.type = 'button'; b.className = 'btn'; b.textContent = label; b.dataset[data] = ''; b.onclick = onClick; return b; };
+  const playButton = button(playing ? 'Pause' : 'Play', 'radioPlay', toggle);
+  playButton.setAttribute('aria-pressed', String(playing));
+  row.append(button('Previous', 'radioPrev', prev), playButton, button('Next', 'radioNext', next));
+  const volumeLabel = document.createElement('label'); volumeLabel.className = 'radio-volume'; volumeLabel.textContent = 'Volume';
+  const slider = document.createElement('input'); slider.type = 'range'; slider.min = '0'; slider.max = '100';
+  slider.value = String(Math.round(volume * 100)); slider.dataset.radioVolume = '';
+  slider.oninput = () => setVolume(Number(slider.value) / 100);
+  volumeLabel.append(slider);
+  const list = document.createElement('ol'); list.className = 'radio-tracks';
+  tracks.forEach((t, i) => {
+   const item = document.createElement('li'), pick = document.createElement('button');
+   pick.type = 'button'; pick.dataset.radioTrack = String(i);
+   pick.textContent = t.title + (t.artist ? ' — ' + t.artist : '');
+   if (i === index) pick.setAttribute('aria-current', 'true');
+   pick.onclick = () => play(i);
+   item.append(pick); list.append(item);
+  });
+  box.append(now, row, volumeLabel, list); panel.append(box);
  }
  function mountSettings(container) {
-  if (!container || !privateMode()) return;
-  initializePlaylists();
-  const config = preferences();
-  const form = document.createElement('form'); form.className = 'music-preferences'; form.dataset.write = '';
-  form.innerHTML = `<h3>Apple Music</h3><p class="small">Save playlist share links, then open TV Radio to use Apple’s player.</p>
-   <div class="music-sections"></div>
-   <label class="music-switch"><input name="autoSwitch" type="checkbox"> Switch playlists with section</label>
-   <label class="music-switch"><input name="tryAutoplay" type="checkbox"> Try autoplay when loading a playlist</label>
-   <p class="small">Apple may require pressing Play after a playlist changes.</p>
-   <div class="music-actions"><button type="submit" class="btn">Save playlists</button><button type="button" class="btn" data-open-radio>Open TV Radio</button></div><p role="status"></p>`;
-  for (const [kind,label] of Object.entries(sections)) {
-   const card = document.createElement('section'); card.className = 'music-section';
-   const heading = document.createElement('h4'); heading.textContent = label;
-   const field = document.createElement('label'); field.textContent = 'Playlist share link';
-   const input = document.createElement('input'); input.name = kind; input.type = 'url';
-   input.placeholder = 'https://music.apple.com/…/playlist/…'; input.value = mapping(kind).url || '';
-   field.append(input); card.append(heading,field); form.querySelector('.music-sections').append(card);
-   if (mapping(kind).libraryId && !input.value) {
-    const hint = document.createElement('p'); hint.className = 'small'; hint.textContent = 'Add a share link for your saved library playlist.'; card.append(hint);
-   }
-  }
-  form.elements.autoSwitch.checked = config.autoSwitch !== false;
-  form.elements.tryAutoplay.checked = config.tryAutoplay !== false;
-  form.onsubmit = event => {
-   event.preventDefault();
-   const feedback = form.querySelector('[role=status]');
-   try {
-    if (!privateMode()) throw new Error('Sign in to save playlists.');
-    const playlists = {};
-    for (const kind of Object.keys(sections)) {
-     const url = validateURL(form.elements[kind].value.trim());
-     if (url) playlists[kind] = {...mapping(kind),url,name:sections[kind]+' playlist'};
-     else playlists[kind] = {url:''};
-    }
-    store('sb.music',{...config,playlists,autoSwitch:form.elements.autoSwitch.checked,tryAutoplay:form.elements.tryAutoplay.checked});
-    feedback.textContent = 'Section playlists saved.';
-    if (started) loadPlaylist();
-    renderPlayer();
-   } catch (error) { feedback.textContent = error.message; }
-  };
-  form.querySelector('[data-open-radio]').onclick = openRadio;
-  container.replaceChildren(form);
+  if (!container) return;
+  panels.add(container);
+  draw(container);
  }
- radio.querySelector('[data-radio-close]').onclick = () => radio.close();
- radio.querySelector('[data-radio-stop]').onclick = stop;
- SessionTV.hooks.after('song:render', renderPlayer);
- SessionTV.hooks.after('work:render', syncSection);
- SessionTV.hooks.after('guide:render', syncSection);
- // Block the original simulated transport handler on the cabinet music plate.
- document.getElementById('song-note')?.addEventListener('click',event => {
-  if (event.target.closest('[data-sn]')) { event.preventDefault(); event.stopImmediatePropagation(); openRadio(); }
- },true);
- addEventListener('pagehide',cleanup);
- addEventListener('sessiontv:auth',() => { if (!privateMode()) cleanup(); });
- globalThis.SessionMusic = {mountSettings,openRadio,stop,cleanup,syncSection,validateURL,embedURL};
- initializePlaylists();
- syncSection();
+
+ addEventListener('pagehide', () => pause());
+ globalThis.SessionMusic = Object.freeze({
+  ready, mountSettings, play, pause, toggle, next, prev, setVolume,
+  tracks: () => tracks.map(t => ({...t})),
+  state: () => ({playing, index, volume, track: tracks[index] ? {...tracks[index]} : null}),
+ });
 })();

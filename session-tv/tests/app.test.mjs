@@ -150,7 +150,8 @@ test('public preview keeps sign-in usable and blocks record editing in the DOM',
 test('appearance preferences persist without changing workspace data',async()=>{const {dom,w,errors}=await boot();try{assert.equal(w.document.getElementById('workspace-banner'),null);w.document.getElementById('btn-set').click();const titles=[...w.document.querySelectorAll('#set-body .set-card>h3')].map(x=>x.textContent);assert.deepEqual(titles.slice(0,4),['Account','Preferences','Exit SessionTV','Connections']);assert.equal(titles.includes('Appearance'),false);assert.equal(w.document.getElementById('session-preferences-open'),null);assert.ok(w.document.getElementById('session-connection-summary'));assert.equal(w.document.getElementById('session-exit').href,'https://tannermayfield.dev/#projects');
  assert.equal(w.document.body.dataset.screenStatic,'on');assert.equal(w.document.body.dataset.screenColor,'bw');
  w.document.getElementById('preferences-open').click();assert.equal(w.document.getElementById('preferences').open,true);assert.equal(w.document.getElementById('pref-tab-appearance').getAttribute('aria-selected'),'true');
- for(const key of ['sections','voices','music','ai'])assert.equal(w.document.getElementById('pref-tab-'+key).hidden,true,key+' needs a private workspace');
+ for(const key of ['sections','voices','ai'])assert.equal(w.document.getElementById('pref-tab-'+key).hidden,true,key+' needs a private workspace');
+ assert.equal(w.document.getElementById('pref-tab-music').hidden,false,'TV Radio is for everyone');assert.ok(w.document.querySelector('#session-music .radio-controls'));
  w.document.querySelector('[data-pref="scheme"][data-value="dark"]').click();w.document.querySelector('[data-pref="screenStatic"][data-value="off"]').click();w.document.querySelector('[data-pref="cut"][data-value="0"]').click();
  assert.equal(w.document.body.dataset.scheme,'dark');assert.equal(w.document.body.dataset.screenStatic,'off');assert.equal(w.document.body.dataset.screenColor,'bw','static and color are independent');assert.equal(w.eval('TV.cutLen'),0);
  w.document.querySelector('[data-pref="screenColor"][data-value="color"]').click();assert.equal(w.document.body.dataset.screenColor,'color');assert.equal(w.document.querySelector('[data-pref="screenColor"][data-value="color"]').getAttribute('aria-pressed'),'true');
@@ -172,7 +173,7 @@ test('Preferences is one tabbed popup with arrow-key tabs, private tabs and a co
   w.document.getElementById('btn-set').click();w.document.getElementById('preferences-open').click();
   const dialog=w.document.getElementById('preferences'),list=dialog.querySelector('[role=tablist]'),tabs=[...list.querySelectorAll('[role=tab]')];
   assert.equal(dialog.open,true);assert.equal(dialog.getAttribute('aria-labelledby'),'preferences-heading');assert.equal(list.getAttribute('aria-orientation'),'vertical');
-  assert.deepEqual(tabs.map(tab=>tab.textContent),['Appearance','Sections','Voices','Apple Music','Connections','Coach']);
+  assert.deepEqual(tabs.map(tab=>tab.textContent),['Appearance','Sections','Voices','TV Radio','Connections','Coach']);
   for(const tab of tabs){const panel=w.document.getElementById(tab.getAttribute('aria-controls'));assert.equal(panel.getAttribute('role'),'tabpanel');assert.equal(panel.getAttribute('aria-labelledby'),tab.id)}
   assert.deepEqual(tabs.map(tab=>tab.tabIndex),[0,-1,-1,-1,-1,-1]);
   const key=(tab,name)=>tab.dispatchEvent(new w.KeyboardEvent('keydown',{key:name,bubbles:true,cancelable:true}));
@@ -379,7 +380,7 @@ test('Start selects Classes from a saved project session and AI Markdown is form
 });
 
 
-test('section preferences keep identity, Voicebox voices and Apple Music in separate private tabs',async()=>{
+test('section preferences keep identity and Voicebox voices in private tabs, with TV Radio for everyone',async()=>{
  const {dom,w,errors}=await boot();
  try {
   w.SessionWorkspace={...w.SessionWorkspace,mode:'private'};
@@ -397,7 +398,7 @@ test('section preferences keep identity, Voicebox voices and Apple Music in sepa
   assert.equal(w.document.getElementById('pref-panel-voices').hidden,false);
   assert.equal(w.document.querySelectorAll('.voice-section').length,3);
   w.document.getElementById('pref-tab-music').click();
-  assert.equal(w.document.querySelectorAll('.music-section').length,3);
+  assert.ok(w.document.querySelector('#pref-panel-music .radio-controls'));
   assert.equal(w.document.querySelectorAll('iframe').length,0);
   assert.equal(w.document.getElementById('workspace-profile'),null);
   assert.equal(w.document.querySelectorAll('#coach-form [data-speech]').length,1);

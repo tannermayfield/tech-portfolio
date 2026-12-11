@@ -1,4 +1,4 @@
-/* Preferences: one tabbed popup for appearance, section identity, voices, music, connections and
+/* Preferences: one tabbed popup for appearance, section identity, voices, TV Radio, connections and
    the coach profile. Appearance works for every visitor; the other tabs need a private workspace. */
 (() => {
  const sections=[['class','Classes','Class tutor'],['skill','Skills','Skills coach'],['project','Projects','Project partner']];
@@ -31,7 +31,7 @@
   ['appearance','Appearance','Light or dark mode, the picture tube and channel cutscenes.',false],
   ['sections','Sections','The character name and background theme for each section.',true],
   ['voices','Voices','Voicebox voices for reading replies aloud in each section.',true],
-  ['music','Apple Music','Playlists for TV Radio in each section.',true],
+  ['music','TV Radio','Approved songs to play while you work.',false],
   ['ai','Connections','Connect ChatGPT, Codex and Canvas.',true],
   ['coach','Coach','What your coach knows about you and how it helps.',false]
  ];
@@ -145,10 +145,10 @@
   for(const button of tabButtons)button.hidden=!available(button.dataset.prefTab);
   $('pref-private-note').hidden=signedIn;
   syncAppearance();
+  globalThis.SessionMusic?.mountSettings($('session-music'));   // TV Radio is for everyone
   if(signedIn){
    renderSections();
    globalThis.SessionSpeech?.mountSettings($('session-voices'));
-   globalThis.SessionMusic?.mountSettings($('session-music'));
    globalThis.SessionChatGPT?.mountSettings($('chatgpt-connection'));
    globalThis.SessionCanvas?.mountSettings($('session-canvas'));
   }
