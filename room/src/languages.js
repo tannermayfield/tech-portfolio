@@ -236,6 +236,13 @@ const fold = text => text.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
 // Typed text to choices: languages first, then the kinds of them ("Chilean Spanish"), then countries. A choice is
 // {kind: 'language', language}, {kind: 'variant', variant: {language, country, name}} or {kind: 'country', country
 // (world-atlas name), language}. Words that start a name rank above words inside one.
+// The whole list, for the open dropdown before anything is typed: every language, or every country with a language.
+export function browse(kind, countries = [...byCountry.keys()]) {
+  if (kind === 'country') return countries.filter(languageOf).map(country => ({kind: 'country', country, language: languageOf(country)}))
+    .sort((a, b) => countryName(a.country).localeCompare(countryName(b.country)));
+  return [...LANGUAGES].sort((a, b) => a.name.localeCompare(b.name)).map(language => ({kind: 'language', language}));
+}
+
 export function search(query, countries = [...byCountry.keys()], limit = 12) {
   const q = fold(query);
   const score = names => {

@@ -332,6 +332,7 @@ export async function createScene(host, {onProgress = () => {}, onContextLost = 
       renderer.setAnimationLoop(draw);
     },
     onFrame: fn => beforeDraw.add(fn),
+    light,                                    // {day, night}: the two lightings' tints as uniforms, for things lit live (hoop.js's ball)
     // The time of day: sky and sea, the two baked lightings, and the wall clock's hands (clockHour).
     // Returns the ambient tint for the few parts with a single bake (the TV's controls).
     setTime: (hour, elapsedMs, options = {}) => {

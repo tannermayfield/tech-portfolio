@@ -9,7 +9,7 @@ const CARD = {x: 2.9595, y: 1.985, w: 0.25, h: 0.058};
 const PLATE = {x: 2.9555, y: 1.96, w: 0.48, h: 0.06};
 export const RACK_LABELS = [
   {...PLATE, z: 1.855, text: 'DATA PIPELINES', plate: true},
-  {...CARD, z: 1.745, text: 'AIRLINE PIPELINE'},
+  {...CARD, z: 1.745, text: 'AIRLINE'},
   {...PLATE, z: 1.195, text: 'PROJECT DATABASES', plate: true},
   {...CARD, z: 1.09, text: 'SESSIONTV'},
   {...CARD, z: 0.955, text: 'BRAVOS'},

@@ -86,11 +86,28 @@ test.describe('the globe', () => {
     const point = await page.evaluate(() => window.__room.blenderPoint([3.07, -0.8, 0.92]));
     await page.mouse.click(point.x, point.y);
     await expect.poll(async () => (await page.evaluate(() => window.__room.globe())).language).not.toBeNull();
+    // the box names just the kind of language, not the country with it
+    const picked = await page.evaluate(() => window.__room.globe());
+    expect(picked.box).toBe(picked.variant);
+    expect(picked.box).not.toContain('—');
+    expect(picked.lit).toBe(true);
+    // the open list, before anything is typed, switches between every language and every country
+    await page.locator('#learn-toggle').click();
+    await expect(page.locator('.learn-switch button')).toHaveText(['Languages', 'Countries']);
+    await expect(page.locator('.learn-switch button[aria-pressed="true"]')).toHaveText('Languages');
+    await page.locator('.learn-switch button', {hasText: 'Countries'}).click();
+    await expect(page.locator('.learn-switch button[aria-pressed="true"]')).toHaveText('Countries');
+    await expect(page.locator('#learn-list .learn-option').first()).toContainText('Afghanistan');
+    await page.locator('#learn-toggle').click();
     // the arrow keys belong to the list while typing, not to the globe
     const angle = (await page.evaluate(() => window.__room.globe())).angle;
     await page.locator('#learn-input').fill('spa');
     await page.keyboard.press('ArrowDown');
     expect((await page.evaluate(() => window.__room.globe())).angle).toBe(angle);
+    // back in the room, no country stays lit
+    await page.keyboard.press('Escape'); await page.keyboard.press('Escape');
+    await expect.poll(() => mode(page), {timeout: 10_000}).toBe('room');
+    expect((await page.evaluate(() => window.__room.globe())).lit).toBe(false);
   });
 });
 

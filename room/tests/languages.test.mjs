@@ -1,7 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
-import {LANGUAGES, countryName, getLanguage, kindsIn, kindsOf, languageOf, search} from '../src/languages.js';
+import {LANGUAGES, browse, countryName, getLanguage, kindsIn, kindsOf, languageOf, search} from '../src/languages.js';
 import {countryAt, lonLatAt, prepare} from '../src/countries.js';
 import {feature} from 'topojson-client';
 
@@ -98,4 +98,15 @@ test('Hawaii is its own place, and countries across the 180th meridian are whole
   assert.equal(at(0, -50), null);
   const russia = countries.find(c => c.name === 'Russia');
   assert.ok(russia.centre.lon > 60 && russia.centre.lon < 130, 'the globe turns to the middle of Russia');
+});
+
+test('the open, empty list browses every language, or at the switch every country, alphabetically', () => {
+  const languages = browse('language');
+  assert.equal(languages.length, LANGUAGES.length);
+  assert.ok(languages.every(choice => choice.kind === 'language'));
+  const names = languages.map(choice => choice.language.name);
+  assert.deepEqual(names, [...names].sort((a, b) => a.localeCompare(b)));
+  const countries = browse('country', ['Canada', 'Brazil', 'Antarctica', 'Japan']);
+  assert.deepEqual(countries.map(choice => choice.country), ['Brazil', 'Canada', 'Japan']);   // only places with a language
+  assert.equal(countries[1].language.name, 'English');
 });

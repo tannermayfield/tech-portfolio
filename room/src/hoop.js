@@ -1,7 +1,7 @@
 // The hoop by the door (blender/furnish.py hoop): a shooting game. Pick a spot in the room, then swipe up to
 // shoot a mini basketball. The physics works in Blender metres (x, y, z up) like the room's furniture, and is
 // pure so tests can play it; createHoopGame draws it and takes the swipes.
-import {CanvasTexture, Mesh, MeshBasicMaterial, SphereGeometry, SRGBColorSpace, Vector3} from 'three';
+import {Color, Mesh, ShaderMaterial, SphereGeometry, Vector3} from 'three';
 import {toThree} from './zoom.js';
 
 const WALL = -3.4, HOOP_X = -1.12, BOARD_Z = 1.91;                    // furnish.py HOOP and ROOM_Y[0]
@@ -141,22 +141,46 @@ export function play(from, v) {
 }
 
 // ---- drawing and input -------------------------------------------------------------------------------------
-function ballTexture() {
-  const c = document.createElement('canvas'); c.width = 256; c.height = 128;
-  const g = c.getContext('2d');
-  g.fillStyle = '#d9692e'; g.fillRect(0, 0, 256, 128);
-  for (let i = 0; i < 1400; i++) { g.fillStyle = `rgba(90,30,10,${Math.random() * 0.12})`; g.fillRect(Math.random() * 256, Math.random() * 128, 1.5, 1.5); }   // pebbled leather
-  g.strokeStyle = '#2a1a12'; g.lineWidth = 3;
-  for (const x of [0, 64, 128, 192]) { g.beginPath(); g.moveTo(x, 0); g.lineTo(x, 128); g.stroke(); }
-  g.beginPath(); g.moveTo(0, 64); g.lineTo(256, 64); g.stroke();
-  for (const s of [-1, 1]) { g.beginPath(); for (let x = 0; x <= 256; x += 4) g.lineTo(x, 64 + s * (26 + 22 * Math.cos((x / 256) * 4 * Math.PI))); g.stroke(); }
-  const t = new CanvasTexture(c); t.colorSpace = SRGBColorSpace;
-  return t;
+// A real basketball, drawn on the sphere itself rather than from a stretched picture: deep orange composite leather
+// pebbled all over, with the eight-panel ball's black channels (two great circles at right angles, and the two curved
+// seams that swing up toward the poles at the sides), lit by the room's two lightings like the globe (scene.js).
+const BALL_VERT = /* glsl */`varying vec3 vP, vN;
+  void main() { vP = normalize(position); vN = normalize(mat3(modelMatrix) * normal); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }`;
+const BALL_FRAG = /* glsl */`uniform vec3 uDayLight, uNightLight, uWindow, uLamp; varying vec3 vP, vN;
+  vec3 hash3(vec3 c) { c = vec3(dot(c, vec3(127.1, 311.7, 74.7)), dot(c, vec3(269.5, 183.3, 246.1)), dot(c, vec3(113.5, 271.9, 124.6))); return fract(sin(c) * 43758.5453); }
+  float pebble(vec3 q) {                                // 0 between the pebbles, 1 on top of one
+    vec3 i = floor(q), f = fract(q); float d = 9.;
+    for (int x = -1; x <= 1; x++) for (int y = -1; y <= 1; y++) for (int z = -1; z <= 1; z++) {
+      vec3 g = vec3(x, y, z); d = min(d, length(g + hash3(i + g) * .8 + .1 - f));
+    }
+    return 1. - smoothstep(.25, .62, d);
+  }
+  void main() {
+    vec3 p = normalize(vP);
+    float curve = abs(abs(p.y) - (.83 + .2 * (p.x * p.x - p.z * p.z)));   // the curved seams, one round each pole
+    float seam = min(min(abs(p.x), abs(p.y)), curve * .8);
+    float channel = 1. - smoothstep(.021, .030, seam), groove = smoothstep(.030, .06, seam);
+    float bump = pebble(p * 48.);
+    vec3 leather = mix(vec3(.56, .12, .024), vec3(.88, .23, .046), bump) * (.92 + .08 * hash3(floor(p * 140.)).x);   // linear: a deep orange, like the photo
+    vec3 albedo = mix(leather * (.80 + .20 * groove), vec3(.012, .009, .008), channel);
+    vec3 n = normalize(vN);
+    float wrap = .50 + .26 * n.y + .55 * max(dot(n, uWindow), 0.);
+    vec3 light = uDayLight * wrap + uNightLight * (.30 + .55 * max(dot(n, uLamp), 0.)) * vec3(1., .86, .66);
+    float sheen = pow(max(dot(n, normalize(uWindow + vec3(0., .3, .6))), 0.), 18.) * .10 * (1. - channel) * bump;
+    gl_FragColor = vec4(albedo * light * (.93 + .07 * bump) + sheen * uDayLight, 1.);
+    #include <colorspace_fragment>
+  }`;
+function ballMaterial(light) {
+  return new ShaderMaterial({
+    uniforms: {uDayLight: light?.day ?? {value: new Color(1, 1, 1)}, uNightLight: light?.night ?? {value: new Color(0, 0, 0)},
+      uWindow: {value: new Vector3(-1, 0.32, 0.1).normalize()}, uLamp: {value: new Vector3(-3.07, 1.28, -0.9).normalize()}},
+    vertexShader: BALL_VERT, fragmentShader: BALL_FRAG,
+  });
 }
 
 // room: the scene (camera, setPose, onFrame, ambient light); hud: {root, spots, score, hint}
 export function createHoopGame(room, hud, {reducedMotion = () => false} = {}) {
-  const mesh = new Mesh(new SphereGeometry(BALL_R, 32, 18), new MeshBasicMaterial({map: ballTexture()}));
+  const mesh = new Mesh(new SphereGeometry(BALL_R, 48, 32), ballMaterial(room.light));
   mesh.visible = false; mesh.name = 'HoopBall';
   room.add(mesh);
   let active = false, spot = 0, ball = null, made = 0, shots = 0, swipe = null, moving = null, result = '';
@@ -247,7 +271,6 @@ export function createHoopGame(room, hud, {reducedMotion = () => false} = {}) {
     },
     shoot,
     moveTo,
-    setAmbient: colour => mesh.material.color.setRGB(Math.min(1, colour.r), Math.min(1, colour.g), Math.min(1, colour.b)),
     state: () => ({active, spot: SPOTS[spot].id, made, shots, flying: !!ball, ball: ball ? [...ball.p] : null, result}),
   };
 }

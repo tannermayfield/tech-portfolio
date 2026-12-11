@@ -114,7 +114,7 @@ function wireDay() {
     hourNow = dayHour(day, now);
     sound.setBirds(birdLevel(hourNow));
     const ambient = room.setTime(hourNow, now - opened, {calm: reduced.matches, clockHour: localHour()});
-    tvControls.setAmbient(ambient); game?.setAmbient(ambient);
+    tvControls.setAmbient(ambient);
   });
   wireTimes($('times'), {onChoose: mode => { day = chooseDay(day, mode, performance.now(), {instant: reduced.matches}); }});
 }
