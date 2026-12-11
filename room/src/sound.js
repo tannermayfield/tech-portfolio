@@ -1,19 +1,25 @@
-// The room's sound: the sea outside the window, always on, and the radio's music, on and off.
-// Browsers start sound only after the visitor does something on the page, so both wait for the
-// first click, tap or key press in the room.
+// The room's sound: outside the window the sea, and birds in the morning (birds.js), on unless the Waves button turns
+// them off; and the radio's music, on and off. Browsers start sound only after the visitor does something on the
+// page, so it all waits for the first click, tap or key press in the room.
 //
 // The waves are played from the top once; after that they loop between WAVES_LOOP seconds, with
 // Web Audio so the loop is seamless (an <audio> element leaves a gap at the seam).
+import {createBirds} from './birds.js';
+
 const BASE = import.meta.env.BASE_URL;
 export const WAVES_URL = `${BASE}assets/audio/waves.mp3`;
 export const MUSIC_URL = `${BASE}assets/audio/music.mp3`;
 export const WAVES_LOOP = [14, 53];
 const WAVES_VOLUME = 0.45, MUSIC_VOLUME = 0.6;
 
-export function createSound({onMusic = () => {}} = {}) {
+export function createSound({onMusic = () => {}, onWaves = () => {}} = {}) {
   const Ctx = globalThis.AudioContext || globalThis.webkitAudioContext;
   const ctx = Ctx ? new Ctx() : null;
-  let waves = null, started = false, musicOn = false;
+  let waves = null, started = false, musicOn = false, wavesOn = true;
+  // everything outside the window goes through one gain, which the Waves button fades in and out
+  const outside = ctx?.createGain() ?? null;
+  outside?.connect(ctx.destination);
+  const birds = ctx ? createBirds(ctx, outside) : null;
 
   const buffer = ctx ? fetch(WAVES_URL).then(r => r.arrayBuffer()).then(data => ctx.decodeAudioData(data)).catch(() => null) : Promise.resolve(null);
 
@@ -27,7 +33,7 @@ export function createSound({onMusic = () => {}} = {}) {
     if (!data) return;
     const gain = ctx.createGain();
     gain.gain.value = WAVES_VOLUME;
-    gain.connect(ctx.destination);
+    gain.connect(outside);
     waves = ctx.createBufferSource();
     waves.buffer = data; waves.loop = true;
     [waves.loopStart, waves.loopEnd] = WAVES_LOOP;
@@ -55,5 +61,16 @@ export function createSound({onMusic = () => {}} = {}) {
     onMusic(musicOn);
   }
 
-  return {toggleMusic: () => setMusic(!musicOn), setMusic, musicOn: () => musicOn, wavesPlaying: () => !!waves && ctx.state === 'running'};
+  function setWaves(on) {
+    wavesOn = on;
+    outside?.gain.setTargetAtTime(on ? 1 : 0, ctx.currentTime, 0.25);
+    onWaves(wavesOn);
+  }
+
+  return {
+    toggleMusic: () => setMusic(!musicOn), setMusic, musicOn: () => musicOn,
+    toggleWaves: () => setWaves(!wavesOn), setWaves, wavesOn: () => wavesOn,
+    wavesPlaying: () => !!waves && ctx.state === 'running' && wavesOn,
+    setBirds: level => birds?.setLevel(level), birds: () => birds?.level() ?? 0,
+  };
 }

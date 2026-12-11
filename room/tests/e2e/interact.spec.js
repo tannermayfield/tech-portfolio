@@ -49,7 +49,7 @@ test.describe('close-ups', () => {
   test('the globe spins with a sideways scroll, a drag, or the arrow keys', async ({page}) => {
     await openRoom(page);
     await open(page, 'globe', -95);
-    await expect(page.locator('#zoom-hint')).toHaveText(/spin it/);
+    await expect(page.locator('#zoom-hint')).toHaveText(/spin and tilt it/);
     await expect.poll(async () => (await page.evaluate(() => window.__room.globe())).live, {timeout: 10_000}).toBe(1);
     await page.mouse.move(720, 450);
     await page.mouse.wheel(120, 0);
@@ -83,7 +83,7 @@ test.describe('the globe', () => {
     await expect.poll(() => page.evaluate(() => Math.abs(window.__room.globe().angle - window.__room.room().globe.angleToFace(138, 37))), {timeout: 15_000}).toBeLessThan(0.05);
     await page.waitForTimeout(1500);
     // clicked: the country now in the middle of the globe
-    const point = await page.evaluate(() => window.__room.blenderPoint([3.07, -0.8, 0.79]));
+    const point = await page.evaluate(() => window.__room.blenderPoint([3.07, -0.8, 0.92]));
     await page.mouse.click(point.x, point.y);
     await expect.poll(async () => (await page.evaluate(() => window.__room.globe())).language).not.toBeNull();
     // the arrow keys belong to the list while typing, not to the globe

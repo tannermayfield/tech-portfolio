@@ -28,8 +28,9 @@ a { color: var(--accent); }
 .chip:hover { border-color: var(--accent); }
 .chip:focus-visible, #menu button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 
-/* the room's own buttons belong to the room: not while loading, flying, or in a project */
-body:not([data-mode="room"]) #menu, body:not([data-mode="room"]) #sound { visibility: hidden; }
+/* the room's own buttons belong to the room: not while loading, flying, or in a project; the sound buttons stay in the
+   close-ups and the game too, and go only inside a project (SessionTV) and while the room loads */
+body:not([data-mode="room"]) #menu, body[data-mode="app"] #sound, body[data-mode="loading"] #sound, body[data-mode="failed"] #sound { visibility: hidden; }
 
 /* The toolbar, top left: "Quick View:" and its buttons on one row, "Time of Day:" and its icons under it. */
 #menu { position: fixed; top: max(14px, env(safe-area-inset-top)); left: 16px; z-index: 30; max-width: calc(100vw - 32px);
@@ -51,15 +52,15 @@ body:not([data-mode="room"]) #menu, body:not([data-mode="room"]) #sound { visibi
 #times button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 #times svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 
-/* Sound, top right: the music on and off, in the toolbar's glass and with the time buttons' round look */
-#sound { position: fixed; top: max(14px, env(safe-area-inset-top)); right: 16px; z-index: 30; display: flex; gap: 12px; align-items: center;
+/* Sound, top right: the music, and the waves under it, on and off, in the toolbar's glass with the time buttons' round look */
+#sound { position: fixed; top: max(14px, env(safe-area-inset-top)); right: 16px; z-index: 30; display: grid; grid-template-columns: max-content auto; gap: 8px 12px; align-items: center;
   padding: 10px 12px; border-radius: 18px; border: 1px solid var(--line); background: var(--glass); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); }
 #sound .bar-title { font-size: 12px; font-weight: 600; letter-spacing: .06em; color: var(--ink-soft); white-space: nowrap; }
-#music { width: 34px; height: 34px; padding: 0; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 50%; background: rgba(243, 236, 223, 0.06); color: var(--ink-soft); cursor: pointer; }
-#music:hover { color: var(--ink); background: rgba(243, 236, 223, 0.14); }
-#music[aria-pressed="true"] { color: #1c140d; background: var(--accent); border-color: var(--accent); }
-#music:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-#music svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
+#music, #waves { width: 34px; height: 34px; padding: 0; display: grid; place-items: center; border: 1px solid var(--line); border-radius: 50%; background: rgba(243, 236, 223, 0.06); color: var(--ink-soft); cursor: pointer; }
+#music:hover, #waves:hover { color: var(--ink); background: rgba(243, 236, 223, 0.14); }
+#music[aria-pressed="true"], #waves[aria-pressed="true"] { color: #1c140d; background: var(--accent); border-color: var(--accent); }
+#music:focus-visible, #waves:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+#music svg, #waves svg { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linecap: round; stroke-linejoin: round; }
 
 #label {
   position: fixed; left: 50%; bottom: max(28px, env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 20;
@@ -133,6 +134,12 @@ body:not([data-mode="room"]) #menu, body:not([data-mode="room"]) #sound { visibi
 .learn-option[aria-selected="true"] .learn-side { color: var(--ink); }
 .learn-option:hover { background: rgba(243, 236, 223, .08); }
 .learn-none { padding: 10px; font-size: 13px; color: var(--ink-soft); }
+#learn-kinds { position: fixed; z-index: 31; top: calc(max(10px, env(safe-area-inset-top)) + 150px); right: max(12px, env(safe-area-inset-right)); width: min(280px, calc(100vw - 24px));
+  box-sizing: border-box; padding: 12px 8px 8px; border-radius: 18px; border: 1px solid var(--line); background: var(--glass); backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px); box-shadow: 0 18px 40px rgba(0, 0, 0, .28); animation: learn-in .25s ease-out; }
+#learn-kinds h3 { margin: 0 10px 6px; font-size: 11px; font-weight: 600; letter-spacing: .08em; text-transform: uppercase; color: var(--ink-soft); }
+#learn-kinds-list { margin: 0; padding: 0; list-style: none; max-height: min(380px, calc(100vh - 290px)); overflow-y: auto; }
+@media (max-width: 720px) { #learn-kinds { top: auto; bottom: calc(max(18px, env(safe-area-inset-bottom)) + 64px); } #learn-kinds-list { max-height: 28vh; } }
 #learn-tip { position: fixed; z-index: 31; margin: 0; padding: .35em .75em; transform: translate(14px, 14px); pointer-events: none; white-space: nowrap;
   border-radius: 999px; border: 1px solid var(--line); background: var(--glass); backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px); font-size: 13px; }
 #learn-start { position: fixed; z-index: 31; right: max(18px, env(safe-area-inset-right)); bottom: max(18px, env(safe-area-inset-bottom)); display: flex; align-items: center; gap: 10px;

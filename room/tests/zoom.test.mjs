@@ -35,3 +35,23 @@ test("the camera looks along the view's direction", () => {
     assert.ok(d.every((v, i) => Math.abs(v / l - from.getComponent(i)) < 1e-9), object.id);
   }
 });
+
+test('the globe tilts by orbiting the camera up or down round it, never past its limits', async () => {
+  const {tiltPose, TILT_LIMITS} = await import('../src/zoom.js');
+  const globe = zooms.find(object => object.id === 'globe'), pose = zoomPose(globe.view, SCREENS.desktop);
+  const dist = p => Math.hypot(...p.position.map((v, i) => v - p.target[i]));
+  const up = tiltPose(pose, 0.3), down = tiltPose(pose, -0.3);
+  assert.ok(up.position[1] > pose.position[1] + 0.1, 'a positive tilt raises the camera (to see the north)');
+  assert.ok(down.position[1] < pose.position[1] - 0.1);
+  assert.ok(Math.abs(dist(up) - dist(pose)) < 1e-9, 'it stays as far from the globe');
+  assert.deepEqual(up.target, pose.target);
+  assert.deepEqual(tiltPose(pose, 5).position, tiltPose(pose, TILT_LIMITS[1]).position);
+  assert.deepEqual(tiltPose(pose, -5).position, tiltPose(pose, TILT_LIMITS[0]).position);
+  assert.ok(TILT_LIMITS[1] <= 0.45 && TILT_LIMITS[0] >= -0.45, 'not too far');
+});
+
+test('a view can ask for a tighter margin', () => {
+  const view = {at: [0, 0, 1], from: [-1, 0, 0], w: 2, h: 1};
+  const d = margin => { const p = zoomPose(margin ? {...view, margin} : view, SCREENS.desktop); return Math.hypot(...p.position.map((v, i) => v - p.target[i])); };
+  assert.ok(d(1.02) < d());
+});

@@ -9,6 +9,8 @@ import {DRACOLoader} from 'three/addons/loaders/DRACOLoader.js';
 import {KTX2Loader} from 'three/addons/loaders/KTX2Loader.js';
 import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
 import {createBeach} from './beach.js';
+import {createGlass} from './glass.js';
+import {createLabels} from './labels.js';
 import {handAngles} from './daycycle.js';
 import {toThree} from './zoom.js';
 
@@ -151,6 +153,10 @@ export async function createScene(host, {onProgress = () => {}, onContextLost = 
   const ray = new Raycaster();
   const beach = createBeach();
   scene.add(beach.group);
+  const glass = createGlass();
+  scene.add(glass.mesh);
+  const labels = createLabels({anisotropy: renderer.capabilities.getMaxAnisotropy()});
+  for (const mesh of labels.meshes) scene.add(mesh);
   scene.updateMatrixWorld(true);
   onProgress(1);
 
@@ -330,14 +336,17 @@ export async function createScene(host, {onProgress = () => {}, onContextLost = 
     // Returns the ambient tint for the few parts with a single bake (the TV's controls).
     setTime: (hour, elapsedMs, options = {}) => {
       const s = beach.update(hour, elapsedMs, {...options, pixels: renderer.domElement.height / (2 * Math.tan((camera.fov * Math.PI) / 360))}), day = light.day.value, night = light.night.value;
-      day.setRGB(1, 1, 1).lerp(new Color(1.0, 0.64, 0.42), s.warm * 0.8).multiplyScalar(0.05 + 0.95 * s.day);
-      if (s.day < 0.5) day.lerp(new Color(0.030, 0.045, 0.085), (1 - s.day * 2) * 0.8);      // moonlit blue, not black
-      night.setScalar(s.lamps * 1.15);
+      // Morning is low golden sun: warm, a little softer and dimmer than midday. Night is moonlight, cool and blue,
+      // with the lamps a warm incandescent amber against it, so the two read as different times, not just brightness.
+      day.setRGB(1, 1, 1).lerp(new Color(1.0, 0.66, 0.40), s.warm * 0.85).multiplyScalar((0.05 + 0.95 * s.day) * (1 - 0.12 * s.warm));
+      if (s.day < 0.5) day.lerp(new Color(0.028, 0.046, 0.098), (1 - s.day * 2) * 0.85);     // moonlit blue, not black
+      night.setRGB(1.22, 1.10, 0.92).multiplyScalar(s.lamps);
       const hands = handAngles(options.clockHour ?? hour);
       if (nodes.Clock_Hour) nodes.Clock_Hour.rotation.z = (-hands.hour * Math.PI) / 180;
       if (nodes.Clock_Minute) nodes.Clock_Minute.rotation.z = (-hands.minute * Math.PI) / 180;
       const ambient = new Color(day.r + night.r * 0.50, day.g + night.g * 0.40, day.b + night.b * 0.30);
       const bright = Math.max(ambient.r, ambient.g, ambient.b);
+      glass.setLight(day); labels.setLight(ambient);
       for (const mesh of hardware) {                       // reflections dim with the room; colour follows its warmth
         mesh.material.envMapIntensity = 0.12 + 0.68 * bright;
         mesh.material.color.copy(mesh.userData.tint).multiply(new Color(ambient.r / bright, ambient.g / bright, ambient.b / bright));

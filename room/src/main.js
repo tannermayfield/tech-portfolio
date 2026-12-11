@@ -3,7 +3,7 @@ import {initialState, reduce} from './state.js';
 import {clampLook, dragLook, edgePan, nearestAngle} from './look.js';
 import {initialPower, powerStep, screenAt} from './power.js';
 import {createControls} from './controls3d.js';
-import {chooseDay, dayHour, localHour, startDay} from './daycycle.js';
+import {birdLevel, chooseDay, dayHour, localHour, startDay} from './daycycle.js';
 import {wireTimes} from './times.js';
 import {blockZoom} from './nozoom.js';
 import {createScene} from './scene.js';
@@ -112,6 +112,7 @@ function wireDay() {
   room.onFrame(() => {
     const now = performance.now();
     hourNow = dayHour(day, now);
+    sound.setBirds(birdLevel(hourNow));
     const ambient = room.setTime(hourNow, now - opened, {calm: reduced.matches, clockHour: localHour()});
     tvControls.setAmbient(ambient); game?.setAmbient(ambient);
   });
@@ -123,13 +124,17 @@ let tvControls = null;                // the 3D TV's knob, buttons and displays 
 let game = null;                      // the hoop's shooting game (hoop.js)
 let learn = null;                     // the globe's language picker (learn.js)
 let hoveredId = null;
-// The sea is always on; the radio and the Music button turn the music on and off.
-const musicButton = $('music');
-const sound = createSound({onMusic: on => {
+// The radio and the Music button turn the music on and off; the Waves button, the sea (and the birds) outside.
+const musicButton = $('music'), wavesButton = $('waves');
+const sound = createSound({onWaves: on => {
+  wavesButton.setAttribute('aria-pressed', String(on));
+  wavesButton.title = on ? 'Turn the waves off' : 'Turn the waves on';
+}, onMusic: on => {
   musicButton.setAttribute('aria-pressed', String(on));
   musicButton.title = on ? 'Turn the music off' : 'Turn the music on';
 }});
 musicButton.addEventListener('click', () => sound.toggleMusic());
+wavesButton.addEventListener('click', () => sound.toggleWaves());
 // Clicking a thing in the room (or its Open button): the radio plays or stops; everything else is flown to.
 const openObject = object => object.open?.type === 'toggle' ? sound.toggleMusic() : dispatch({type: 'focus', id: object.id});
                 // what the cursor rests on (or what a first tap named)
@@ -266,6 +271,7 @@ if (import.meta.env.DEV) {
     },
     frames: () => room?.frames(),
     tv: () => ({on: power.on, screen}),
+    sound: () => ({music: sound.musicOn(), waves: sound.wavesOn(), birds: sound.birds()}),
     day: () => ({hour: hourNow, mode: day.mode, clock: room.clock(), outside: room.outside()}),
     setHour: hour => { day = startDay(hour, performance.now()); },
     pickable: () => [...new Set(room.pickables().map(mesh => room.nodeNameOf(mesh)))],

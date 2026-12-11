@@ -25,16 +25,20 @@ export function dayHour(day, now) {
 }
 export const localHour = (date = new Date()) => date.getHours() + date.getMinutes() / 60 + date.getSeconds() / 3600;
 
+// How loud the birds outside are, 0..1: the dawn chorus rises from about 4:45, is full from 5:45 to 7:15 (the held
+// morning is in the middle of it) and fades out by 9:45; through the day a bird now and then (0.1), none at night.
+export const birdLevel = hour => Math.max(smooth(4.75, 5.75, hour) * (1 - smooth(7.25, 9.75, hour)), 0.1 * smooth(9, 10, hour) * (1 - smooth(17.5, 19, hour)));
+
 // degrees clockwise from 12
 export const handAngles = hour => ({hour: (hour % 12) * 30, minute: (hour % 1) * 360});
 
 // The sun goes round a tilted circle at an even pace, like the real one, so it comes up out of the sea no faster
 // than it crosses the sky: up at 6:06, highest (64°) at 12:30, down behind the house at 18:54. LATITUDE and
 // DECLINATION are chosen for those numbers; AZIMUTH turns the sky so the morning sun (HELD.morning) sits in the
-// window's right-hand pane, clear of its middle bar (azimuth -71° from the middle of the room).
+// window's right-hand half (azimuth -71° from the middle of the room).
 const NOON = 12.5, LATITUDE = rad(34.6), DECLINATION = rad(8.6), AZIMUTH = -144;
 // The moon stays low over the water and moves slowly all night: an even ellipse of sky round its midnight high
-// point in the window's left-hand pane. It rises at about 18:50 and sets at about 5:10.
+// point in the window's left-hand half. It rises at about 18:50 and sets at about 5:10.
 const MOON_AT = -79, MOON_SWING = 20, MOON_HIGH = 7, MOON_LOW = -2;
 
 const direction = (elevation, azimuth) => {
