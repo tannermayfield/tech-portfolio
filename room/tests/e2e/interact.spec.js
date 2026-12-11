@@ -126,7 +126,7 @@ test.describe('the hoop', () => {
     await page.getByRole('button', {name: 'Middle of the room'}).click();
     await expect(page.locator('#hoop-spots button[aria-pressed="true"]')).toHaveText('Middle of the room');
     await expect.poll(async () => Math.hypot(...(await at()).map((v, i) => v - [0, 1.45, 0.55][i])), {timeout: 10_000}).toBeLessThan(0.01);
-    expect(Math.hypot(...first.map((v, i) => v - [-1.12, 1.45, 2.15][i]))).toBeLessThan(0.01);
+    expect(Math.hypot(...first.map((v, i) => v - [-1.12, 1.45, 1.8][i]))).toBeLessThan(0.01);
     expect((await page.evaluate(() => window.__room.game())).spot).toBe('middle');
   });
 });

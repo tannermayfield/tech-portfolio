@@ -32,7 +32,7 @@ export const OBJECTS = [
   {id: 'desk', name: 'Desk', area: 'certifications', interactive: true, open: {type: 'zoom'},         // the two monitors and the photo beside them
     box: [[2.14, -3.3, 0.9], [3.5, -2.33, 1.32]], view: {at: [2.924, -2.936, 1.1], from: [-0.68, 0.68, 0.24], w: 1.72, h: 0.8}},
   {id: 'globe', name: 'Globe', area: 'certifications', interactive: true, open: {type: 'zoom', spin: true},
-    box: [[2.7, -1.15, 0.5], [3.47, -0.45, 1.33]], view: {at: [3.07, -0.8, 0.93], from: [-0.96, 0.08, 0.27], w: 0.85, h: 0.85}},
+    box: [[2.7, -1.15, 0.5], [3.47, -0.45, 1.33]], view: {at: [3.07, -0.8, 0.9], from: [-0.96, 0.08, 0.27], w: 0.95, h: 0.95}},
   {id: 'hoop', name: 'Basketball Hoop', area: 'fun', interactive: true, open: {type: 'game'},
     box: [[-1.44, -3.4, 1.48], [-0.8, -3.13, 2.13]]},
   {id: 'radio', name: 'Radio', area: 'about', interactive: true, open: {type: 'toggle', action: 'music'},  // on the piano's lid
