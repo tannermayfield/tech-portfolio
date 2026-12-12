@@ -2,7 +2,8 @@
 -- each), the fastest Around the world. Anyone may read the top of a board and add a score under three initials, and
 -- only through the two functions below: the table itself is closed to the public API.
 -- A browser game can always be fed a made-up score; these rules keep the board to what a person could play: scores in
--- range, clean initials, and at most five scores a minute from one address (kept only as a salted hash).
+-- range, clean initials, at most five scores a minute from one address (kept only as a hash), and at most sixty a
+-- minute on any one board from everyone together, so a flood can't swamp it even from many addresses.
 create schema if not exists private;
 
 create table private.hoop_scores (
@@ -17,6 +18,7 @@ create table private.hoop_scores (
 alter table private.hoop_scores enable row level security;
 revoke all on private.hoop_scores from public, anon, authenticated;
 create index hoop_scores_board on private.hoop_scores (mode, value, created_at);
+create index hoop_scores_recent on private.hoop_scores (mode, created_at);
 create index hoop_scores_source on private.hoop_scores (source, created_at);
 
 -- the top of one board, best first: most baskets, or least time; a tie goes to whoever got there first
@@ -38,7 +40,11 @@ language plpgsql volatile security definer set search_path = '' as $$
 declare
   v_initials text := upper(coalesce(p_initials, ''));
   v_headers json := coalesce(nullif(current_setting('request.headers', true), ''), '{}')::json;
-  v_address text := coalesce(split_part(v_headers ->> 'x-forwarded-for', ',', 1), v_headers ->> 'cf-connecting-ip', 'unknown');
+  -- the caller's address as the platform's own proxies saw it: Cloudflare's cf-connecting-ip (it overwrites any the
+  -- caller sends), else the last x-forwarded-for entry, the one the nearest proxy appended. The first entry is the
+  -- caller's to write, so it is never trusted.
+  v_address text := coalesce(nullif(trim(v_headers ->> 'cf-connecting-ip'), ''),
+                             nullif(trim(regexp_replace(coalesce(v_headers ->> 'x-forwarded-for', ''), '^.*,', '')), ''), 'unknown');
   v_source text := encode(sha256(convert_to('hoop-leaderboard:' || trim(v_address), 'UTF8')), 'hex');
   v_better bigint;
 begin
@@ -50,7 +56,8 @@ begin
   if p_value is null or (p_mode = 'world' and p_value not between 8000 and 3600000) or (p_mode <> 'world' and p_value not between 1 and 150) then
     raise exception 'That score is out of range';
   end if;
-  if (select count(*) from private.hoop_scores where source = v_source and created_at > now() - interval '1 minute') >= 5 then
+  if (select count(*) from private.hoop_scores where source = v_source and created_at > now() - interval '1 minute') >= 5
+     or (select count(*) from private.hoop_scores where mode = p_mode and created_at > now() - interval '1 minute') >= 60 then
     raise exception 'Too many scores just now';
   end if;
   insert into private.hoop_scores (mode, initials, value, source) values (p_mode, v_initials, p_value, v_source);
