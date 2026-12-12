@@ -146,4 +146,112 @@ test.describe('the hoop', () => {
     expect(Math.hypot(...first.map((v, i) => v - [-1.12, 1.45, 1.8][i]))).toBeLessThan(0.01);
     expect((await page.evaluate(() => window.__room.game())).spot).toBe('middle');
   });
+
+  // the shared leaderboard's two database functions, answered here so the tests never touch the real one
+  async function stubBoard(page, entries = []) {
+    const sent = [];
+    await page.route('**/rest/v1/rpc/**', async route => {
+      const body = route.request().postDataJSON();
+      if (route.request().url().endsWith('/submit_hoop_score')) {
+        sent.push(body);
+        entries = [...entries, {rank: 0, initials: body.p_initials, value: body.p_value}].sort((a, b) => b.value - a.value).map((e, i) => ({...e, rank: i + 1}));
+        return route.fulfill({json: entries.find(e => e.initials === body.p_initials).rank});
+      }
+      return route.fulfill({json: entries});
+    });
+    return sent;
+  }
+  const game = page => page.evaluate(() => window.__room.game());
+
+  test('Timed: the clock starts on the first shot; at the buzzer a good score goes on the leaderboard under three initials', async ({page}) => {
+    const sent = await stubBoard(page, [{rank: 1, initials: 'ACE', value: 30}]);
+    await openRoom(page);
+    await open(page, 'hoop', 155);
+    await expect(page.locator('#hoop-modes button')).toHaveText(['Free shots', 'Timed', 'Moving', 'Around the world']);
+    await page.getByRole('button', {name: 'Timed'}).click();
+    await expect(page.locator('#hoop-modes button[aria-pressed="true"]')).toHaveText('Timed');
+    await expect(page.locator('#hoop-spots-row')).toBeHidden();
+    await expect(page.locator('#hoop-status')).toHaveText('1:00');
+    await expect(page.locator('#hoop-hint')).toContainText('clock starts on your first shot');
+    expect(await game(page)).toMatchObject({mode: 'timed', phase: 'ready', spot: 'timed'});
+    await expect.poll(async () => (await game(page)).ready, {timeout: 10_000}).toBe(true);
+    await page.evaluate(() => window.__room.shoot({power: 1, aim: 0}));
+    await expect.poll(async () => (await game(page)).made, {timeout: 10_000}).toBe(1);
+    expect((await game(page)).phase).toBe('playing');
+    await expect(page.locator('#hoop-status')).not.toHaveText('1:00');
+    await page.evaluate(() => window.__room.skipGame(60_000));                 // the rest of the minute, at once
+    await expect.poll(async () => (await game(page)).phase, {timeout: 10_000}).toBe('over');
+    await expect(page.locator('#hoop-board')).toBeVisible();
+    await expect(page.locator('#hoop-board-title')).toHaveText('Timed: most baskets');
+    await expect(page.locator('#hoop-result')).toHaveText('You made 1 basket.');
+    await expect(page.locator('#hoop-name')).toBeVisible();
+    await page.locator('#hoop-initials').fill('t.j9m');
+    await expect(page.locator('#hoop-initials')).toHaveValue('TJM');
+    await page.getByRole('button', {name: 'Save'}).click();
+    await expect(page.locator('#hoop-board-list li.mine')).toContainText('TJM');
+    await expect(page.locator('#hoop-board-list li')).toHaveText(['1ACE30 baskets', '2TJM1 basket']);
+    expect(sent).toEqual([{p_mode: 'timed', p_initials: 'TJM', p_value: 1}]);
+    await expect(page.locator('#hoop-name')).toBeHidden();
+    await page.getByRole('button', {name: 'Play again'}).click();
+    expect(await game(page)).toMatchObject({mode: 'timed', phase: 'ready', made: 0});
+    await expect(page.locator('#hoop-board')).toBeHidden();
+  });
+
+  test('Around the world: a basket moves you to the next spot; three misses in a row send you back to the first', async ({page}) => {
+    await stubBoard(page);
+    await openRoom(page);
+    await open(page, 'hoop', 155);
+    await page.getByRole('button', {name: 'Around the world'}).click();
+    const settle = () => expect.poll(async () => { const g = await game(page); return g.ready && !g.flying && !g.moving; }, {timeout: 10_000}).toBe(true);
+    await settle();
+    expect(await game(page)).toMatchObject({mode: 'world', spot: 'world-1', stop: 0});
+    await expect(page.locator('#hoop-score')).toHaveText('1 of 7');
+    await page.evaluate(() => window.__room.shoot({power: 1, aim: 0}));
+    await expect.poll(async () => (await game(page)).stop, {timeout: 10_000}).toBe(1);
+    await settle();
+    const {at} = await game(page);
+    const camera = await page.evaluate(() => window.__room.room().camera.position.toArray());
+    expect(Math.hypot(camera[0] - at[0], -camera[2] - at[1])).toBeLessThan(0.01);      // the shooter is at spot 2
+    await expect(page.locator('#hoop-score')).toHaveText('2 of 7');
+    for (let miss = 1; miss <= 3; miss++) {
+      await page.evaluate(() => window.__room.shoot({power: 0.5, aim: 0}));
+      await expect.poll(async () => (await game(page)).flying, {timeout: 10_000}).toBe(false);
+      if (miss < 3) await expect(page.locator('#hoop-status .miss.on')).toHaveCount(miss);
+    }
+    expect(await game(page)).toMatchObject({stop: 0, misses: 0, restarts: 1, phase: 'playing'});
+    await expect(page.locator('#hoop-hint')).toHaveText('Three misses: back to the start');
+  });
+
+  test('Moving: the shooter slides along once the clock starts, and a wide swipe goes well wide', async ({page}) => {
+    await stubBoard(page);
+    await openRoom(page);
+    await open(page, 'hoop', 155);
+    await page.getByRole('button', {name: 'Moving'}).click();
+    await expect.poll(async () => (await game(page)).ready, {timeout: 10_000}).toBe(true);
+    // a swipe leaning 45 degrees
+    await page.mouse.move(720, 620); await page.mouse.down();
+    await page.mouse.move(810, 530, {steps: 3}); await page.mouse.move(900, 440, {steps: 3});
+    await page.mouse.up();
+    await expect.poll(async () => (await game(page)).shots).toBe(1);
+    const x = () => page.evaluate(() => window.__room.room().camera.position.x);
+    const before = await x();
+    await expect.poll(async () => Math.abs((await x()) - before), {timeout: 10_000}).toBeGreaterThan(0.2);
+    await expect.poll(async () => (await game(page)).made === 0 && !(await game(page)).flying, {timeout: 10_000}).toBe(true);
+    expect(['Way wide', 'Missed', 'Off the board']).toContain((await game(page)).result);
+  });
+
+  test('the leaderboard opens from its button for each game, and says when it is only this device\u2019s', async ({page}) => {
+    await page.route('**/rest/v1/rpc/**', route => route.fulfill({status: 404, json: {message: 'Could not find the function'}}));
+    await openRoom(page);
+    await open(page, 'hoop', 155);
+    await page.getByRole('button', {name: 'Around the world'}).click();
+    await page.getByRole('button', {name: 'Leaderboard'}).click();
+    await expect(page.locator('#hoop-board-title')).toHaveText('Around the world: fastest times');
+    await expect(page.locator('#hoop-board-list li')).toHaveText(['No scores yet. Be the first!']);
+    await expect(page.locator('#hoop-board-note')).toContainText('kept on this device');
+    await expect(page.locator('#hoop-again')).toBeHidden();
+    await page.getByRole('button', {name: 'Close'}).click();
+    await expect(page.locator('#hoop-board')).toBeHidden();
+    await expect(page.getByRole('button', {name: 'Leaderboard'})).toHaveAttribute('aria-expanded', 'false');
+  });
 });

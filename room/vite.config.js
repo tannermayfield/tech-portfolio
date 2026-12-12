@@ -47,6 +47,8 @@ function serveStub() {
 
 export default defineConfig({
   base: '/room/',
+  // the deploy's public Supabase settings (the same ones SessionTV is built with) reach the hoop's leaderboard
+  envPrefix: ['VITE_', 'SESSION_TV_SUPABASE_URL', 'SESSION_TV_SUPABASE_PUBLISHABLE_KEY'],
   server: {port: 4180, strictPort: true},
   preview: {port: 4180, strictPort: true},
   plugins: [serveSessionTV(), serveStub()],

@@ -1058,8 +1058,13 @@ def hoop():
     B("HoopBoard", (H_, w + .035, zb), (.62, .018, .42), M("hoopboard", '#f4f4f1', .3), .005)
     for s in (-1, 1):
         B(f"HoopEdgeV{s}", (H_ + s * .304, w + .045, zb), (.012, .004, .42), black, 0); B(f"HoopEdgeH{s}", (H_, w + .045, zb + s * .204), (.62, .004, .012), black, 0)
-        B(f"HoopSqV{s}", (H_ + s * .095, w + .045, zb - .095), (.010, .004, .15), orange, 0); B(f"HoopSqH{s}", (H_, w + .045, zb - .095 + s * .07), (.20, .004, .010), orange, 0)
     zr, cy = zb - .17, w + .19
+    # the shooter's square at a real hoop's proportions to its rim: 24 x 18 in round an 18 in rim (4/3 and 1 rim
+    # across), its bottom line level with the rim, its lines as wide as the board's border
+    sw, sh, lw = .30, .23, .012
+    for s in (-1, 1):
+        B(f"HoopSqV{s}", (H_ + s * (sw - lw) / 2, w + .045, zr + sh / 2), (lw, .004, sh), orange, 0)
+    for k, z in (("B", zr + lw / 2), ("T", zr + sh - lw / 2)): B(f"HoopSqH{k}", (H_, w + .045, z), (sw, .004, lw), orange, 0)
     B("HoopPlate", (H_, w + .050, zr - .01), (.13, .012, .09), orange, .003); B("HoopBracket", (H_, w + .066, zr), (.07, .024, .012), orange, .002)
     for s in (-1, 1): rod(f"HoopBrace{s}", (H_ + s * .045, w + .056, zr - .05), (H_ + s * .06, w + .10, zr - .004), .005, orange, seg=10)
     ring("HoopRim", (H_, cy, zr), .115, .0075, orange, seg=48)
