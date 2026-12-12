@@ -46,13 +46,24 @@ begin
   select string_agg(initials || ':' || value, ' ' order by rank) into names from public.hoop_leaderboard('world', 1);
   if names <> 'DEF:45000' then raise exception 'World board wrong or limit ignored: %', names; end if;
 end $$;
--- the backstop: sixty scores on one board in a minute, from anywhere, and the next waits
-reset role;
-insert into private.hoop_scores (mode, initials, value, source) select 'world', 'BOT', 9000 + n, 'many-' || n from generate_series(1, 60) n;
-set local role anon;
-select set_config('request.headers', '{"cf-connecting-ip":"192.0.2.55"}', true);
+-- a network's budget: twenty a minute from one IPv4 /24 or IPv6 /64, whichever addresses in it they come from; the
+-- next network along, and everyone else, are untouched
 do $$begin
-  begin perform public.submit_hoop_score('world', 'NEW', 30000); raise exception 'Board flood not stopped'; exception when raise_exception then if sqlerrm <> 'Too many scores just now' then raise; end if; end;
-  if public.submit_hoop_score('timed', 'NEW', 3) is null then raise exception 'Another board was stopped too'; end if;
+  for a in 1..4 loop
+    perform set_config('request.headers', json_build_object('cf-connecting-ip', '192.0.2.' || a)::text, true);
+    for n in 1..5 loop perform public.submit_hoop_score('world', 'NET', 20000 + a * 10 + n); end loop;
+  end loop;
+  perform set_config('request.headers', '{"cf-connecting-ip":"192.0.2.200"}', true);
+  begin perform public.submit_hoop_score('world', 'HOP', 30000); raise exception 'Hopping within a /24 got round the limit'; exception when raise_exception then if sqlerrm <> 'Too many scores just now' then raise; end if; end;
+  perform set_config('request.headers', '{"cf-connecting-ip":"192.0.3.1"}', true);
+  if public.submit_hoop_score('world', 'NXT', 30000) is null then raise exception 'The next network was stopped too'; end if;
+  for a in 1..4 loop
+    perform set_config('request.headers', json_build_object('cf-connecting-ip', '2001:db8:1:1::' || a)::text, true);
+    for n in 1..5 loop perform public.submit_hoop_score('timed', 'SIX', n); end loop;
+  end loop;
+  perform set_config('request.headers', '{"cf-connecting-ip":"2001:db8:1:1:ffff::9"}', true);
+  begin perform public.submit_hoop_score('timed', 'HOP', 3); raise exception 'Hopping within a /64 got round the limit'; exception when raise_exception then if sqlerrm <> 'Too many scores just now' then raise; end if; end;
+  perform set_config('request.headers', '{"cf-connecting-ip":"2001:db8:1:2::1"}', true);
+  if public.submit_hoop_score('timed', 'NXT', 3) is null then raise exception 'The next /64 was stopped too'; end if;
 end $$;
 rollback;
