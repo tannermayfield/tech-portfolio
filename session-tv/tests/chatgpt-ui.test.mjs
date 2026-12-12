@@ -30,12 +30,44 @@ test('demo cannot mount settings or open account chats',async()=>{
  const {dom,w}=boot('demo');try{let calls=0;w.SessionCompanion.chatGPTStatus=async()=>{calls++;return {connected:true}};w.SessionChatGPT.mountSettings(w.document.getElementById('settings'));await w.SessionChatGPT.open();assert.equal(calls,0);assert.equal(w.document.getElementById('chatgpt-chat'),null);assert.equal(w.document.getElementById('settings').textContent,'')}finally{dom.window.close()}
 });
 
-test('blocked sign-in popup preserves a safe fallback link',async()=>{
- const {dom,w}=boot();try{w.SessionCompanion.chatGPTStatus=async()=>({connected:false});w.SessionCompanion.connectChatGPT=async()=>({authorizationUrl:'https://auth.openai.com/api/accounts/authorize?state=example'});w.open=()=>null;w.SessionChatGPT.mountSettings(w.document.getElementById('settings'));await wait(()=>w.document.querySelector('#settings button'));w.document.querySelector('#settings button').click();await wait(()=>w.document.querySelector('a[href^="https://auth.openai.com/"]'));assert.match(w.document.getElementById('settings').textContent,/Finish signing in/)}finally{dom.window.close()}
+test('the sign-in link appears only after the companion returns an approved URL',async()=>{
+ const {dom,w}=boot();
+ try{
+  let resolve;
+  w.open=()=>assert.fail('Opened a speculative popup');
+  w.SessionCompanion.chatGPTStatus=async()=>({connected:false});
+  w.SessionCompanion.connectChatGPT=()=>new Promise(done=>resolve=done);
+  const panel=w.document.getElementById('settings');
+  w.SessionChatGPT.mountSettings(panel);
+  await wait(()=>panel.querySelector('button'));
+  panel.querySelector('button').click();
+  assert.match(panel.textContent,/Preparing ChatGPT sign-in/);
+  assert.equal(panel.querySelector('a[href^="https://auth.openai.com/"]'),null);
+  resolve({authorizationUrl:'https://auth.openai.com/api/accounts/authorize?state=example'});
+  await wait(()=>panel.querySelector('a[href^="https://auth.openai.com/"]'));
+  const link=panel.querySelector('a[href^="https://auth.openai.com/"]');
+  assert.equal(link.target,'_blank');
+  assert.equal(link.rel,'noopener noreferrer');
+ }finally{dom.window.close()}
+});
+test('an unreachable companion shows recovery without opening a window',async()=>{
+ const {dom,w}=boot();
+ try{
+  w.open=()=>assert.fail('Opened a speculative popup');
+  w.SessionCompanion.chatGPTStatus=async()=>({connected:false});
+  w.SessionCompanion.connectChatGPT=async()=>{throw new TypeError('Failed to fetch')};
+  const panel=w.document.getElementById('settings');
+  w.SessionChatGPT.mountSettings(panel);
+  await wait(()=>panel.querySelector('button'));
+  panel.querySelector('button').click();
+  await wait(()=>panel.textContent.includes('Could not reach the SessionTV companion.'));
+  assert.equal(panel.querySelector('a[href^="https://auth.openai.com/"]'),null);
+  assert.equal(panel.querySelector('button').disabled,false);
+ }finally{dom.window.close()}
 });
 test('sign-in rejects untrusted authorization URLs',async()=>{
- const {dom,w}=boot();try{let closed=false;w.open=()=>({close(){closed=true},location:{}});w.SessionCompanion.chatGPTStatus=async()=>({connected:false});w.SessionCompanion.connectChatGPT=async()=>({authorizationUrl:'https://evil.test/api/accounts/authorize'});w.SessionChatGPT.mountSettings(w.document.getElementById('settings'));await wait(()=>w.document.querySelector('#settings button'));w.document.querySelector('#settings button').click();await wait(()=>w.document.getElementById('settings').textContent.includes('Invalid sign-in URL'));assert.equal(closed,true);assert.equal(w.document.querySelector('a[href^="https://evil.test"]'),null)}finally{dom.window.close()}
+ const {dom,w}=boot();try{w.SessionCompanion.chatGPTStatus=async()=>({connected:false});w.SessionCompanion.connectChatGPT=async()=>({authorizationUrl:'https://evil.test/api/accounts/authorize'});w.SessionChatGPT.mountSettings(w.document.getElementById('settings'));await wait(()=>w.document.querySelector('#settings button'));w.document.querySelector('#settings button').click();await wait(()=>w.document.getElementById('settings').textContent.includes('Invalid sign-in URL'));assert.equal(w.document.querySelector('a[href^="https://evil.test"]'),null)}finally{dom.window.close()}
 });
-test('sign-out while sign-in starts prevents delayed browser navigation',async()=>{
- const {dom,w}=boot();try{let resolve,closed=false,navigated=false;w.open=()=>({close(){closed=true},set opener(value){},location:{set href(value){navigated=true}}});w.SessionCompanion.chatGPTStatus=async()=>({connected:false});w.SessionCompanion.connectChatGPT=()=>new Promise(r=>resolve=r);w.SessionChatGPT.mountSettings(w.document.getElementById('settings'));await wait(()=>w.document.querySelector('#settings button'));w.document.querySelector('#settings button').click();w.SessionWorkspace.mode='demo';w.dispatchEvent(new w.Event('sessiontv:auth'));resolve({authorizationUrl:'https://auth.openai.com/api/accounts/authorize'});await wait(()=>closed);assert.equal(navigated,false);assert.equal(w.document.getElementById('settings').textContent,'')}finally{dom.window.close()}
+test('sign-out while sign-in starts discards the pending link',async()=>{
+ const {dom,w}=boot();try{let resolve;w.SessionCompanion.chatGPTStatus=async()=>({connected:false});w.SessionCompanion.connectChatGPT=()=>new Promise(r=>resolve=r);w.SessionChatGPT.mountSettings(w.document.getElementById('settings'));await wait(()=>w.document.querySelector('#settings button'));w.document.querySelector('#settings button').click();w.SessionWorkspace.mode='demo';w.dispatchEvent(new w.Event('sessiontv:auth'));resolve({authorizationUrl:'https://auth.openai.com/api/accounts/authorize'});await new Promise(r=>setImmediate(r));assert.equal(w.document.getElementById('settings').textContent,'')}finally{dom.window.close()}
 });

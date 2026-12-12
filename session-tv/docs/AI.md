@@ -55,7 +55,7 @@ The companion supports OpenAI’s official locally hosted app sign-in flow. Chat
 
 1. Sign in to your private SessionTV workspace.
 2. Open Settings → Preferences → AI Connections.
-3. Under ChatGPT, click **Continue with ChatGPT** and approve SessionTV in the OpenAI browser window.
+3. Under ChatGPT, click **Continue with ChatGPT**, then **Open ChatGPT sign-in** when the link appears. Approve SessionTV in the OpenAI tab.
 4. In [ChatGPT Settings → Usage](https://chatgpt.com/settings/usage), leave the option to use credits after your plan limit **off** for SessionTV. Requests consume your existing shared plan allowance; this does not add a separate allowance.
 5. Return to SessionTV, check the connection, then open ChatGPT chat. Select a model available to your signed-in account.
 
