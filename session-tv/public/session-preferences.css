@@ -7,7 +7,11 @@ body[data-screen-static="off"] .crt-fx{background:var(--crt-vignette)!important}
 .cloud-setup-step h5{margin:0 0 4px;font:inherit;font-weight:700}
 .cloud-setup-step p{margin:0;color:var(--muted)}
 /* The tube is black and white by default (styles.css); Color removes the grayscale filter. */
-body[data-screen-color="color"] .crt{filter:none}
+body[data-screen-color="color"] .crt,
+body.tv:not(.tv-home-active) .crt{filter:none}
+body.tv:not(.tv-home-active) .crt-fx,
+body.tv:not(.tv-home-active) #tv-noise,
+body.tv:not(.tv-home-active) #tv-amb{display:none!important}
 
 /* ---------- Preferences popup: a channel list of tabs beside the selected panel ---------- */
 #preferences{--dlg-w:820px;padding:0}
@@ -70,3 +74,22 @@ body[data-screen-color="color"] .crt{filter:none}
 #local-setup .login-or{display:flex;align-items:center;gap:12px;margin:0 0 14px;font:400 16px/1 var(--f-osd,ui-monospace,monospace);letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
 #local-setup .login-or::before,#local-setup .login-or::after{content:"";flex:1;border-top:1px solid var(--line)}
 #local-setup #workspace-signout{margin-top:14px}
+
+#today{--dlg-w:740px;padding:0}
+#today[open]{max-height:calc(var(--crt-h,82vh) - 30px)}
+.today-inner{display:flex;flex-direction:column;max-height:inherit}
+.today-head{display:flex;align-items:center;justify-content:space-between;padding:12px 18px;border-bottom:1px solid var(--line)}
+.today-head h2{margin:0}
+.today-body{padding:0 18px 18px;overflow:auto}
+.today-body section+section{border-top:1px solid var(--line)}
+.today-body h3{margin:16px 0 8px}
+.today-body ul{list-style:none;padding:0;margin:0 0 12px;display:grid;gap:8px}
+.today-body li{padding:8px 0;border-bottom:1px solid var(--line)}
+.today-body p{margin:4px 0;font-size:.875rem;color:var(--muted)}
+
+#project-cloud textarea{width:100%;min-height:6em;resize:vertical;margin:6px 0 10px}
+#project-cloud form{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:14px}
+#project-cloud form input{flex:1;min-width:160px}
+
+.study-modes{display:flex;gap:6px}
+.study-modes [aria-pressed="true"]{background:var(--pill-bg,var(--line));border-color:currentColor}

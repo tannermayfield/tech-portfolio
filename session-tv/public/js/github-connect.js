@@ -53,7 +53,7 @@
   const name=project.value,selected=repositories.find(item=>String(item.id)===repo.value),button=picker.querySelector('button');
   if(!user()||!selected||!SessionProjectChats.names().includes(name)||button.disabled)return;
   button.disabled=true;
-  try{if(await projSave(name,{githubRepository:selected})){status(name+' is linked to '+selected.name+'. Cloud Work is unavailable.');picker.hidden=true}}
+  try{if(await projSave(name,{githubRepository:selected})){status(name+' is linked to '+selected.name+'. Open Codex Cloud from the project backlog.');picker.hidden=true}}
   finally{button.disabled=false}
  };
  new MutationObserver(()=>{if(!panel.hidden)void check()}).observe(panel,{attributes:true,attributeFilter:['hidden']});

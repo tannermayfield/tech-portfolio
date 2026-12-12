@@ -595,3 +595,24 @@ test('Projects menu groups Airlines Pipeline under Evidence Work and offers Clie
   assert.match(w.eval("projModeSeg({course:'Weekend Studio'})"),/data-pmode="work"/);
  }finally{dom.window.close();}
 });
+
+test('Today prioritizes classwork and opens the chosen assignment',async()=>{
+ const {dom,w,errors}=await boot();
+ try{
+  await w.eval("db.collection('tasks').add({track:'class',title:'Old assignment',course:'IS 404',due:'2020-01-01',status:'todo'})");
+  await w.eval("db.collection('tasks').add({track:'class',title:'Later assignment',course:'IS 404',due:'2099-01-01',status:'todo'})");
+  await until(()=>w.eval('tasks.length===2'));
+  w.openGuide();
+  w.document.getElementById('today-open').click();
+  const screen=w.document.getElementById('today');
+  assert.equal(screen.open,true,errors.join('\n'));
+  assert.deepEqual([...screen.querySelectorAll('h3')].map(heading=>heading.textContent),['Class assignments','Skills to practice','Apply skills in projects']);
+  assert.match(screen.textContent,/Old assignment/);
+  assert.doesNotMatch(screen.textContent,/Later assignment/);
+  [...screen.querySelectorAll('button')].find(button=>button.textContent==='Old assignment').click();
+  await until(()=>w.document.getElementById('focus').textContent.includes('Old assignment'));
+  assert.equal(screen.open,false);
+  assert.equal(w.document.body.classList.contains('tv-home-active'),false);
+  assert.deepEqual(errors,[]);
+ }finally{dom.window.close();}
+});

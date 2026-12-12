@@ -105,7 +105,7 @@ function selectTask(id){tune(id)}
 
 /* ---------- static between channels ---------- */
 function staticBurst(){
-  if(reduce())return Promise.resolve();
+  if(reduce()||!document.body.classList.contains('tv-home-active'))return Promise.resolve();
   const crt=$('crt'),cv=$('tv-static'),x=cv.getContext('2d');cv.width=160;cv.height=100;
   crt.classList.add('tuning');const t0=performance.now();
   return new Promise(res=>{const f=ts=>{const img=x.createImageData(160,100);for(let i=0;i<img.data.length;i+=4){const v=Math.random()*255|0;img.data[i]=img.data[i+1]=img.data[i+2]=v;img.data[i+3]=255}
@@ -115,7 +115,7 @@ function staticBurst(){
 /* ---------- cutscene ---------- */
 function canvasFit(cv,scale=1){const r=cv.getBoundingClientRect(),dpr=Math.min(1.5,window.devicePixelRatio||1,Math.sqrt(1280*720/Math.max(1,r.width*r.height)))*scale;const w=Math.max(1,Math.round(r.width*dpr)),h=Math.max(1,Math.round(r.height*dpr));if(cv.width!==w||cv.height!==h){cv.width=w;cv.height=h}return {W:w,H:h}}
 function playCut(th,ch){
-  stopCut();if(!TV.cutLen||reduce())return;
+  stopCut();if(!TV.cutLen||reduce()||!document.body.classList.contains('tv-home-active'))return;
   const crt=$('crt'),cv=$('tv-cut'),x=cv.getContext('2d');
   $('cut-ch').textContent=`Now showing · CH ${ch}`;$('cut-name').textContent=th.name;
   crt.classList.add('cut');const {W,H}=canvasFit(cv);const S=th.init?th.init(W,H):{};
@@ -134,7 +134,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&TV.cut)stopCut()});
 const AMB={raf:0,last:0};
 function ambLoop(ts){
   AMB.raf=requestAnimationFrame(ambLoop);
-  if(document.hidden||TV.cut||ts-AMB.last<66)return;AMB.last=ts;
+  if(document.hidden||!document.body.classList.contains('tv-home-active')||TV.cut||ts-AMB.last<66)return;AMB.last=ts;
   const cv=$('tv-amb'),{W,H}=canvasFit(cv,.35),x=cv.getContext('2d'),th=activeTheme(),p=th.pal,t=ts/1000;
   const dark=document.body.dataset.scheme==='dark';
   const g=x.createLinearGradient(0,0,0,H);g.addColorStop(0,p[0]);g.addColorStop(1,p[1]);x.fillStyle=g;x.fillRect(0,0,W,H);
@@ -227,7 +227,7 @@ function renderOSD(){
   const fill=()=>{const d=img.data;for(let i=0;i<d.length;i+=4){const v=Math.random()*255|0;d[i]=d[i+1]=d[i+2]=v;d[i+3]=255}nx.putImageData(img,0,0)};
   function frame(ts){
     requestAnimationFrame(frame);
-    if(document.hidden||document.body.dataset.screenStatic==='off'||ts-last<41)return;const dt=Math.min(.1,(ts-last)/1000);last=ts;
+    if(document.hidden||!document.body.classList.contains('tv-home-active')||document.body.dataset.screenStatic==='off'||ts-last<41)return;const dt=Math.min(.1,(ts-last)/1000);last=ts;
     const {W,H}=canvasFit(cv,.6);x.clearRect(0,0,W,H);
     if(reduce())return;
     const busy=crt.classList.contains('cut');

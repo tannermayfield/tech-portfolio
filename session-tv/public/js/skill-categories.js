@@ -42,7 +42,7 @@
   const id=skillChannelId(category,skill),tools=toolsOf(category,skill),own=recall('sb.skillChannels')[id]||{};
   const level=own.level||Math.max(0,...tools.map(skillLevel))||1;
   return {id,track:level>=3?'practice':'develop',title:skill,course:skill,cat:category,status:'todo',level,skillChannel:true,
-   lastPracticed:latest([own.lastPracticed,...tools.map(tool=>tool.lastPracticed)]),reps:own.reps||0,toolIds:tools.map(tool=>tool.id),tools:tools.map(tool=>tool.title)};
+   lastStudied:own.lastStudied||null,lastPracticed:latest([own.lastPracticed,...tools.map(tool=>tool.lastPracticed)]),reps:own.reps||0,toolIds:tools.map(tool=>tool.id),tools:tools.map(tool=>tool.title)};
  }
  const channels=category=>skillsIn(category,liveTools()).map(skill=>build(category,skill));
  function find(id){
@@ -177,5 +177,5 @@
   list.querySelectorAll('[data-edit-skill]').forEach(button=>{button.disabled=readOnly();button.onclick=()=>openEdit(button.dataset.editSkill)});
  });
  addEventListener('sessiontv:auth',()=>{selected='';editing=null;attempted.clear();dialog.close();editor.close();hydrate()});hydrate();
- globalThis.SessionSkills={hydrate,skillsIn,count,addSkill,channel,channels,practice,setEditor,rename,remove,migratePython,openEdit,setLevel:(id,level)=>update(id,{level}),selected:()=>TV.dbView==='skills'?selected:'',categories:()=>{hydrate();return Object.keys(SKILL_TAGS)}};
+ globalThis.SessionSkills={hydrate,skillsIn,count,addSkill,channel,channels,practice,study:id=>{if(channel(id))update(id,{lastStudied:new Date().toISOString()});},setEditor,rename,remove,migratePython,openEdit,setLevel:(id,level)=>update(id,{level}),selected:()=>TV.dbView==='skills'?selected:'',categories:()=>{hydrate();return Object.keys(SKILL_TAGS)}};
 })();

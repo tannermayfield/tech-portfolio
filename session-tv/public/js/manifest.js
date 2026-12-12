@@ -34,6 +34,8 @@ globalThis.SessionTVManifest=Object.freeze([
  'coach-profile.js',
  'study-chats.js',
  'home.js',
+ 'today.js',
+ 'project-cloud.js',
  'session-preferences.js',
  'github-connect.js',
  'chatgpt.js',
