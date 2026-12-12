@@ -380,7 +380,7 @@ def add_shell():
     box("WallRight", x1, y0, 0, x1 + t, y1, h, wall, "Walls")
     left = box("WallLeft", x0 - t, y0, 0, x0, y1, h, wall, "Walls")
     def window(tag, w, wall_ob, at):
-        """Frame, mullions and a sill round an opening; at(a, z, d) maps along-wall, up, outward."""
+        """Frame, a middle divider and a sill round an opening; at(a, z, d) maps along-wall, up, outward."""
         def bar(name, a0, a1, z0, z1, d0, d1):
             p, q = at(a0, z0, d0), at(a1, z1, d1)
             box(name, *[min(u, v) for u, v in zip(p, q)], *[max(u, v) for u, v in zip(p, q)], frame)
@@ -389,7 +389,7 @@ def add_shell():
         f = 0.06
         bar(f"Win{tag}Top", w["a0"], w["a1"], w["z1"] - f, w["z1"], -0.015, t); bar(f"Win{tag}Bottom", w["a0"], w["a1"], w["z0"], w["z0"] + f, -0.015, t)
         bar(f"Win{tag}A", w["a0"], w["a0"] + f, w["z0"] + f, w["z1"] - f, -0.015, t); bar(f"Win{tag}B", w["a1"] - f, w["a1"], w["z0"] + f, w["z1"] - f, -0.015, t)
-        mid = (w["a0"] + w["a1"]) / 2
+        mid = (w["a0"] + w["a1"]) / 2                                  # one upright divider; the glass is drawn live (glass.js)
         bar(f"Win{tag}Mullion", mid - 0.022, mid + 0.022, w["z0"] + f, w["z1"] - f, 0.03, 0.08)
         bar(f"Win{tag}Sill", w["a0"] - 0.07, w["a1"] + 0.07, w["z0"] - 0.035, w["z0"], -0.10, 0.02)
     window("Left", LEFT_WINDOW, left, lambda a, z, d: (x0 - d, a, z))

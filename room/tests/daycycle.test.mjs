@@ -112,3 +112,14 @@ test('the wall clock reads the device', () => {
   near(localHour(new Date(2026, 5, 1, 15, 30, 0)), 15.5);
   near(localHour(new Date(2026, 5, 1, 0, 0, 36)), 0.01);
 });
+
+test('birds sing in the morning, loudest when it is held there, and are quiet by night', async () => {
+  const {birdLevel, HELD} = await import('../src/daycycle.js');
+  assert.equal(birdLevel(HELD.morning), 1);
+  assert.equal(birdLevel(HELD.night), 0);
+  assert.equal(birdLevel(3), 0);
+  assert.ok(birdLevel(5.5) > 0 && birdLevel(5.5) < 1, 'the dawn chorus starts before the sun is up');
+  assert.ok(birdLevel(8.5) > 0 && birdLevel(8.5) < birdLevel(7));
+  assert.ok(birdLevel(HELD.afternoon) < 0.2, 'a bird now and then in the afternoon at most');
+  for (let h = 0; h < 24; h += 0.25) assert.ok(birdLevel(h) >= 0 && birdLevel(h) <= 1);
+});

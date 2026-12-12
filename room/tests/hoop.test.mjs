@@ -51,3 +51,33 @@ test('a swipe is read from its own events, so a laggy page still shoots', () => 
   assert.equal(trailShot([[600, 500, 0], [900, 505, 100]], [900, 505, 110], screen), null);
   assert.equal(trailShot([[720, 300, 0], [720, 600, 100]], [720, 600, 110], screen), null);
 });
+
+test('the margin is real: a tenth too hard or too soft from across the room rims out', () => {
+  for (const spot of SPOTS.filter(s => s.id !== 'free-throw')) {
+    const from = releasePoint(spot);
+    assert.ok(play(from, shotFrom(from, {power: 0.95})) && play(from, shotFrom(from, {power: 1.05})), `${spot.id}: a fair swipe either side of perfect should drop`);
+    assert.equal(play(from, shotFrom(from, {power: 0.86})), false, `${spot.id}: 14% short scored`);
+    assert.equal(play(from, shotFrom(from, {power: 1.12})), false, `${spot.id}: 12% long scored`);
+    assert.equal(play(from, shotFrom(from, {aim: 0.12})), false, `${spot.id}: a shot pulled right scored`);
+  }
+});
+
+test('a swipe counts how far as well as how fast, and leans with its sideways part', () => {
+  const screen = {width: 1440, height: 900};
+  const same = swipeShot({dx: 0, dy: -300, ms: 160, ...screen}), further = swipeShot({dx: 0, dy: -450, ms: 240, ...screen});    // the same speed, further
+  assert.ok(further.power > same.power + 0.1, 'a longer swipe at the same speed throws harder');
+  const shortQuick = swipeShot({dx: 0, dy: -150, ms: 80, ...screen});
+  assert.ok(shortQuick.power < same.power - 0.1, 'a short jab at the same speed is weaker');
+  assert.ok(swipeShot({dx: 60, dy: -300, ms: 160, ...screen}).aim > 0.06, 'a fifth of the swipe sideways is enough to miss');
+});
+
+test('the ball drops through the net slowed, not stopped, and spins back', () => {
+  const from = releasePoint(SPOTS[0]), ball = launch(from, idealShot(from));
+  assert.ok(ball.spin > 0, 'it leaves with backspin');
+  let through = null;
+  for (let i = 0; i < 4000 && !settled(ball); i++) { step(ball, 1 / 240); if (ball.made && !through) through = len3(ball.v); }
+  assert.ok(ball.made);
+  assert.ok(through > 0.5, 'still moving as it goes through');
+  assert.ok(ball.p[2] < RIM.z - 0.4, 'it falls out of the bottom of the net');
+});
+const len3 = v => Math.hypot(...v);

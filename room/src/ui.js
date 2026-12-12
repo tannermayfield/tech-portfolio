@@ -7,7 +7,7 @@ import {getObject} from './objects.js';
 import {ROOM_FOV} from './scene.js';
 import {command, connect} from './stv.js';
 import {blockZoom} from './nozoom.js';
-import {SPIN_PER_PX, spinFriction, zoomPose} from './zoom.js';
+import {SPIN_PER_PX, TILT_LIMITS, TILT_PER_PX, spinFriction, tiltPose, zoomPose} from './zoom.js';
 
 export const HANDOFF_FOV = 30;
 const TV_HALF_WIDTH = 0.68;                 // cabinet half-width plus a margin, metres
@@ -111,13 +111,17 @@ export function createFlow({room, dispatch, getState, onState, controls = null, 
   const poseFor = object => object.open?.type === 'app' ? focusPose(room.anchorOf(object.id), viewport())
     : object.open?.type === 'game' ? game.pose() : zoomPose(object.view, viewport());
 
-  // The globe, in its close-up: a sideways scroll, a drag or the arrow keys turn it, and it coasts to a stop.
-  let spin = null;
+  // The globe, in its close-up: a sideways scroll, a drag or the arrow keys turn it, and it coasts to a stop. Up and down
+  // (a scroll, a drag, the up and down keys) tilt the view a little, slowly, to see the countries near the poles.
+  let spin = null, spinTilt = () => 0;
   async function startSpin() {
     const stage = $('stage'), started = visit;
     await room.globe.setLive(room.globe.live());
     if (visit !== started) return;
-    let velocity = 0, last = performance.now(), live = room.globe.live(), drag = null, goal = null;
+    let velocity = 0, last = performance.now(), live = room.globe.live(), drag = null, goal = null, tilt = 0, tiltGoal = 0;
+    const object = getObject(getState().focusId);
+    const clampTilt = a => Math.min(TILT_LIMITS[1], Math.max(TILT_LIMITS[0], a));
+    spinTilt = () => tilt;
     const turn = by => room.globe.spin(room.globe.angle() + by);
     const tick = now => {
       const dt = Math.min(now - last, 50); last = now;
@@ -126,14 +130,20 @@ export function createFlow({room, dispatch, getState, onState, controls = null, 
         const left = goal - room.globe.angle(), by = left * (1 - Math.exp(-dt / 260));
         if (Math.abs(left) < 1e-3) { room.globe.spin(goal); goal = null; } else turn(by);
       } else if (!drag && Math.abs(velocity) > 2e-5) { turn(velocity * dt); velocity = spinFriction(velocity, dt); }
+      if (Math.abs(tiltGoal - tilt) > 1e-4 && !flight) {                       // the tilt eases after the wheel or the drag
+        tilt += (tiltGoal - tilt) * (1 - Math.exp(-dt / 220));
+        const pose = tiltPose(poseFor(object), tilt); room.setPose(pose, pose.fov);
+      }
       spin.raf = requestAnimationFrame(tick);
     };
     const ready = () => live >= 1;
     const wheel = event => {
-      const d = Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.shiftKey ? event.deltaY : 0;
+      const sideways = Math.abs(event.deltaX) > Math.abs(event.deltaY) || event.shiftKey;
+      const d = Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY;
       if (!d) return;
       event.preventDefault();
       if (!ready()) return;
+      if (!sideways) { tiltGoal = clampTilt(tiltGoal - Math.sign(d) * Math.min(Math.abs(d), 120) * TILT_PER_PX); return; }   // up the page: the north
       goal = null; turn(-d * SPIN_PER_PX); velocity = (-d * SPIN_PER_PX) / 220;          // radians a millisecond, coasting on
     };
     // a drag spins it; a click (hardly any movement) chooses the country under the pointer
@@ -143,7 +153,9 @@ export function createFlow({room, dispatch, getState, onState, controls = null, 
       if (Math.hypot(event.clientX - drag.x0, event.clientY - drag.y0) < 5 && !drag.moved) return;
       drag.moved = true; goal = null; learn?.hover(null);
       const now = performance.now(), by = (event.clientX - drag.x) * SPIN_PER_PX;
-      turn(by); velocity = by / Math.max(8, now - drag.t); drag = {...drag, x: event.clientX, t: now};
+      turn(by); velocity = by / Math.max(8, now - drag.t);
+      tiltGoal = clampTilt(tiltGoal + (event.clientY - drag.y) * TILT_PER_PX);          // pulled down, the north comes into view
+      drag = {...drag, x: event.clientX, y: event.clientY, t: now};
     };
     const up = event => {
       if (drag && !drag.moved) { velocity = 0; learn?.tap(event.clientX, event.clientY); }
@@ -152,8 +164,9 @@ export function createFlow({room, dispatch, getState, onState, controls = null, 
     };
     const leave = () => learn?.hover(null);
     const key = event => {
-      const dir = {ArrowLeft: -1, ArrowRight: 1}[event.key];
+      const dir = {ArrowLeft: -1, ArrowRight: 1}[event.key], lean = {ArrowUp: 1, ArrowDown: -1}[event.key];
       if (dir && ready()) { event.preventDefault(); goal = null; velocity = dir * 0.004; }
+      if (lean && ready()) { event.preventDefault(); tiltGoal = clampTilt(tiltGoal + lean * 0.12); }
     };
     stage.addEventListener('wheel', wheel, {passive: false});
     stage.addEventListener('pointerdown', down); stage.addEventListener('pointermove', move); stage.addEventListener('pointerup', up); stage.addEventListener('pointerleave', leave);
@@ -165,10 +178,11 @@ export function createFlow({room, dispatch, getState, onState, controls = null, 
       stage.removeEventListener('pointerleave', leave);
       removeEventListener('keydown', key);
       learn?.stop();
+      spinTilt = () => 0;
     }};
   }
 
-  const HINTS = {spin: 'Drag or scroll sideways to spin it · click a country to choose it'};
+  const HINTS = {spin: 'Drag or scroll to spin and tilt it · click a country to choose it'};
   function showZoom(object) {
     zoomBar.hidden = false;
     const hint = object.open.spin ? HINTS.spin : '';
@@ -302,7 +316,7 @@ export function createFlow({room, dispatch, getState, onState, controls = null, 
   addEventListener('resize', () => {
     const state = getState();
     if ((state.mode === 'focused' || state.mode === 'app') && !flight) {
-      const pose = poseFor(getObject(state.focusId));
+      const pose = tiltPose(poseFor(getObject(state.focusId)), spinTilt());
       room.setPose(pose, pose.fov);
     }
   });

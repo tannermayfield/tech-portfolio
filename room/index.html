@@ -21,6 +21,8 @@
 <nav id="sound" aria-label="Sound">
   <span class="bar-title" id="music-title">Music:</span>
   <button type="button" id="music" aria-labelledby="music-title" aria-pressed="false" title="Turn the music on"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 18V5.5l10-2V16"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="16.5" cy="16" r="2.5"/></svg></button>
+  <span class="bar-title" id="waves-title">Waves:</span>
+  <button type="button" id="waves" aria-labelledby="waves-title" aria-pressed="true" title="Turn the waves off"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 9.5c1.6 0 2.4-1.5 4-1.5s2.4 1.5 4 1.5 2.4-1.5 4-1.5 2.4 1.5 4 1.5 2.4-1.5 3-1.5"/><path d="M2.5 15c1.6 0 2.4-1.5 4-1.5s2.4 1.5 4 1.5 2.4-1.5 4-1.5 2.4 1.5 4 1.5 2.4-1.5 3-1.5"/></svg></button>
 </nav>
 <main id="stage" aria-label="Tanner Mayfield's room"></main>
 <div id="label" role="status" aria-live="polite" hidden></div>
@@ -56,6 +58,11 @@
     <button id="learn-toggle" type="button" tabindex="-1" aria-label="Show every language"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></button>
     <ul id="learn-list" role="listbox" aria-label="Languages and countries" hidden></ul>
   </div>
+</section>
+<!-- more than one to choose from (a country's languages, or a language's kinds): learn.js fills it -->
+<section id="learn-kinds" aria-labelledby="learn-kinds-title" hidden>
+  <h3 id="learn-kinds-title"></h3>
+  <ul id="learn-kinds-list" role="listbox" aria-labelledby="learn-kinds-title"></ul>
 </section>
 <p id="learn-tip" aria-hidden="true" hidden></p>
 <button id="learn-start" type="button" hidden><span>Start learning</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
