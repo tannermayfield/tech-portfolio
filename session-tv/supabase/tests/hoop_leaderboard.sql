@@ -66,4 +66,35 @@ do $$begin
   perform set_config('request.headers', '{"cf-connecting-ip":"2001:db8:1:2::1"}', true);
   if public.submit_hoop_score('timed', 'NXT', 3) is null then raise exception 'The next /64 was stopped too'; end if;
 end $$;
+-- IPv6's second tier: forty a minute from one /48, however many /64s they hop between; another /48 is untouched
+do $$begin
+  for net in 3..4 loop
+    for a in 1..4 loop
+      perform set_config('request.headers', json_build_object('cf-connecting-ip', '2001:db8:5:' || net || '::' || a)::text, true);
+      for n in 1..5 loop perform public.submit_hoop_score('moving', 'WID', n); end loop;
+    end loop;
+  end loop;
+  perform set_config('request.headers', '{"cf-connecting-ip":"2001:db8:5:5::1"}', true);       -- 2001:db8:5::/48 has now sent 40
+  begin perform public.submit_hoop_score('moving', 'HOP', 3); raise exception 'Hopping /64s within a /48 got round the limit'; exception when raise_exception then if sqlerrm <> 'Too many scores just now' then raise; end if; end;
+  perform set_config('request.headers', '{"cf-connecting-ip":"2001:db8:6::1"}', true);
+  if public.submit_hoop_score('moving', 'NXT', 3) is null then raise exception 'Another /48 was stopped too'; end if;
+end $$;
+-- the table keeps each board's top 50 and the last minute, nothing more
+reset role;
+insert into private.hoop_scores (mode, initials, value, source, network, wide, created_at)
+  select 'world', 'OLD', 10000 + n * 100, 'old-' || n, 'old-' || n, 'old-' || n, now() - interval '2 hours' from generate_series(1, 80) n;
+set local role anon;
+select set_config('request.headers', '{"cf-connecting-ip":"198.51.100.200"}', true);
+do $$begin
+  if public.submit_hoop_score('world', 'KEP', 12050) <> 21 then raise exception 'Rank wrong among the kept scores'; end if;
+end $$;
+reset role;
+do $$declare old_kept bigint; worst integer;
+begin
+  select count(*), max(value) into old_kept, worst from private.hoop_scores where mode = 'world' and initials = 'OLD';
+  if old_kept > 50 then raise exception 'Old scores beyond the top 50 were kept: %', old_kept; end if;
+  if worst > 15000 then raise exception 'A worse old score was kept over a better one: %', worst; end if;
+  if (select count(*) from private.hoop_scores where mode = 'world' and created_at > now() - interval '1 minute') < 20 then raise exception 'The last minute was pruned'; end if;
+end $$;
+set local role anon;
 rollback;
