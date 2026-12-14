@@ -727,14 +727,12 @@ def bake_all(out_dir, samples=256, room_size=4096, tv_size=4096, reuse=()):
             import numpy as np
             if not load or name + "_src" in np.load(os.path.join(out_dir, image_name + "_uv.npz")).files: objs = _merged(objs, name)
         _layout(objs, image_name, out_dir, load=load)
-        # The furnishings' night bakes are made at full size and stored at half: baked straight at half size, a bevel
-        # or a thin edge narrower than a texel was never drawn, and its texels took the colour of whatever island's
-        # margin reached them first (the monitors' code lines: blue and pink along desk legs and frames at night).
-        full = name.startswith("DecorBaked")
-        for which, suffix, px in (("Day", "", size), ("Night", "_night", size if full else size // 2)):
+        # Night bakes are as large as the day's, and get twice the samples: lamplight is soft gradients from small
+        # sources, which is where half a bake's texels or its noise show first. (Smaller ones once saved download.)
+        for which, suffix in (("Day", ""), ("Night", "_night")):
             use_lights(which); n = image_name + suffix
-            sc().cycles.samples = samples * 4 if name in ("TVBaked", "WallsBaked", "TrimBaked") else samples
-            imgs.append(_reuse(n, out_dir) if n in reuse else _bake_group(objs, n, out_dir, px, margin=MARGIN, shrink=full and which == "Night"))
+            sc().cycles.samples = (samples * 4 if name in ("TVBaked", "WallsBaked", "TrimBaked") else samples) * (2 if which == "Night" else 1)
+            imgs.append(_reuse(n, out_dir) if n in reuse else _bake_group(objs, n, out_dir, size, margin=MARGIN))
             print("BAKED", n, len(objs), "objects", flush=True)
         baked.append((objs, name, imgs, extras))
     use_lights("Day")

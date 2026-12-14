@@ -69,14 +69,31 @@ test('the knob is no longer part of the cabinet bake', () => {
   assert.equal(stray.length, 0, `${stray.length} knob vertices still in TVBaked`);
 });
 
-test('baked textures are KTX2, except the smooth walls and the prints', () => {
-  assert.ok(room.textures.length >= 2, 'expected the room and TV bakes');
-  for (const texture of room.textures) assert.equal(texture.mime, /^(walls|art)_bake/.test(texture.name) ? 'image/webp' : 'image/ktx2', texture.name);
+// Graphics come first: every bake is UASTC (no blocks on soft gradients, crisp print), and the lamplight bakes are as
+// large as the daylight ones. Download size is allowed to grow for that; memory on the graphics card is not.
+const baked = room.textures.filter(t => /_bake(_night)?$/.test(t.name) && !t.name.startsWith('globe_'));
+
+test('every bake is UASTC', () => {
+  assert.ok(baked.length >= 16, `only ${baked.length} bakes`);
+  for (const texture of baked) assert.equal(texture.encoding, 'UASTC', texture.name);
 });
 
-test('first view fits the budget', () => {
+test('night bakes are as sharp as day bakes', () => {
+  for (const day of baked.filter(t => !t.name.endsWith('_night'))) {
+    const night = baked.find(t => t.name === day.name + '_night');
+    assert.ok(night, `${day.name} has no night bake`);
+    assert.deepEqual([night.width, night.height], [day.width, day.height], `${night.name} is smaller than ${day.name}`);
+  }
+});
+
+test('textures stay within what any recent computer holds without slowing (UASTC: a byte a texel, a third more for mipmaps)', () => {
+  const gpu = room.textures.reduce((sum, t) => sum + (t.width ? t.width * t.height * 4 / 3 : 0), 0);
+  assert.ok(gpu <= 260 * 1024 * 1024, `textures need ${(gpu / 1048576).toFixed(0)} MB on the graphics card`);
+});
+
+test('the download stays sane', () => {
   const total = readdirSync(assets).reduce((sum, name) => sum + statSync(new URL(name, assets)).size, 0);
-  assert.ok(total <= 10 * 1024 * 1024, `assets are ${(total / 1048576).toFixed(1)} MB`);
+  assert.ok(total <= 120 * 1024 * 1024, `assets are ${(total / 1048576).toFixed(1)} MB`);
 });
 
 test('the furnished room: baked groups with both lightings, and the clock hands on their pivot', () => {

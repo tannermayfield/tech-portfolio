@@ -6,6 +6,15 @@ import {ALL_EXTENSIONS} from '@gltf-transform/extensions';
 import draco3d from 'draco3dgltf';
 import {fileURLToPath} from 'node:url';
 
+// a KTX2 texture's size and its Basis encoding, read from the file's header and data format descriptor
+const MODELS = {163: 'ETC1S', 166: 'UASTC'};
+function ktx2(texture) {
+  const image = texture.getImage();
+  if (texture.getMimeType() !== 'image/ktx2' || !image) return {};
+  const view = new DataView(image.buffer, image.byteOffset, image.byteLength), dfd = view.getUint32(48, true);
+  return {width: view.getUint32(20, true), height: view.getUint32(24, true), levels: Math.max(1, view.getUint32(40, true)), encoding: MODELS[view.getUint8(dfd + 12)] ?? 'other'};
+}
+
 export async function readRoom(path) {
   const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({'draco3d.decoder': await draco3d.createDecoderModule()});
   const doc = await io.read(path);
@@ -30,7 +39,7 @@ export async function readRoom(path) {
       }
       return out;
     },
-    textures: root.listTextures().map(texture => ({name: texture.getName(), mime: texture.getMimeType(), size: texture.getImage()?.byteLength ?? 0})),
+    textures: root.listTextures().map(texture => ({name: texture.getName(), mime: texture.getMimeType(), size: texture.getImage()?.byteLength ?? 0, ...ktx2(texture)})),
   };
 }
 
