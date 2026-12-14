@@ -122,6 +122,16 @@ test('SQL executes on the airline sample data and editor drafts persist',async()
   await w.wsRun();
   assert.match(w.document.getElementById('ws-out').textContent,/flight_count/);
   assert.match(w.document.getElementById('ws-out').textContent,/240/);
+  let sharedQuery;
+  w.SessionTV.hooks.wrap('coach:send',(_next,text)=>{sharedQuery=text});
+  w.document.getElementById('coach-input').value='Why are there this many flights?';
+  w.document.getElementById('ws-send').click();
+  assert.match(sharedQuery,/flight_count\n240/);
+  assert.match(sharedQuery,/Why are there this many flights\?/);
+  w.eval("WS.ed.set('SELECT 1;')");
+  w.document.getElementById('ws-send').click();
+  assert.doesNotMatch(sharedQuery,/flight_count\n240/);
+  w.eval("WS.ed.set('SELECT COUNT(*) AS flight_count FROM flights;');wsSave()");
   assert.match(w.localStorage.getItem('sb.ws.'+id+'.sql'),/COUNT/); // drafts are kept per skill and editor kind
   w.document.getElementById('ws-tables').click();
   assert.ok(w.document.querySelector('#ws-out svg.erd'));
@@ -140,7 +150,7 @@ test('public preview keeps sign-in usable and blocks record editing in the DOM',
 test('appearance preferences persist without changing workspace data',async()=>{const {dom,w,errors}=await boot();try{assert.equal(w.document.getElementById('workspace-banner'),null);w.document.getElementById('btn-set').click();const titles=[...w.document.querySelectorAll('#set-body .set-card>h3')].map(x=>x.textContent);assert.deepEqual(titles.slice(0,4),['Account','Preferences','Exit SessionTV','Connections']);assert.equal(titles.includes('Appearance'),false);assert.equal(w.document.getElementById('session-preferences-open'),null);assert.ok(w.document.getElementById('session-connection-summary'));assert.equal(w.document.getElementById('session-exit').href,'https://tannermayfield.dev/#projects');
  assert.equal(w.document.body.dataset.screenStatic,'on');assert.equal(w.document.body.dataset.screenColor,'bw');
  w.document.getElementById('preferences-open').click();assert.equal(w.document.getElementById('preferences').open,true);assert.equal(w.document.getElementById('pref-tab-appearance').getAttribute('aria-selected'),'true');
- for(const key of ['sections','voices','music','canvas','ai'])assert.equal(w.document.getElementById('pref-tab-'+key).hidden,true,key+' needs a private workspace');
+ for(const key of ['sections','voices','music','ai'])assert.equal(w.document.getElementById('pref-tab-'+key).hidden,true,key+' needs a private workspace');
  w.document.querySelector('[data-pref="scheme"][data-value="dark"]').click();w.document.querySelector('[data-pref="screenStatic"][data-value="off"]').click();w.document.querySelector('[data-pref="cut"][data-value="0"]').click();
  assert.equal(w.document.body.dataset.scheme,'dark');assert.equal(w.document.body.dataset.screenStatic,'off');assert.equal(w.document.body.dataset.screenColor,'bw','static and color are independent');assert.equal(w.eval('TV.cutLen'),0);
  w.document.querySelector('[data-pref="screenColor"][data-value="color"]').click();assert.equal(w.document.body.dataset.screenColor,'color');assert.equal(w.document.querySelector('[data-pref="screenColor"][data-value="color"]').getAttribute('aria-pressed'),'true');
@@ -162,19 +172,22 @@ test('Preferences is one tabbed popup with arrow-key tabs, private tabs and a co
   w.document.getElementById('btn-set').click();w.document.getElementById('preferences-open').click();
   const dialog=w.document.getElementById('preferences'),list=dialog.querySelector('[role=tablist]'),tabs=[...list.querySelectorAll('[role=tab]')];
   assert.equal(dialog.open,true);assert.equal(dialog.getAttribute('aria-labelledby'),'preferences-heading');assert.equal(list.getAttribute('aria-orientation'),'vertical');
-  assert.deepEqual(tabs.map(tab=>tab.textContent),['Appearance','Sections','Voices','Apple Music','Canvas','AI Connections','Coach']);
+  assert.deepEqual(tabs.map(tab=>tab.textContent),['Appearance','Sections','Voices','Apple Music','Connections','Coach']);
   for(const tab of tabs){const panel=w.document.getElementById(tab.getAttribute('aria-controls'));assert.equal(panel.getAttribute('role'),'tabpanel');assert.equal(panel.getAttribute('aria-labelledby'),tab.id)}
-  assert.deepEqual(tabs.map(tab=>tab.tabIndex),[0,-1,-1,-1,-1,-1,-1]);
+  assert.deepEqual(tabs.map(tab=>tab.tabIndex),[0,-1,-1,-1,-1,-1]);
   const key=(tab,name)=>tab.dispatchEvent(new w.KeyboardEvent('keydown',{key:name,bubbles:true,cancelable:true}));
   key(tabs[0],'ArrowDown');assert.equal(tabs[1].getAttribute('aria-selected'),'true');assert.equal(w.document.activeElement,tabs[1]);assert.equal(w.document.getElementById('pref-panel-sections').hidden,false);assert.equal(w.document.getElementById('pref-panel-appearance').hidden,true);
-  key(tabs[1],'End');assert.equal(tabs[6].getAttribute('aria-selected'),'true');
+  key(tabs[1],'End');assert.equal(tabs[5].getAttribute('aria-selected'),'true');
   assert.ok(w.document.getElementById('pref-panel-coach').querySelector('form'),'the Coach tab shows the coach profile form');
-  key(tabs[6],'ArrowDown');assert.equal(tabs[0].getAttribute('aria-selected'),'true','arrows wrap around');
-  key(tabs[0],'ArrowUp');assert.equal(tabs[6].getAttribute('aria-selected'),'true');
-  w.SessionCoachProfile={render(panel){panel.textContent='Coach profile ready'}};key(tabs[6],'Home');tabs[6].click();
+  key(tabs[5],'ArrowDown');assert.equal(tabs[0].getAttribute('aria-selected'),'true','arrows wrap around');
+  key(tabs[0],'ArrowUp');assert.equal(tabs[5].getAttribute('aria-selected'),'true');
+  w.SessionCoachProfile={render(panel){panel.textContent='Coach profile ready'}};key(tabs[5],'Home');tabs[5].click();
   assert.equal(w.document.getElementById('pref-panel-coach').textContent.includes('Coach profile ready'),true);
-  // other features still reach a tab by its id
-  w.SessionTVLocal.openSetup('preferences');w.document.getElementById('pref-tab-canvas').click();assert.equal(w.document.getElementById('pref-panel-canvas').hidden,false);
+  w.document.getElementById('preferences-close').click();
+  assert.equal(w.document.querySelectorAll('#session-connection-summary button').length,0);
+  w.document.getElementById('connections-settings-open').click();
+  assert.equal(dialog.open,true);
+  for(const id of ['chatgpt-connection','ai-connections','session-canvas'])assert.ok(w.document.querySelector('#pref-panel-ai:not([hidden]) #'+id));
   w.SessionPreferences.open('ai');assert.equal(w.document.getElementById('pref-tab-ai').getAttribute('aria-selected'),'true');assert.ok(w.document.querySelector('#pref-panel-ai [data-connection-summary]'));
   w.document.getElementById('preferences-close').click();assert.equal(dialog.open,false);
   assert.deepEqual(errors,[]);
@@ -191,7 +204,7 @@ test('Sign in offers only email and password or Google',async()=>{
  }finally{dom.window.close()}
 });
 
-test('linked projects prepare three chats, appear in the menu, and chat only in the work screen',async()=>{
+test('linked projects prepare Apply and Work chats, appear in the menu, and chat only in the work screen',async()=>{
  const {dom,w,errors}=await boot();
  try {
   w.SessionWorkspace={...w.SessionWorkspace,mode:'private'};
@@ -215,10 +228,11 @@ test('linked projects prepare three chats, appear in the menu, and chat only in 
   await until(()=>!create.open);
   assert.equal(w.eval('tasks.length'),0);
   assert.equal(w.eval("gdProjects().includes('Example project')"),true);
-  assert.equal(w.SessionProjectChats.entry('Example project').chats.length,3);
+  assert.equal(w.SessionProjectChats.entry('Example project').chats.length,2);
   assert.match(w.document.querySelector('.project-table-row').textContent,/Example project/);
   w.SessionProjectChats.open('Example project');
-  assert.equal(w.document.querySelector('#project-manage textarea'),null);
+  assert.equal(w.document.querySelector('#pm-details [name=projectType]').value,'personal');
+  assert.equal(w.document.querySelector('#pm-details [name=goal]').value,'');
   w.document.getElementById('pm-close').click();
   w.eval('staticBurst=async()=>{}');
   w.eval("gdTune('project','Example project')");
@@ -233,22 +247,58 @@ test('linked projects prepare three chats, appear in the menu, and chat only in 
   };
   await w.sendCoach('Give me a hint');
   assert.match(w.document.getElementById('coach-log').textContent,/A small hint/);
-  w.eval("current.projModes={'Example project':'plan'};renderWork()");
+  const input=w.document.getElementById('coach-input');
+  const selectMode=mode=>w.document.querySelector('[data-pmode="'+mode+'"]').click();
+  assert.deepEqual(Array.from(w.document.querySelectorAll('[data-pmode]'),button=>button.dataset.pmode),['apply','work']);
+  input.value='Apply draft';
+  selectMode('work');
+  assert.equal(input.value,'');
+  input.value='Work draft';
   assert.doesNotMatch(w.document.getElementById('coach-log').textContent,/A small hint/);
-  w.eval("current.projModes={'Example project':'apply'};renderWork()");
+  selectMode('apply');
+  assert.equal(input.value,'Apply draft');
   assert.match(w.document.getElementById('coach-log').textContent,/A small hint/);
   assert.equal(w.document.querySelector('.project-chat-heading'),null);assert.equal(w.document.querySelector('#project-reasoning'),null);
-  w.eval("current.projModes={'Example project':'work'};renderWork()");
+  selectMode('work');
+  assert.equal(input.value,'Work draft');
   assert.match(w.document.getElementById('project-effort-button').textContent,/Medium/);
   await until(()=>!w.document.getElementById('project-effort-button').disabled);w.document.getElementById('project-effort-button').click();const openPopup=w.document.getElementById('project-effort-popup');w.renderWork();w.renderWork();assert.equal(w.document.getElementById('project-effort-popup'),openPopup);w.document.getElementById('project-reasoning').value='2';w.document.getElementById('project-reasoning').dispatchEvent(new w.Event('change'));
   w.renderWork();assert.match(w.document.getElementById('project-effort-button').textContent,/High/);
   expectedMode='work';expectedEffort='high';await w.sendCoach('Build with this effort');
+  assert.equal(input.value,'');
   assert.match(w.document.getElementById('project-effort-button').textContent,/High/);
   w.openSettings();w.closeSheets();w.renderWork();assert.match(w.document.getElementById('project-effort-button').textContent,/Medium/);
   expectedEffort='medium';await w.sendCoach('Continue with the default');
-  w.eval("current.projModes={'Example project':'plan'};renderWork()");
-  assert.equal(w.document.getElementById('project-reasoning'),null);
-  expectedMode='plan';expectedEffort='low';await until(()=>w.document.getElementById('coach-form').dataset.providerReady==='true');await w.sendCoach('Plan the sprint');
+  const backlogInput=w.document.getElementById('pp-new');
+  backlogInput.value='Draft the outline';
+  backlogInput.dispatchEvent(new w.KeyboardEvent('keydown',{key:'Enter',cancelable:true}));
+  await until(()=>w.SessionProjectBacklogs.items('Example project').some(row=>row.task.title==='Draft the outline'));
+  const linked=w.SessionProjectBacklogs.items('Example project').find(row=>row.task.title==='Draft the outline').task;
+  assert.equal(linked.projectAssignee,'ai');
+  assert.equal(w.document.querySelector('.task-review'),null);
+  const pick=w.document.querySelector('[aria-label="Select Draft the outline"]');
+  pick.click();assert.equal(pick.textContent,'Selected');assert.equal(pick.getAttribute('aria-pressed'),'true');
+  await until(()=>w.document.getElementById('coach-form').dataset.providerReady==='true');
+  w.SessionCompanion.start=async({onEvent})=>onEvent({method:'turn/completed',params:{turn:{status:'failed'}}});
+  await w.sendCoach('Draft the outline');
+  assert.equal(w.document.querySelector('.task-review'),null);
+  assert.equal(w.document.querySelector('[aria-label="Deselect Draft the outline"]').textContent,'Selected');
+  w.SessionCompanion.start=async({prompt,onEvent})=>{
+   assert.match(prompt,/Draft the outline/);assert.ok(prompt.includes(linked.id));
+   assert.equal(w.document.querySelector('.task-review .verify-progress').textContent,'In progress');
+   assert.equal(w.document.querySelector('.verify-task'),null);
+   onEvent({method:'turn/completed',params:{turn:{status:'completed'}}});
+  };
+  await w.sendCoach('Draft the outline');
+  await until(()=>w.document.querySelector('.verify-task'));
+  assert.equal(w.eval("T('"+linked.id+"').status"),'todo');
+  assert.equal(w.eval("T('"+linked.id+"').codexReview"),true);
+  assert.equal(w.document.querySelector('.pp-mid > ol').textContent.includes('Draft the outline'),false);
+  assert.deepEqual(Array.from(w.SessionProjectChats.entry('Example project').chats.find(chat=>chat.mode==='work').messages.filter(message=>message.taskIds).at(-1).taskIds),[linked.id]);
+  w.document.querySelector('.verify-task').click();
+  await until(()=>w.eval("T('"+linked.id+"').status==='done'"));
+  assert.equal(w.document.querySelector('.task-review'),null);
+  assert.doesNotMatch(w.document.getElementById('pp-body').textContent,/Draft the outline/);
   w.SessionCompanion.prepareProject=async()=>{throw new Error('Sandbox setup needed')};
   await assert.rejects(w.SessionProjectChats.create('Not ready','C:\\Projects\\example'),/Sandbox setup needed/);
   assert.equal(w.SessionProjectChats.names().includes('Not ready'),false);
@@ -436,18 +486,68 @@ test('class edits appear immediately and another class remains editable while sa
  }finally{dom.window.close()}
 });
 
-test('project assignment board replaces sprint setup and routes Me and Codex backlogs persistently',async()=>{
- const {dom,w}=await boot();try{await w.eval("db.doc('tasks/board-one').set({track:'project',title:'Board task',course:'Test board',status:'todo',order:1})");w.eval("globalThis.boardTask=tasks.find(t=>typeOf(t)==='project');current.active=boardTask.id;current.mood='project';projectPanel(boardTask,boardTask.course,'plan')");const name=w.boardTask.course,id=w.boardTask.id;
- assert.equal(w.document.getElementById('pp-title').textContent,'Assign tasks');assert.equal(w.document.getElementById('pp-create'),null);assert.equal(w.SessionProjectBacklogs.items(name).find(row=>row.task.id===id).who,'');await w.SessionProjectBacklogs.assign(name,id);assert.equal(w.SessionProjectBacklogs.items(name).find(row=>row.task.id===id).who,'me');w.eval('projectPanel(boardTask,boardTask.course,"apply")');assert.equal(w.document.getElementById('pp-title').textContent,'Apply backlog');assert(w.document.querySelector('.project-task-table [data-iid="'+id+'"]'));assert.equal(w.document.querySelector('.project-task-table input[type="checkbox"]'),null);w.eval('projectPanel(boardTask,boardTask.course,"work")');assert.equal(w.document.querySelector('.project-task-table [data-iid="'+id+'"]'),null);await w.SessionProjectBacklogs.assign(name,id);w.eval('projectPanel(boardTask,boardTask.course,"work")');assert(w.document.querySelector('.project-task-table [data-iid="'+id+'"]'));assert.equal(w.document.querySelector('.project-task-table input[type="checkbox"]'),null);await w.SessionProjectBacklogs.assign(name,id);assert.equal(w.SessionProjectBacklogs.items(name).find(row=>row.task.id===id).who,'');w.eval('projectPanel(boardTask,boardTask.course,"plan")');const input=w.document.getElementById('pp-new');input.value='New unassigned task';w.document.getElementById('project-task-create').dispatchEvent(new w.Event('submit',{cancelable:true}));await until(()=>w.SessionProjectBacklogs.items(name).some(row=>row.task.title==='New unassigned task'));assert.equal(w.SessionProjectBacklogs.items(name).find(row=>row.task.title==='New unassigned task').who,'');
+test('Apply and Work add tasks to their own backlogs and keep the pinned form focused',async()=>{
+ const {dom,w}=await boot();
+ try{
+  await w.eval("db.doc('tasks/board-one').set({track:'project',title:'Previously unassigned',course:'Test board',status:'todo',order:1})");
+  w.eval("current.active='board-one';current.mood='project';current.projModes={'Test board':'plan'};renderWork()");
+  const input=w.document.getElementById('pp-new'),form=w.document.getElementById('project-task-create');
+  const titles=()=>w.document.getElementById('pp-body').textContent;
+  const rows=()=>w.SessionProjectBacklogs.items('Test board');
+  assert.equal(w.document.getElementById('pp-title').textContent,'Apply backlog');
+  assert.match(titles(),/Previously unassigned/);
+  assert.equal(form.previousElementSibling.className,'pp-mid');
+  assert.equal(form.querySelector('button'),null);
+  input.focus();input.value='New Apply task';input.setSelectionRange(4,8);
+  Object.defineProperty(input,'scrollHeight',{value:72,configurable:true});
+  input.dispatchEvent(new w.Event('input'));assert.equal(input.style.height,'74px');
+  w.renderWork();
+  assert.equal(w.document.activeElement,input);
+  assert.equal(w.document.getElementById('pp-new'),input);
+  assert.equal(input.selectionStart,4);assert.equal(input.selectionEnd,8);
+  input.dispatchEvent(new w.KeyboardEvent('keydown',{key:'Enter',isComposing:true,cancelable:true}));
+  assert.equal(rows().some(row=>row.task.title==='New Apply task'),false);
+  w.document.querySelector('[data-pmode=work]').click();
+  assert.equal(input.value,'');assert.doesNotMatch(titles(),/Previously unassigned/);
+  input.value='New Work task';
+  w.document.querySelector('[data-pmode=apply]').click();
+  assert.equal(input.value,'New Apply task');
+  input.dispatchEvent(new w.KeyboardEvent('keydown',{key:'Enter',cancelable:true}));
+  await until(()=>input.value==='');
+  assert.equal(rows().find(row=>row.task.title==='New Apply task').who,'me');
+  w.document.querySelector('[data-pmode=work]').click();
+  assert.equal(input.value,'New Work task');
+  input.dispatchEvent(new w.KeyboardEvent('keydown',{key:'Enter',cancelable:true}));
+  await until(()=>input.value==='');
+  assert.equal(rows().find(row=>row.task.title==='New Work task').who,'ai');
+  assert.match(titles(),/New Work task/);assert.doesNotMatch(titles(),/New Apply task/);
  }finally{dom.window.close()}
 });
 
-test('task controls persist prompts and skills, queue only prepared Codex tasks, and pause safely',async()=>{
+test('task controls preserve legacy queued prompts, Apply skills, and the Work options',async()=>{
  const {dom,w}=await boot();try{await w.eval("Promise.all([db.doc('tasks/auto-one').set({track:'project',title:'First',course:'Queue project',status:'todo',order:1,codexEffort:'low',codexPrompt:'First prompt'}),db.doc('tasks/auto-two').set({track:'project',title:'Second',course:'Queue project',status:'todo',order:2,codexEffort:'high',codexPrompt:'Second prompt'}),db.doc('tasks/auto-skip').set({track:'project',title:'Unprepared',course:'Queue project',status:'todo',order:3}),db.doc('tasks/manual-one').set({track:'project',title:'Manual',course:'Queue project',status:'todo',order:4}),db.doc('tasks/skill-one').set({track:'skill',title:'SQL joins',course:'SQL',cat:'Data',status:'todo'})])");w.eval("current.active='auto-one';current.mood='project';current.projModes={...(current.projModes||{}),'Queue project':'work'};TV.mode='task';PROJ.data[pslug('Queue project')]={name:'Queue project',taskAssignments:{'auto-one':'ai','auto-two':'ai','auto-skip':'ai','manual-one':'me'}};projectPanel(T('auto-one'),'Queue project','work')");
- const messages=[];w.SessionProjectChats.sendTask=async(name,prompt,effort)=>{messages.push({name,prompt,effort});return {completed:true}};await w.SessionTaskControls.run('Queue project');assert.deepEqual(messages.map(message=>message.effort),['low','high']);assert.match(messages[0].prompt,/First prompt/);assert.equal(w.eval("T('auto-skip').status"),'todo');assert.equal(w.eval("T('auto-one').status"),'done');
+ const messages=[];w.SessionProjectChats.sendTask=async(name,prompt,effort)=>{messages.push({name,prompt,effort});return {completed:true}};await w.SessionTaskControls.run('Queue project');assert.deepEqual(messages.map(message=>message.effort),['low','high']);assert.match(messages[0].prompt,/First prompt/);assert.equal(w.eval("T('auto-skip').status"),'todo');assert.equal(w.eval("T('auto-one').status"),'todo');
  w.eval("current.projModes['Queue project']='apply';projectPanel(T('auto-one'),'Queue project','apply')");w.document.querySelector('[aria-label="Skills for Manual"]').click();const skill=w.document.querySelector('#task-skill-picker [aria-label="Select SQL joins"]');skill.click();w.document.querySelector('#task-skill-picker [data-save]').click();await until(()=>w.eval("T('manual-one').skills?.includes('skill-one')"));assert.match(w.document.querySelector('[aria-label="Skills for Manual"]').textContent,/1 skill/);
- await w.eval("db.doc('tasks/auto-one').update({status:'todo'})");w.eval("current.projModes['Queue project']='work';projectPanel(T('auto-one'),'Queue project','work')");w.document.querySelector('[aria-label="Edit prompt for First"]').click();w.document.querySelector('#task-prompt-editor textarea').value='Revised prompt';w.document.querySelector('#task-prompt-editor form').dispatchEvent(new w.Event('submit',{cancelable:true}));await until(()=>w.eval("T('auto-one').codexPrompt==='Revised prompt'"));
+ w.eval("current.projModes['Queue project']='work';projectPanel(T('auto-one'),'Queue project','work')");
+ assert.equal(w.document.querySelector('[aria-label="Edit prompt for First"]'),null);
+ assert.equal(w.document.querySelector('[aria-label="Effort for First"]'),null);
+ assert.equal(w.document.querySelector('.project-task-table .pp-x'),null);
+ w.document.querySelector('[aria-label="Options for Second"]').click();
+ w.document.querySelector('[aria-label="Send Second to Apply"]').click();
+ await until(()=>w.SessionProjectBacklogs.items('Queue project').find(row=>row.task.id==='auto-two').who==='me');
+ w.document.querySelector('[aria-label="Options for Unprepared"]').click();
+ w.document.querySelector('[aria-label="Delete task Unprepared"]').click();
+ await until(()=>w.eval("archived.some(task=>task.id==='auto-skip')"));
  let release;w.SessionProjectChats.sendTask=()=>new Promise(resolve=>release=resolve);w.SessionCompanion.cancel=()=>release({completed:false});const pending=w.SessionTaskControls.run('Queue project');await until(()=>!!release);w.SessionTaskControls.pause();await pending;assert.equal(w.SessionTaskControls.running,false);assert.equal(w.eval("T('auto-one').status"),'todo');
+ w.document.querySelector('[aria-label="Options for First"]').click();
+ const moveToVerify=w.document.querySelector('[aria-label="Move First to Verify List"]');
+ assert.equal(moveToVerify.textContent,'Move to Verify List');
+ moveToVerify.click();
+ await until(()=>w.document.querySelector('.task-review [data-iid="auto-one"] .verify-task'));
+ assert.equal(w.eval("T('auto-one').status"),'todo');
+ assert.equal(w.document.querySelector('.pp-mid > ol [data-iid="auto-one"]'),null);
+ w.document.querySelector('.task-review .verify-task').click();
+ await until(()=>w.eval("T('auto-one').status==='done'"));
  }finally{dom.window.close()}
 });
 
@@ -476,4 +576,21 @@ test('failed saves put optimistic changes back and say so',async()=>{
   assert.deepEqual(Array.from(w.eval('current.practiced')),[]);assert.equal(w.eval('current.active'),'rb-tool');
   assert.deepEqual(errors,[]);
  }finally{dom.window.close()}
+});
+
+test('Projects menu groups Airlines Pipeline under Evidence Work and offers Client instead of Work',async()=>{
+ const {dom,w}=await boot();
+ try{
+  await w.eval("db.doc('projects/airlines-pipeline').set({name:'Airlines Pipeline'})");
+  await w.eval("db.doc('projects/weekend-studio').set({name:'Weekend Studio',projectType:'personal'})");
+  await until(()=>w.eval("gdProjects().includes('Airlines Pipeline')"));
+  w.eval("current.mood='project';renderGuide()");
+  const groups=[...w.document.querySelectorAll('.gd-project-group')];
+  assert.match(groups[0].textContent,/Personal Projects.*Weekend Studio/s);
+  assert.match(groups[1].textContent,/Evidence Work.*Airlines Pipeline/s);
+  assert.doesNotMatch(groups[0].textContent,/Airlines Pipeline/);
+  assert.match(w.eval("projModeSeg({course:'Airlines Pipeline'})"),/data-pmode="client"/);
+  assert.doesNotMatch(w.eval("projModeSeg({course:'Airlines Pipeline'})"),/data-pmode="work"/);
+  assert.match(w.eval("projModeSeg({course:'Weekend Studio'})"),/data-pmode="work"/);
+ }finally{dom.window.close();}
 });

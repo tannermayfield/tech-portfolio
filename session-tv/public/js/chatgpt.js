@@ -1,36 +1,46 @@
 /* ChatGPT plan chats: credentials stay with the local companion. */
 (() => {
  const usage='https://chatgpt.com/settings/usage';
- let status=null,models=[],dialog=null,settings=null,running=null,epoch=0;
+ let status=null,models=[],dialog=null,settings=null,running=null,epoch=0,connecting=false,authorizationUrl=null;
  const privateUser=()=>globalThis.SessionWorkspace?.mode==='private';
  const messages=()=>recall('sb.chatgptChats',[]);
  const save=value=>{if(privateUser())store('sb.chatgptChats',value)};
  function button(text,action){const b=document.createElement('button');b.type='button';b.className='btn';b.textContent=text;b.onclick=action;return b}
  function link(){const a=document.createElement('a');a.href=usage;a.target='_blank';a.rel='noopener noreferrer';a.textContent='Manage usage';return a}
  function notice(node,text){node.textContent=text}
+ function connectionError(error){return error?.name==='TypeError'||error?.name==='TimeoutError'?'Could not reach the SessionTV companion. Start it and allow local network access for SessionTV.':error?.message||'Could not check your ChatGPT connection.'}
  async function refresh(){
   if(!privateUser())return;
   const requestEpoch=epoch;
-  try{const result=await SessionCompanion.chatGPTStatus();if(epoch!==requestEpoch||!privateUser())return;if(result.connected){const account=result.account?.client_id||result.account?.subject||result.account?.email;if(account&&recall('sb.chatgptAccount',null)!==account){store('sb.chatgptAccount',account);store('sb.chatgptChats',[]);models=[]}}status=result;renderSettings();return result}
-  catch(error){if(epoch===requestEpoch){status={connected:false,error:error.message};renderSettings()}}
+  try{const result=await SessionCompanion.chatGPTStatus();if(epoch!==requestEpoch||!privateUser()||connecting)return;if(!result.pending||result.connected)authorizationUrl=null;if(result.connected){const account=result.account?.client_id||result.account?.subject||result.account?.email;if(account&&recall('sb.chatgptAccount',null)!==account){store('sb.chatgptAccount',account);store('sb.chatgptChats',[]);models=[]}}status=result;renderSettings();return result}
+  catch(error){if(epoch===requestEpoch&&!connecting){authorizationUrl=null;status={connected:false,error:connectionError(error)};renderSettings()}}
  }
  function renderSettings(){
   if(!settings||!privateUser())return;
   settings.replaceChildren();
   const title=document.createElement('h4');title.textContent='ChatGPT';settings.append(title);
-  const state=document.createElement('p');state.textContent=status?.connected?'Connected'+(status.account?.email?' · '+status.account.email:''):status?.pending?'Finish signing in in your browser.':status?.error||'Not connected';settings.append(state);
+  const state=document.createElement('p');state.setAttribute('role','status');state.textContent=connecting?'Preparing ChatGPT sign-in…':status?.connected?'Connected'+(status.account?.email?' · '+status.account.email:''):status?.pending?'Finish signing in in your browser.':status?.error||'Not connected';settings.append(state);
   const note=document.createElement('p');note.className='chatgpt-note';note.textContent='Use your included ChatGPT plan allowance. Leave paid credits off in ChatGPT usage settings.';settings.append(note,link());
   if(status?.connected){settings.append(button('Open chat',open),button('Disconnect',async()=>{try{const result=await SessionCompanion.disconnectChatGPT();status=null;models=[];running?.abort();dialog?.close();await refresh();if(result.revoked===false&&settings){status={connected:false,error:'Disconnected locally. Remote revocation was not confirmed; review access in ChatGPT settings.'};renderSettings()}}catch(error){notice(state,error.message)}}))}
-  else settings.append(button('Continue with ChatGPT',async()=>{
-   const requestEpoch=epoch,popup=window.open('about:blank','sessiontv-chatgpt','popup,width=700,height=800');
-   try{
-    const result=await SessionCompanion.connectChatGPT();if(epoch!==requestEpoch||!privateUser()){popup?.close();return}
-    const url=new URL(result.authorizationUrl);if(url.origin!=='https://auth.openai.com'||url.pathname!=='/api/accounts/authorize'||url.username||url.password)throw Error('Invalid sign-in URL.');
-    status={connected:false,pending:true};renderSettings();
-    if(popup){popup.opener=null;popup.location.href=url.href}else{const a=document.createElement('a');a.href=url.href;a.target='_blank';a.rel='noopener noreferrer';a.textContent='Open ChatGPT sign-in';settings.append(a)}
-   }catch(error){popup?.close();if(epoch===requestEpoch&&privateUser()){status={connected:false,error:error.message};renderSettings()}}
-  }));
+  else if(authorizationUrl){
+   const signIn=document.createElement('a');signIn.className='btn';signIn.href=authorizationUrl;signIn.target='_blank';signIn.rel='noopener noreferrer';signIn.textContent='Open ChatGPT sign-in';settings.append(signIn);
+  }else{
+   const start=button('Continue with ChatGPT',connect);start.disabled=connecting;settings.append(start);
+  }
   settings.append(button('Check status',refresh));
+ }
+ async function connect(){
+  if(connecting||!privateUser())return;
+  const requestEpoch=epoch;
+  connecting=true;renderSettings();
+  try{
+   const result=await SessionCompanion.connectChatGPT();
+   if(epoch!==requestEpoch||!privateUser())return;
+   const url=new URL(result.authorizationUrl);
+   if(url.origin!=='https://auth.openai.com'||url.pathname!=='/api/accounts/authorize'||url.username||url.password)throw Error('Invalid sign-in URL.');
+   authorizationUrl=url.href;status={connected:false,pending:true};
+  }catch(error){if(epoch===requestEpoch&&privateUser())status={connected:false,error:connectionError(error)}}
+  finally{if(epoch===requestEpoch){connecting=false;renderSettings()}}
  }
  function renderMessages(){
   const log=dialog.querySelector('#chatgpt-log');log.replaceChildren();
@@ -70,7 +80,7 @@
    if(!recall('sb.chatgptPlanWelcome',false)){notice(dialog.querySelector('#chatgpt-status'),"You're using your ChatGPT plan. Eligible requests use your included allowance. Manage usage in ChatGPT settings.");const got=button('Got it',()=>{store('sb.chatgptPlanWelcome',true);got.remove();notice(dialog.querySelector('#chatgpt-status'),'')});dialog.querySelector('#chatgpt-status').append(got)}
   }catch(error){if(epoch===requestEpoch)notice(dialog.querySelector('#chatgpt-status'),error.message)}
  }
- function clear(){epoch++;running?.abort();running=null;status=null;models=[];dialog?.close();dialog?.remove();dialog=null;settings?.replaceChildren();settings=null}
+ function clear(){epoch++;connecting=false;authorizationUrl=null;running?.abort();running=null;status=null;models=[];dialog?.close();dialog?.remove();dialog=null;settings?.replaceChildren();settings=null}
  globalThis.SessionChatGPT={open,mountSettings(container){if(!container||!privateUser())return;settings=container;renderSettings();refresh()}};
  function entrypoints(){
   for(const heading of document.querySelectorAll('#wc-head')){

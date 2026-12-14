@@ -29,7 +29,7 @@ const chatKey=t=>t?(typeOf(t)==='project'?'proj:'+(t.course||'Other'):t.id):null
 const CLAUDE_MARK='<svg viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path fill="#D97757" d="M12 2l1.6 6.2L20 6.6l-4.6 4.6L22 12l-6.6.8 4.6 4.6-6.4-1.6L12 22l-1.6-6.2L4 17.4l4.6-4.6L2 12l6.6-.8L4 6.6l6.4 1.6z"/></svg>';
 function renderCoachLog(){return SessionTV.hooks.run('coach:render',arguments,()=>{
   const t=T(current?.active),turns=coachTurns[chatKey(t)]||[];
-  const intro=t&&typeOf(t)==='project'?projectIntro(t):t?`<div class="msg ai intro"><div class="ai-name">${CLAUDE_MARK} AI coach</div>${t.goal&&typeOf(t)!=='class'?`Goal: <b>${esc(t.goal)}</b>.<br><br>`:''}${esc(ruleOf(t))}${sample?' Ask for a hint, a practice problem, or explain your thinking and I\'ll push back.':'<br><br><span class="muted">AI coaching is optional. See Settings → AI Connections for connection status.</span>'}</div>`:'';
+  const intro=t&&typeOf(t)==='project'?projectIntro(t):t?`<div class="msg ai intro"><div class="ai-name">${CLAUDE_MARK} AI coach</div>${t.goal&&typeOf(t)!=='class'?`Goal: <b>${esc(t.goal)}</b>.<br><br>`:''}${esc(ruleOf(t))}${sample?' Ask for a hint, a practice problem, or explain your thinking and I\'ll push back.':'<br><br><span class="muted">AI coaching is optional. See Preferences → Connections for connection status.</span>'}</div>`:'';
   $('coach-log').innerHTML=intro+turns.map(x=>x.role==='user'?`<div class="msg me">${fmtMsg(x.show||x.content,false)}</div>`:`<div class="msg ai"><div class="ai-name">${CLAUDE_MARK} AI coach</div>${fmtMsg(x.content,true)}${x.lines&&x.lines.length?`<br><button type="button" class="flag-chip" data-flags="${x.lines.join(',')}">Marked line${x.lines.length>1?'s':''} ${fmtLines(x.lines)} in your editor</button>`:''}</div>`).join('');
   $('coach-log').querySelectorAll('[data-usecode]').forEach(b=>b.onclick=()=>{if(!WS.ed)return;WS.ed.set(b.nextElementSibling.textContent);wsSave();WS.ed.focus()});
   $('coach-log').querySelectorAll('[data-flags]').forEach(b=>b.onclick=()=>{if(WS.ed)wsFlag(b.dataset.flags.split(',').map(Number))});
@@ -37,13 +37,10 @@ function renderCoachLog(){return SessionTV.hooks.run('coach:render',arguments,()
   if(t&&typeOf(t)==='project'&&projMode(t)==='work')ppRender(t); // re-render the project panel when a reply finishes
 })}
 // plain text with fenced code blocks; AI coach's code blocks get a "Put in editor" button when the editor is open.
-// Project plan mode: ADD_TASK / EDIT_TASK lines become buttons under the reply.
 function fmtMsg(text,ai){
   // retired project markup: <teach> tags show inline, sprint commands are dropped
   text=String(text).replace(/<\/?teach>/gi,'').replace(/^[ \t]*(SPRINT_GOAL|SPRINT_ADD):.*$/gim,'');
   if(!ai)return esc(text);
-  const acts=[];
-  text=text.replace(/^[ \t]*(ADD_TASK|EDIT_TASK):[ \t]*(.+)$/gim,(m,k,rest)=>{acts.push([k.toUpperCase(),rest.split('|').map(x=>x.trim())]);return ''}).replace(/\n{3,}/g,'\n\n').trim();
   const markdown=text.replace(/([.!?])(?=#{1,6}\s)/g,'$1\n\n');
   let html=DOMPurify.sanitize(marked.parse(markdown,{gfm:true,breaks:true}),{
     ALLOWED_TAGS:['p','br','strong','em','del','h1','h2','h3','h4','h5','h6','ul','ol','li','blockquote','pre','code','table','thead','tbody','tr','th','td','a','hr'],
@@ -51,7 +48,7 @@ function fmtMsg(text,ai){
   });
   html=html.replace(/<table>/g,'<div class="markdown-table"><table>').replace(/<\/table>/g,'</table></div>');
   html=html.replace(/<pre>/g,(ai&&WS.ed?'<button type="button" class="use-code" data-usecode data-write>Put in editor ↗</button>':'')+'<pre class="code">');
-  return '<div class="markdown-body">'+html+'</div>'+projectActions(acts);
+  return '<div class="markdown-body">'+html+'</div>';
 }
 
 async function sendCoach(text,show){return SessionTV.hooks.run('coach:send',arguments,async(text,show)=>{
@@ -96,7 +93,7 @@ function renderWork(){return SessionTV.hooks.run('work:render',arguments,()=>{
     :`<button class="btn primary" id="done-btn" data-write title="Mark this assignment done and go back to the channel menu">Done</button>`;
   const head=type==='project'?(t.course||'Project'):t.title;
   f.innerHTML=`<div class="chat-title"><h2 title="${esc(head)}">${esc(head)}</h2></div>
-    <div class="row chat-actions">${type==='skill'?`<span class="lvl-wrap">${lvlCtl(t)}</span>`:''}${type==='class'?`<button class="btn ghost" id="info-btn" title="Assignment details">Details</button>`:''}${type==='project'?projModeSeg(t):doneBtn}</div>`;
+    <div class="row chat-actions" id="chat-actions">${type==='skill'?`<span class="lvl-wrap">${lvlCtl(t)}</span>`:''}${type==='class'?`<button class="btn ghost" id="info-btn" title="Assignment details">Details</button>`:''}${type==='project'?projModeSeg(t):doneBtn}</div>`;
   if($('done-btn'))$('done-btn').onclick=()=>{if(isSkill(t)){saveSkillChat(t.id);markDone(t.id)}else doneToMenu(t.id)};
   if($('wrapup-btn'))$('wrapup-btn').onclick=()=>{current.wrapUp=Object.assign({},current.wrapUp,{[t.id]:true});saveState();renderWork();
     sendCoach('I\'m ready to wrap up this skill. Stop teaching and quizzing me, and ask me to teach it back to you.','Wrap up: I\'ll teach it back.')};

@@ -58,7 +58,8 @@
  }
  async function callback(){
   if(!globalThis.location?.href)return false;
-  const current=new URL(location.href);const code=current.searchParams.get('code'),failed=current.searchParams.has('error');
+  const current=new URL(location.href);if(current.searchParams.get('connect')==='github')return false;
+  const code=current.searchParams.get('code'),failed=current.searchParams.has('error');
   if(!code&&!failed)return false;
   let pending;try{pending=JSON.parse(oauthStorage().getItem(OAUTH)||'null');}finally{
    oauthStorage().removeItem(OAUTH);for(const name of ['code','error','error_code','error_description','sb_flow_id'])current.searchParams.delete(name);
@@ -119,6 +120,10 @@
   SessionStore.validate(JSON.parse(backup.values[SessionStore.KEY]));return backup;
  }
  globalThis.SessionCloud={configured,ready,open,validateBackup,get user(){return signingOut?null:session?.user||null;},
+  async canvasSummary(){await ready;return rpc('sessiontv_canvas_summary');},
+  async canvasAcademicRecords(course=null){await ready;return rpc('sessiontv_canvas_academic_records',{course_id:course});},
+  async requestCanvasSync(poll=false){await ready;return rpc('sessiontv_canvas_manual_sync',{poll});},
+  async reloadCanvasWorkspace(){const workspace=await open();await workspace.flush();return workspace.load();},
   async accessToken(){await ready;await refresh();return session?.user?session.access_token:null;},
   async getAccessToken(){await ready;await refresh();if(!session?.user)throw new Error('Sign in first.');return session.access_token;},
   async signInWithPassword(identifier,password){

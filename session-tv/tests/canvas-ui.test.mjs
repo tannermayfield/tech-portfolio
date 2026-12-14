@@ -12,7 +12,7 @@ function boot(mode='private'){
 }
 test('Canvas imports idempotently, preserves local notes and updates deadlines/submissions using local dates',async()=>{
  const {dom,w,data,records,calls}=boot();try{await w.SessionCanvas.status();await w.SessionCanvas.sync();const id='canvas-10-20',first=records.get(id);assert.equal(first.canvas.missing,true);assert.equal(first.status,'todo');assert.equal(first.description,'First line\nSecond line');assert.ok(!first.description.includes('bad()'));const d=new w.Date('2026-11-24T01:30:00Z');assert.equal(first.due,d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'));assert.equal(first.dueTime,String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0'));
- records.set(id,{...first,notes:'Keep my notes',skills:['SQL'],goal:'Practice',seconds:123});const base=w.SessionCompanion.canvasSnapshot;w.SessionCompanion.canvasSnapshot=async()=>{const value=await base();value.assignments[0].dueAt='2026-12-01T12:00:00Z';value.assignments[0].submission={submitted:true,missing:false,workflowState:'submitted'};return value};await w.SessionCanvas.sync();assert.equal(records.size,1);assert.equal(records.get(id).notes,'Keep my notes');assert.deepEqual(records.get(id).skills,['SQL']);assert.equal(records.get(id).seconds,123);assert.equal(records.get(id).status,'done');assert.equal(records.get(id).canvas.missing,false);assert.ok(data.get('sb.canvasLastSync'));assert.equal(calls(),2);
+ records.set(id,{...first,notes:'Keep my notes',skills:['SQL'],goal:'Practice',seconds:123});const base=w.SessionCompanion.canvasSnapshot;w.SessionCompanion.canvasSnapshot=async()=>{const value=await base();value.assignments[0].dueAt='2026-12-01T12:00:00Z';value.assignments[0].submission={submitted:true,missing:false,workflowState:'submitted'};return value};await w.SessionCanvas.sync();assert.equal(records.size,1);assert.equal(records.get(id).notes,'Keep my notes');assert.deepEqual(records.get(id).skills,['SQL']);assert.equal(records.get(id).seconds,123);assert.equal(records.get(id).status,'todo');assert.equal(records.get(id).canvas.submitted,true);assert.equal(records.get(id).canvas.missing,false);assert.ok(data.get('sb.canvasLastSync'));assert.equal(calls(),2);
  }finally{dom.window.close()}
 });
 test('Canvas imports store an assignment kind from quiz, discussion and exam metadata',async()=>{
@@ -59,5 +59,27 @@ test('class mutations cancel snapshots promptly, serialize changes and reject la
 
 test('automatic Canvas sync is once per local day across reloads, with manual sync always available',async()=>{
  const {dom,w,data,calls}=boot();try{data.set('sb.canvasSync',true);w.dispatchEvent(new w.Event('sessiontv:auth'));await until(()=>calls()===1);const day=data.get('sb.canvasAutoSyncDay');assert.ok(day);for(const event of ['online','focus','sessiontv:auth'])w.dispatchEvent(new w.Event(event));await new Promise(r=>setTimeout(r,300));assert.equal(calls(),1);await w.SessionCanvas.sync();assert.equal(calls(),2);assert.equal(data.get('sb.canvasAutoSyncDay'),day);data.set('sb.canvasAutoSyncDay','2000-1-1');w.dispatchEvent(new w.Event('online'));await until(()=>calls()===3);assert.equal(data.get('sb.canvasAutoSyncDay'),day);
+ }finally{dom.window.close()}
+});
+
+test('the owner can sync in the cloud without a paired companion',async()=>{
+ const {dom,w}=boot();
+ try{
+  w.SessionTVConfig={ownerId:w.SessionCloud.user.id='sample-owner'};
+  let requests=0,reloads=0,companionSnapshots=0;
+  w.SessionCloud.requestCanvasSync=async()=>{requests++;return 'success'};
+  w.SessionCloud.reloadCanvasWorkspace=async()=>{reloads++};
+  w.SessionCompanion.canvasStatus=async()=>({connected:false});
+  w.SessionCompanion.canvasSnapshot=async()=>{companionSnapshots++};
+  const panel=w.document.getElementById('session-canvas');
+  w.SessionCanvas.mountSettings(panel);
+  await until(()=>[...panel.querySelectorAll('button')].some(button=>button.textContent==='Sync now'));
+  const sync=[...panel.querySelectorAll('button')].find(button=>button.textContent==='Sync now');
+  assert(sync.hasAttribute('data-write'));
+  sync.click();
+  await until(()=>panel.textContent.includes('Canvas is up to date.'));
+  assert.equal(requests,1);
+  assert.equal(reloads,1);
+  assert.equal(companionSnapshots,0);
  }finally{dom.window.close()}
 });

@@ -54,7 +54,7 @@
   }
   if(!items.length){const empty=document.createElement('p');empty.className='homework-empty';empty.textContent=active==='due'?'No upcoming assignments.':active==='missing'?'No missing assignments.':'No submitted assignments yet.';list.append(empty)}
  }
- dialog.querySelector('[data-canvas]').onclick=()=>{if(SessionWorkspace.mode==='demo')return;SessionTVLocal.openSetup('preferences');document.getElementById('pref-tab-canvas').click()};
+ dialog.querySelector('[data-canvas]').onclick=()=>{if(SessionWorkspace.mode==='private')SessionTVLocal.openSetup('preferences','ai')};
  dialog.querySelector('[data-close]').onclick=()=>close();dialog.querySelector('select').onchange=event=>{course=event.target.value;render()};dialog.querySelector('[data-add]').onclick=()=>SessionAddForms.open('assignment',course==='all'?undefined:course);
  SessionTV.hooks.after('guide:render',()=>{if(!dialog.hidden)render()});
  globalThis.SessionHomework={open(){opener=document.activeElement;active='due';course='all';render();show()},classify,kindOf,formatDue:fmtDue};

@@ -67,13 +67,13 @@
   }finally{busy=false}
  }
  $id('demo-publish-confirm').onclick=publish;$id('demo-publish-download').onclick=download;
- // Owner-only card next to Account.
  SessionTV.hooks.after('settings:render',()=>{
-  if(TV.dbView||!isOwner()||document.getElementById('demo-publish-open'))return;
-  const login=document.getElementById('local-open')?.closest('.set-card');if(!login)return;
-  const card=document.createElement('div');card.className='set-card demo-publish-card';
-  card.innerHTML='<h3>Public Demo</h3><div class="row"><button class="btn" id="demo-publish-open" data-write>Publish to demo</button></div>';
-  card.querySelector('button').onclick=open;login.after(card);
+  if(TV.dbView||!isOwner())return;
+  const stats=document.querySelector('#set-body .db-card .db-stats');if(!stats)return;
+  const button=document.createElement('button');button.type='button';button.id='demo-publish-open';
+  button.className='db-stat demo-publish-tile';button.dataset.write='';
+  const label=document.createElement('span');label.textContent='Publish to demo';button.append(label);
+  button.onclick=open;stats.append(button);
  });
  globalThis.SessionDemoExport={isOwner,open,download};
 })();

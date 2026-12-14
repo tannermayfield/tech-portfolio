@@ -6,3 +6,11 @@ verify_jwt = false
 # The function validates the bearer with Supabase Auth before any privileged action.
 [functions.account-delete]
 verify_jwt = false
+
+# The function validates the SessionTV bearer with Supabase Auth.
+[functions.github-connect]
+verify_jwt = false
+
+# The Canvas scheduler authenticates against its server-only Vault key.
+[functions.canvas-cloud]
+verify_jwt = false

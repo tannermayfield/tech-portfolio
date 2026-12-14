@@ -58,7 +58,7 @@ test('expired token is disconnected safely on status verification and not mistak
  const status=await f.service.status();assert.equal(status.connected,false);assert.match(status.error,/expired or was revoked/);await assert.rejects(f.service.snapshot(),/expired or was revoked/);
 });
 test('pagination loops are bounded and unsupported JSON fails instead of importing an empty snapshot',async t=>{
- const f=await fixture(t,url=>url.endsWith('/profile')?Response.json(account):Response.json([],{headers:{Link:`<${SCHOOL}/api/v1/courses?again=1>; rel="next"`}}));await f.service.connect({token:TOKEN});await assert.rejects(f.service.snapshot(),/pagination exceeded/);assert(f.calls.length<=4);
+ const f=await fixture(t,url=>url.endsWith('/profile')?Response.json(account):Response.json([],{headers:{Link:`<${SCHOOL}/api/v1/courses?page=2>; rel="next"`}}));await f.service.connect({token:TOKEN});await assert.rejects(f.service.snapshot(),/pagination exceeded/);assert(f.calls.length<=4);
  const invalid=await fixture(t,url=>url.endsWith('/profile')?Response.json(account):Response.json({error:'not a list'}));await invalid.service.connect({token:TOKEN});await assert.rejects(invalid.service.snapshot(),/invalid list/);
 });
 test('disconnect cancels a pending connect and never lets its late response restore a token',async t=>{

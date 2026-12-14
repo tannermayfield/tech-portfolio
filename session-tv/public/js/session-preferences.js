@@ -1,4 +1,4 @@
-/* Preferences: one tabbed popup for appearance, section identity, voices, music, Canvas, AI connections and
+/* Preferences: one tabbed popup for appearance, section identity, voices, music, connections and
    the coach profile. Appearance works for every visitor; the other tabs need a private workspace. */
 (() => {
  const sections=[['class','Classes','Class tutor'],['skill','Skills','Skills coach'],['project','Projects','Project partner']];
@@ -32,18 +32,39 @@
   ['sections','Sections','The character name and background theme for each section.',true],
   ['voices','Voices','Voicebox voices for reading replies aloud in each section.',true],
   ['music','Apple Music','Playlists for TV Radio in each section.',true],
-  ['canvas','Canvas','Import classes, assignments and deadlines from BYU Canvas.',true],
-  ['ai','AI Connections','ChatGPT, Codex and the local companion on your computer.',true],
+  ['ai','Connections','Connect ChatGPT, Codex and Canvas.',true],
   ['coach','Coach','What your coach knows about you and how it helps.',false]
  ];
- const inner={sections:'session-sections',voices:'session-voices',music:'session-music',canvas:'session-canvas'};
+ const inner={sections:'session-sections',voices:'session-voices',music:'session-music'};
  const dialog=document.createElement('dialog');dialog.id='preferences';dialog.className='confirm-dlg preferences-dlg';dialog.setAttribute('aria-labelledby','preferences-heading');
  const seg=([name,label,help,options])=>`<div class="prefs-row"><div class="prefs-row-text"><h4 id="pref-label-${name}">${label}</h4><p id="pref-help-${name}">${help}</p></div><div class="seg" role="group" aria-labelledby="pref-label-${name}" aria-describedby="pref-help-${name}">${options.map(([value,text])=>`<button type="button" data-pref="${name}" data-value="${value}" aria-pressed="false">${text}</button>`).join('')}</div></div>`;
- const body=key=>key==='appearance'?appearance.map(seg).join('')+'<p class="prefs-note" id="pref-private-note">Sign in to set section names, voices, music, Canvas and AI connections.</p>'
-  :key==='ai'?`<section class="prefs-group"><h4>Status</h4><div class="connection-summary" data-connection-summary aria-live="polite"></div></section>
+ const body=key=>key==='appearance'?appearance.map(seg).join('')+'<p class="prefs-note" id="pref-private-note">Sign in to set section names, voices, music and connections.</p>'
+  :key==='ai'?`<section class="prefs-group cloud-setup" aria-labelledby="cloud-setup-title">
+    <h4 id="cloud-setup-title">Cloud setup</h4>
+    <p id="cloud-setup-status" class="prefs-note" role="status">GitHub setup is unavailable until the SessionTV GitHub App is configured.</p>
+    <div class="cloud-setup-step">
+     <div><h5>GitHub</h5><p>Sign in to GitHub and choose which repositories SessionTV can access.</p></div>
+     <button class="btn" type="button" id="cloud-github-connect" aria-describedby="cloud-setup-status" data-write="disable" disabled>Connect GitHub</button>
+    </div>
+    <div class="cloud-setup-step">
+     <div><h5>ChatGPT</h5><p>ChatGPT plan access for cloud chat is unavailable.</p></div>
+     <button class="btn" type="button" data-write="disable" disabled>Sign in with ChatGPT</button>
+    </div>
+    <div class="cloud-setup-step">
+     <div><h5>Project repository</h5><p>Link a GitHub repository to a SessionTV project before starting a cloud Work chat.</p></div>
+     <button class="btn" type="button" id="cloud-github-link" aria-describedby="cloud-setup-status" data-write="disable" disabled>Link a repository</button>
+    </div>
+    <form id="cloud-github-picker" class="prefs-inline" data-write hidden>
+     <label for="cloud-github-project">Project</label><select id="cloud-github-project" required></select>
+     <label for="cloud-github-repo">Repository</label><select id="cloud-github-repo" required></select>
+     <button class="btn" type="submit">Save repository</button>
+    </form>
+   </section>
+   <section class="prefs-group"><h4>Local connections</h4><div class="connection-summary" data-connection-summary aria-live="polite"></div></section>
    <section class="prefs-group" id="chatgpt-connection"></section>
    <section class="prefs-group" id="ai-connections"><h4>Codex &amp; local AI companion</h4><p class="prefs-status" id="companion-status" role="status"></p>
-    <form id="companion-controls" class="prefs-inline" data-write><label for="companion-code">Pairing code</label><div class="prefs-actions"><input id="companion-code" autocomplete="off" type="password"><button class="btn" id="companion-pair" type="submit">Pair companion</button><button class="btn" id="companion-check" type="button">Check status</button><button class="btn ghost" id="companion-guide" type="button">Setup guide</button></div></form></section>`
+    <form id="companion-controls" class="prefs-inline" data-write><label for="companion-code">Pairing code</label><div class="prefs-actions"><input id="companion-code" autocomplete="off" type="password"><button class="btn" id="companion-pair" type="submit">Pair companion</button><button class="btn" id="companion-check" type="button">Check status</button><button class="btn ghost" id="companion-guide" type="button">Setup guide</button></div></form></section>
+   <div id="session-canvas"></div>`
   :key==='coach'?'<div id="pref-coach-body"></div>'
   :`<div id="${inner[key]}"></div>`;
  dialog.innerHTML=`<div class="prefs"><header class="prefs-head"><h2 id="preferences-heading">Preferences</h2><button class="btn ghost" id="preferences-close" type="button">Close</button></header>
@@ -108,11 +129,13 @@
  function companionStatus(text){companionText=text;if($('companion-status').textContent!==text)$('companion-status').textContent=text}
  async function checkCompanion(){
   if(!SessionCloud.user)return;
-  try{const value=await SessionCompanion.status();companionStatus(value.error||(!value.connected?'Computer disconnected':value.busy?'Codex is working':value.signedIn?'Computer connected · Codex ready':'Computer connected · Sign in to Codex'))}
-  catch(error){companionStatus('Disconnected: '+error.message)}
+  // Same three labels as the connection summary; Codex sign-in has its own row there.
+  try{const value=await SessionCompanion.status();companionStatus(value.connected&&!value.error?'Connected':'Not connected')}
+  catch{companionStatus('Not connected')}
  }
- function showCompanion(){if(!privateMode())return;if(!companionText)companionStatus('Checking computer connection…');checkCompanion()}
- $('companion-controls').onsubmit=async event=>{event.preventDefault();const button=$('companion-pair');button.disabled=true;try{await SessionCompanion.pair($('companion-code').value);$('companion-code').value='';await checkCompanion();globalThis.SessionConnections?.refresh(true)}catch(error){companionStatus(error.message)}finally{button.disabled=false}};
+ function showCompanion(){if(!privateMode())return;if(!companionText)companionStatus('Searching...');checkCompanion()}
+ // a failed pairing keeps the status label plain and explains the reason in a toast
+ $('companion-controls').onsubmit=async event=>{event.preventDefault();const button=$('companion-pair');button.disabled=true;try{await SessionCompanion.pair($('companion-code').value);$('companion-code').value='';await checkCompanion();globalThis.SessionConnections?.refresh(true)}catch(error){companionStatus('Not connected');globalThis.toast?.(error.message)}finally{button.disabled=false}};
  $('companion-check').onclick=()=>{checkCompanion();globalThis.SessionConnections?.refresh(true)};
  $('companion-guide').onclick=()=>globalThis.SessionConnections?.setup();
  addEventListener('sessiontv:auth',()=>{companionText='';$('companion-status').textContent=''});
@@ -139,7 +162,11 @@
  }
  $('preferences-close').onclick=()=>dialog.close();
  dialog.addEventListener('close',()=>{$('companion-code').value='';if(opener?.isConnected)opener.focus({preventScroll:true});opener=null});
- SessionTV.hooks.after('settings:render',()=>{if(!TV.dbView&&$('preferences-open'))$('preferences-open').onclick=()=>open()});
+ SessionTV.hooks.after('settings:render',()=>{
+  if(TV.dbView)return;
+  if($('preferences-open'))$('preferences-open').onclick=()=>open();
+  if($('connections-settings-open'))$('connections-settings-open').onclick=()=>open('ai');
+ });
  select(selected);
  globalThis.SessionPreferences={open,mount,select,get selected(){return selected}};
 })();

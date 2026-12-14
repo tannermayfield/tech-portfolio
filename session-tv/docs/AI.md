@@ -1,5 +1,11 @@
 # AI Connections and local Codex companion
 
+## GitHub repository linking
+
+Cloud setup in Settings → Connections can link a GitHub repository to a SessionTV project once the GitHub App is registered. Configure the app's user authorization callback as `https://tannermayfield.dev/session-tv/?connect=github`. Install the app on selected repositories. Read-only repository metadata is sufficient for this setup. The GitHub connection does not run Codex or push changes.
+
+Set `SESSIONTV_GITHUB_CLIENT_ID`, `SESSIONTV_GITHUB_CLIENT_SECRET` and `SESSIONTV_GITHUB_APP_SLUG` in the `github-connect` Edge Function's project secrets. The function uses the GitHub token to list the authorized repositories, then discards it. SessionTV saves the chosen repository's ID, name and default branch alongside the project.
+
 ## Status and scope
 
 Supabase sign-in is the application account. It does not sign into ChatGPT or authorize model usage. General ChatGPT chat is optional and requires its own plan-use consent. There is no paid API fallback, subscription token extraction, or access to existing ChatGPT conversations. Demo visitors cannot pair or use an agent.
@@ -49,7 +55,7 @@ The companion supports OpenAI’s official locally hosted app sign-in flow. Chat
 
 1. Sign in to your private SessionTV workspace.
 2. Open Settings → Preferences → AI Connections.
-3. Under ChatGPT, click **Continue with ChatGPT** and approve SessionTV in the OpenAI browser window.
+3. Under ChatGPT, click **Continue with ChatGPT**, then **Open ChatGPT sign-in** when the link appears. Approve SessionTV in the OpenAI tab.
 4. In [ChatGPT Settings → Usage](https://chatgpt.com/settings/usage), leave the option to use credits after your plan limit **off** for SessionTV. Requests consume your existing shared plan allowance; this does not add a separate allowance.
 5. Return to SessionTV, check the connection, then open ChatGPT chat. Select a model available to your signed-in account.
 
