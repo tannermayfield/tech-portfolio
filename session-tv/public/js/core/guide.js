@@ -1,16 +1,17 @@
 /* ---------- the Menu and Settings sheets over the TV screen ---------- */
 /* swapping straight from one sheet to another: no crossfade, so the work screen never peeks through */
-function sheetSnap(){const g=$('tv-guide'),st=$('tv-settings');if(!(g.classList.contains('open')||st.classList.contains('open')))return;
-  g.classList.add('snap');st.classList.add('snap');requestAnimationFrame(()=>requestAnimationFrame(()=>{g.classList.remove('snap');st.classList.remove('snap')}))}
+function sheetSnap(){const sheets=['tv-guide','tv-settings','tv-today'].map($).filter(Boolean);if(!sheets.some(s=>s.classList.contains('open')))return;
+  sheets.forEach(s=>s.classList.add('snap'));requestAnimationFrame(()=>requestAnimationFrame(()=>sheets.forEach(s=>s.classList.remove('snap'))))}
 function openGuide(){return SessionTV.hooks.run('guide:open',arguments,()=>{
-  stopCut();sheetSnap();TV.mode='guide';TV.guideCat=current?.mood||'class';$('tv-settings').classList.remove('open');$('tv-guide').classList.add('open');renderGuide();renderPanel();renderSong();
+  stopCut();sheetSnap();TV.mode='guide';TV.guideCat=current?.mood||'class';$('tv-settings').classList.remove('open');$('tv-today')?.classList.remove('open');$('tv-guide').classList.add('open');renderGuide();renderPanel();renderSong();
 })}
-/* closing Settings returns to where you came from (the Menu, or the channel) */
+/* closing Settings returns to where you came from (Today, the Menu, or the channel) */
 function closeSheets(){
   if(TV.mode==='task')return;
   const back=TV.mode==='settings'?TV.preSet:null;TV.preSet=null;
+  if(back&&back.mode==='today'){openToday();return}
   if(back&&back.mode==='guide'){stopCut();sheetSnap();TV.mode='guide';if(back.cat)TV.guideCat=back.cat;$('tv-settings').classList.remove('open');$('tv-guide').classList.add('open');renderGuide();renderPanel();renderSong();return}
-  TV.mode='task';$('tv-guide').classList.remove('open');$('tv-settings').classList.remove('open');renderPanel();renderSong()}
+  TV.mode='task';$('tv-guide').classList.remove('open');$('tv-settings').classList.remove('open');$('tv-today')?.classList.remove('open');renderPanel();renderSong()}
 $('guide-x').onclick=()=>closeSheets();
 
 /* ---------- the Menu: a cable-style listings grid for Class, an on-demand option menu for Skills and Projects ---------- */

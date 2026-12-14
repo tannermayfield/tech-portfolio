@@ -73,13 +73,14 @@ async function setLevel(id,n){
 }
 
 // Done on an assignment: mark it done and go back to the channel menu
-async function doneToMenu(id){
+/* Done on an assignment marks it done and returns to Today, where the knob picks up the next item */
+async function doneToToday(id){
   const t=T(id);if(!t)return;accumulate();saveState();
   if(typeOf(t)==='class'&&TV.gSel.class===id)TV.gSel.class=null;
-  openGuide();
+  const ids=todayPlan().order;TV.todayPos=Math.max(0,ids.indexOf(id));
+  openToday();
   await guard(()=>db.doc('tasks/'+id).update({status:'done',doneAt:new Date().toISOString()}),'Marked done.');
-  if(TV.gSel.class===id){const nx=candidates('class').find(x=>x.id!==id);TV.gSel.class=nx?nx.id:null}
-  if(TV.mode==='guide')renderGuide();
+  if(TV.mode==='today')renderToday();
 }
 
 /* past assignments, newest first */

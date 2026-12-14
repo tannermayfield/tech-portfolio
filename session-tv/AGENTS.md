@@ -22,7 +22,8 @@ Rule: define each function once, and extend it through `SessionTV.hooks`. Never 
   - `projects.js`: project chat modes and the task board
   - `wrapup.js`: teach-back
   - `log.js`: the learning log
-  - `guide.js`: the Menu
+  - `guide.js`: each section's menu (reached from Today's "View all" or a work page's "← Classes menu" button)
+  - `today.js`: Today, the start screen. `todayPlan()` decides what is due (classes by due window, skills by stage interval, projects from recent skills), and its `order` is the playlist the channel knob steps through
   - `settings.js`: Settings and My Database
   - `boot-state.js`: routing and loading records
 

@@ -19,6 +19,7 @@
 <link rel="stylesheet" href="codex-commands.css">
 <link rel="stylesheet" href="music.css">
 <link rel="stylesheet" href="tooltips.css">
+<link rel="stylesheet" href="today.css">
 <link rel="stylesheet" href="tv-3d.css">
 <link rel="icon" href="favicon.svg" type="image/svg+xml">
 </head>
@@ -149,6 +150,7 @@
       <header class="sheet-head"><h2>Channel Guide</h2><div class="guide-tabs" id="guide-tabs" role="group" aria-label="Channel group"></div><button type="button" class="sheet-x" id="guide-x" aria-label="Close guide">×</button></header>
       <div class="sheet-body" id="guide-body"></div>
      </section>
+     <section class="tv-sheet" id="tv-today" aria-labelledby="today-heading"></section>
      <section class="tv-sheet" id="tv-settings" aria-label="Settings">
       <header class="sheet-head"><h2>Settings</h2><button type="button" class="sheet-x" id="set-x" aria-label="Close settings"><svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></button></header>
       <div class="sheet-body" id="set-body"></div>
@@ -178,7 +180,7 @@
      </div><button type="button" class="knob" id="knob-main"></button></div>
     <div class="knob-wrap small" id="kw-sub"><button type="button" class="knob" id="knob-sub"></button></div>
     <div class="sub-name" id="sub-name"></div>
-    <div class="btn-row"><button type="button" class="rbtn" id="btn-menu" aria-pressed="false"><i></i>Menu</button><button type="button" class="rbtn" id="btn-set" aria-pressed="false"><i></i>Settings</button></div>
+    <div class="btn-row"><button type="button" class="rbtn" id="btn-today" aria-pressed="false"><i></i>Today</button><button type="button" class="rbtn" id="btn-set" aria-pressed="false"><i></i>Settings</button></div>
     <div style="position:relative;width:100%">
      <button type="button" class="timer" id="tv-timer" data-write="disable"></button>
     </div>

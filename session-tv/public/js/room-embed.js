@@ -43,7 +43,9 @@
     for (const lbl of document.querySelectorAll('#kw-main .d2-lbl[data-k]')) labels[lbl.dataset.k] = lbl.textContent.trim().toUpperCase() || labels[lbl.dataset.k];
     return {
       dial: {index: Math.max(0, KEYS.indexOf(active)), active, labels},
-      menu: $('btn-menu')?.getAttribute('aria-pressed') === 'true',
+      // the room's left panel button now opens Today; 'menu' stays as an alias for older room builds
+      today: $('btn-today')?.getAttribute('aria-pressed') === 'true',
+      menu: $('btn-today')?.getAttribute('aria-pressed') === 'true',
       settings: $('btn-set')?.getAttribute('aria-pressed') === 'true',
       timer: readTimer(),
       aria: {knob: $('knob-main')?.getAttribute('aria-label') ?? '', timer: $('tv-timer')?.getAttribute('aria-label') ?? ''},
@@ -65,7 +67,7 @@
       if (dir < 0) $('knob-main').dispatchEvent(new MouseEvent('contextmenu', {bubbles: true, cancelable: true}));
       else $('knob-main').click();
     }
-    else if (cmd === 'menu') $('btn-menu').click();
+    else if (cmd === 'today' || cmd === 'menu') $('btn-today').click();
     else if (cmd === 'settings') $('btn-set').click();
     else if (cmd === 'timer') $('tv-timer').click();
   }

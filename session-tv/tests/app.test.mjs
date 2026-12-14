@@ -55,7 +55,8 @@ test('boots directly into the TV, adds coursework, edits and reloads saved data'
   assert.match(w.document.getElementById('focus').textContent,/Integration test assignment/);
   w.openGuide();
   assert.match(w.document.getElementById('tv-guide').textContent,/Integration test assignment/);
-  await w.doneToMenu(id);
+  await w.doneToToday(id);
+  assert.equal(w.eval('TV.mode'),'today','Done on an assignment returns to Today');
   assert.equal(w.eval('tasks[0].status'),'done');
   const backup=w.SessionTVLocal.backup();
   w.SessionTVLocal.validateBackup(backup);
@@ -361,13 +362,14 @@ test('skill settings show category chips, then each skill in a row with its tool
 });
 
 
-test('Start selects Classes from a saved project session and AI Markdown is formatted safely',async()=>{
+test('Start opens Today from a saved project session and AI Markdown is formatted safely',async()=>{
  const {dom,w}=await boot();
  try {
   w.eval("current.mood='project';document.body.classList.add('tv-home-active');document.getElementById('tv-home').hidden=false");
   w.document.getElementById('tv-home-start').click();
   assert.equal(w.eval('current.mood'),'class');
-  assert.match(w.document.getElementById('tv-guide').textContent,/Classes/);
+  assert.equal(w.eval('TV.mode'),'today');assert.ok(w.document.getElementById('tv-today').classList.contains('open'));
+  assert.match(w.document.getElementById('tv-today').textContent,/Classes[\s\S]*Skills[\s\S]*Projects/);
   w.__markdown='## Sprint\n\n**Goal**\n\n| Task | Hours |\n|---|---:|\n| Setup | 2 |\n\n```sql\nselect 1;\n```\n<script>alert(1)</script><img src=x onerror=alert(1)>[bad](javascript:alert(1))';
   const html=w.eval('fmtMsg(window.__markdown,true)');
   const node=w.document.createElement('div');node.innerHTML=html;
@@ -596,23 +598,52 @@ test('Projects menu groups Airlines Pipeline under Evidence Work and offers Clie
  }finally{dom.window.close();}
 });
 
-test('Today prioritizes classwork and opens the chosen assignment',async()=>{
+test('Today plans classes by due window, skills by stage interval, and projects from recent skills',async()=>{
  const {dom,w,errors}=await boot();
  try{
-  await w.eval("db.collection('tasks').add({track:'class',title:'Old assignment',course:'IS 404',due:'2020-01-01',status:'todo'})");
-  await w.eval("db.collection('tasks').add({track:'class',title:'Later assignment',course:'IS 404',due:'2099-01-01',status:'todo'})");
-  await until(()=>w.eval('tasks.length===2'));
-  w.openGuide();
-  w.document.getElementById('today-open').click();
-  const screen=w.document.getElementById('today');
-  assert.equal(screen.open,true,errors.join('\n'));
-  assert.deepEqual([...screen.querySelectorAll('h3')].map(heading=>heading.textContent),['Class assignments','Skills to practice','Apply skills in projects']);
-  assert.match(screen.textContent,/Old assignment/);
-  assert.doesNotMatch(screen.textContent,/Later assignment/);
-  [...screen.querySelectorAll('button')].find(button=>button.textContent==='Old assignment').click();
-  await until(()=>w.document.getElementById('focus').textContent.includes('Old assignment'));
-  assert.equal(screen.open,false);
-  assert.equal(w.document.body.classList.contains('tv-home-active'),false);
+  w.SessionWorkspace={...w.SessionWorkspace,mode:'private'};
+  const ymd=days=>w.eval('gdYmd(new Date(Date.now()+'+days*864e5+'))'),ago=days=>new Date(Date.now()-days*864e5).toISOString();
+  await w.eval("Promise.all(["+[
+   ["late","Late essay",ymd(-2)],["today","Today quiz",ymd(0)],["soon","Soon lab",ymd(2)],["far","Far project",ymd(5)]
+  ].map(([id,title,due])=>"db.doc('tasks/c-"+id+"').set({track:'class',title:'"+title+"',course:'IS 402',due:'"+due+"',status:'todo'"+(id==='today'?",dueTime:'23:59',skills:['skill:Data:Databases']":'')+"})").join(',')+
+   ",db.doc('tasks/p-apply').set({track:'project',title:'Load flights table',course:'Pipeline',status:'todo',skills:['SQL']}),db.doc('tasks/p-codex').set({track:'project',title:'Codex chore',course:'Pipeline',status:'todo',skills:['SQL']}),db.doc('projects/pipeline').set({name:'Pipeline',taskAssignments:{'p-apply':'me','p-codex':'ai'}})])");
+  w.eval("store('sb.skillChannels',{[skillChannelId('Data','SQL')]:{level:2,lastPracticed:'"+ago(0)+"'},[skillChannelId('Data','Python (Data)')]:{level:2,lastPracticed:'"+ago(4)+"'},[skillChannelId('Data','Visualization')]:{level:3,lastPracticed:'"+ago(2)+"'}})");
+  await until(()=>w.eval("tasks.length===6&&projData('Pipeline').taskAssignments?.['p-apply']==='me'"));
+  const plan=w.eval('todayPlan()');
+  assert.deepEqual(Array.from(plan.classes.pastDue,t=>t.title),['Late essay']);
+  assert.deepEqual(Array.from(plan.classes.dueToday,t=>t.title),['Today quiz']);
+  assert.deepEqual(Array.from(plan.classes.soon,t=>t.title),['Soon lab'],'only the next 3 days');
+  const skills=Array.from(plan.skills,s=>s.skill.title);
+  assert.equal(skills[0],'Databases','skills on upcoming classwork come first');
+  assert.match(plan.skills[0].reason,/Today quiz/);
+  assert.ok(skills.includes('Python (Data)'),'Learned skill practiced 4 days ago is due (3-day interval)');
+  assert.ok(!skills.includes('SQL'),'practiced today: not due');
+  assert.ok(!skills.includes('Visualization'),'Experienced skill practiced 2 days ago: not due (7-day interval)');
+  assert.deepEqual(Array.from(plan.projects,p=>p.task.title),['Load flights table'],'Apply (Me) tasks using a skill practiced today; Codex tasks are left out');
+  assert.deepEqual(Array.from(plan.order).slice(0,3),['c-late','c-today','c-soon']);
+  // the Today screen, its play order, and the knob
+  const screen=w.document.getElementById('tv-today');
+  assert.equal(w.eval('TV.mode'),'today','Start (pressed by boot) opens Today');
+  w.document.getElementById('btn-today').click();assert.equal(w.eval('TV.mode'),'task','the Today button toggles Today closed');
+  w.document.getElementById('btn-today').click();
+  assert.ok(screen.classList.contains('open'));assert.equal(w.document.getElementById('btn-today').getAttribute('aria-pressed'),'true');
+  assert.deepEqual([...screen.querySelectorAll('.td-col-head h3')].map(h=>h.textContent),['Classes','Skills','Projects']);
+  assert.deepEqual([...screen.querySelectorAll('.td-group h4')].map(h=>h.firstChild.textContent),['Past due','Due today','Next 3 days']);
+  assert.equal(screen.querySelector('.td-item.is-next .td-t').textContent,'Late essay');
+  assert.doesNotMatch(screen.textContent,/Far project/);
+  w.document.getElementById('today-play').click();
+  await until(()=>w.eval('current.active')==='c-late');
+  assert.equal(screen.classList.contains('open'),false);
+  w.document.getElementById('knob-main').click();
+  await until(()=>w.eval('current.active')==='c-today');
+  w.document.getElementById('knob-main').dispatchEvent(new w.MouseEvent('contextmenu',{bubbles:true,cancelable:true}));
+  await until(()=>w.eval('current.active')==='c-late');
+  // the work page's top-left button opens this section's menu; Today's View all opens a section's menu
+  assert.equal(w.document.getElementById('section-menu').textContent,'← Classes menu');
+  w.document.getElementById('section-menu').click();
+  assert.equal(w.eval('TV.mode'),'guide');assert.equal(w.eval('TV.guideCat'),'class');
+  w.openToday();screen.querySelector('[data-menu="skill"]').click();
+  assert.equal(w.eval('TV.mode'),'guide');assert.equal(w.eval('TV.guideCat'),'skill');
   assert.deepEqual(errors,[]);
  }finally{dom.window.close();}
 });

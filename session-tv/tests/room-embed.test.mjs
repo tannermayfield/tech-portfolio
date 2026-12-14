@@ -68,18 +68,23 @@ test("the room's commands work the panel's own controls", async () => {
   const {w, close, errors} = await boot('http://127.0.0.1:4173/?embed=room');
   try {
     w.document.getElementById('tv-home-start').click();   // past the start screen, as a visitor would be
-    const R = w.SessionTVRoom, start = R.readState().dial.index;
+    const R = w.SessionTVRoom;
+    // the knob plays Today's list in order (first item, then back around to the last); with nothing planned it opens Today
+    w.eval('closeSheets()');
+    const planned = w.eval('todayPlan().order.length');
     R.apply({cmd: 'knob-main', dir: 1});
-    assert.equal(R.readState().dial.index, (start + 1) % 3);
+    assert.ok(w.eval(planned ? 'TV.todayPos===0' : "TV.mode==='today'"));
+    w.eval('closeSheets()');
     R.apply({cmd: 'knob-main', dir: -1});
-    assert.equal(R.readState().dial.index, start);
-    // Start may open the Menu itself, so check that each press toggles, from wherever it starts
-    const menu0 = R.readState().menu;
+    assert.ok(w.eval(planned ? 'TV.todayPos===todayPlan().order.length-1' : "TV.mode==='today'"));
+    // the room's left panel button opens Today ('menu' is the older name); Start may already show Today, so check that each press toggles
+    const today0 = R.readState().today;
+    R.apply({cmd: 'today'});
+    assert.equal(R.readState().today, !today0);
+    assert.equal(R.readState().today, w.eval('TV.mode') === 'today');
+    assert.equal(R.readState().menu, R.readState().today);
     R.apply({cmd: 'menu'});
-    assert.equal(R.readState().menu, !menu0);
-    assert.equal(R.readState().menu, w.eval('TV.mode') === 'guide');
-    R.apply({cmd: 'menu'});
-    assert.equal(R.readState().menu, menu0);
+    assert.equal(R.readState().today, today0);
     const settings0 = R.readState().settings;
     R.apply({cmd: 'settings'});
     assert.equal(R.readState().settings, !settings0);
