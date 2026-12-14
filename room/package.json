@@ -1,0 +1,32 @@
+{
+  "name": "room",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Tanner Mayfield's 3D portfolio room, served at /room/",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview --port 4180",
+    "test": "node --test tests/*.test.mjs",
+    "e2e": "playwright test",
+    "assets": "node scripts/optimize-assets.mjs",
+    "poster": "node scripts/capture-poster.mjs"
+  },
+  "engines": {
+    "node": ">=22.9.0"
+  },
+  "dependencies": {
+    "three": "^0.187.0",
+    "topojson-client": "^3.1.0",
+    "world-atlas": "^2.0.2"
+  },
+  "devDependencies": {
+    "@gltf-transform/cli": "^4.5.1",
+    "@gltf-transform/core": "^4.5.1",
+    "@gltf-transform/extensions": "^4.5.1",
+    "@playwright/test": "^1.65.1",
+    "draco3dgltf": "^1.5.9",
+    "vite": "^8.4.0"
+  }
+}

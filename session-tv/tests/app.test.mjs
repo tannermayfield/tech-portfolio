@@ -55,7 +55,8 @@ test('boots directly into the TV, adds coursework, edits and reloads saved data'
   assert.match(w.document.getElementById('focus').textContent,/Integration test assignment/);
   w.openGuide();
   assert.match(w.document.getElementById('tv-guide').textContent,/Integration test assignment/);
-  await w.doneToMenu(id);
+  await w.doneToToday(id);
+  assert.equal(w.eval('TV.mode'),'today','Done on an assignment returns to Today');
   assert.equal(w.eval('tasks[0].status'),'done');
   const backup=w.SessionTVLocal.backup();
   w.SessionTVLocal.validateBackup(backup);
@@ -150,7 +151,8 @@ test('public preview keeps sign-in usable and blocks record editing in the DOM',
 test('appearance preferences persist without changing workspace data',async()=>{const {dom,w,errors}=await boot();try{assert.equal(w.document.getElementById('workspace-banner'),null);w.document.getElementById('btn-set').click();const titles=[...w.document.querySelectorAll('#set-body .set-card>h3')].map(x=>x.textContent);assert.deepEqual(titles.slice(0,4),['Account','Preferences','Exit SessionTV','Connections']);assert.equal(titles.includes('Appearance'),false);assert.equal(w.document.getElementById('session-preferences-open'),null);assert.ok(w.document.getElementById('session-connection-summary'));assert.equal(w.document.getElementById('session-exit').href,'https://tannermayfield.dev/#projects');
  assert.equal(w.document.body.dataset.screenStatic,'on');assert.equal(w.document.body.dataset.screenColor,'bw');
  w.document.getElementById('preferences-open').click();assert.equal(w.document.getElementById('preferences').open,true);assert.equal(w.document.getElementById('pref-tab-appearance').getAttribute('aria-selected'),'true');
- for(const key of ['sections','voices','music','ai'])assert.equal(w.document.getElementById('pref-tab-'+key).hidden,true,key+' needs a private workspace');
+ for(const key of ['sections','voices','ai'])assert.equal(w.document.getElementById('pref-tab-'+key).hidden,true,key+' needs a private workspace');
+ assert.equal(w.document.getElementById('pref-tab-music').hidden,false,'TV Radio is for everyone');assert.ok(w.document.querySelector('#session-music .radio-controls'));
  w.document.querySelector('[data-pref="scheme"][data-value="dark"]').click();w.document.querySelector('[data-pref="screenStatic"][data-value="off"]').click();w.document.querySelector('[data-pref="cut"][data-value="0"]').click();
  assert.equal(w.document.body.dataset.scheme,'dark');assert.equal(w.document.body.dataset.screenStatic,'off');assert.equal(w.document.body.dataset.screenColor,'bw','static and color are independent');assert.equal(w.eval('TV.cutLen'),0);
  w.document.querySelector('[data-pref="screenColor"][data-value="color"]').click();assert.equal(w.document.body.dataset.screenColor,'color');assert.equal(w.document.querySelector('[data-pref="screenColor"][data-value="color"]').getAttribute('aria-pressed'),'true');
@@ -172,7 +174,7 @@ test('Preferences is one tabbed popup with arrow-key tabs, private tabs and a co
   w.document.getElementById('btn-set').click();w.document.getElementById('preferences-open').click();
   const dialog=w.document.getElementById('preferences'),list=dialog.querySelector('[role=tablist]'),tabs=[...list.querySelectorAll('[role=tab]')];
   assert.equal(dialog.open,true);assert.equal(dialog.getAttribute('aria-labelledby'),'preferences-heading');assert.equal(list.getAttribute('aria-orientation'),'vertical');
-  assert.deepEqual(tabs.map(tab=>tab.textContent),['Appearance','Sections','Voices','Apple Music','Connections','Coach']);
+  assert.deepEqual(tabs.map(tab=>tab.textContent),['Appearance','Sections','Voices','TV Radio','Connections','Coach']);
   for(const tab of tabs){const panel=w.document.getElementById(tab.getAttribute('aria-controls'));assert.equal(panel.getAttribute('role'),'tabpanel');assert.equal(panel.getAttribute('aria-labelledby'),tab.id)}
   assert.deepEqual(tabs.map(tab=>tab.tabIndex),[0,-1,-1,-1,-1,-1]);
   const key=(tab,name)=>tab.dispatchEvent(new w.KeyboardEvent('keydown',{key:name,bubbles:true,cancelable:true}));
@@ -360,13 +362,14 @@ test('skill settings show category chips, then each skill in a row with its tool
 });
 
 
-test('Start selects Classes from a saved project session and AI Markdown is formatted safely',async()=>{
+test('Start opens Today from a saved project session and AI Markdown is formatted safely',async()=>{
  const {dom,w}=await boot();
  try {
   w.eval("current.mood='project';document.body.classList.add('tv-home-active');document.getElementById('tv-home').hidden=false");
   w.document.getElementById('tv-home-start').click();
   assert.equal(w.eval('current.mood'),'class');
-  assert.match(w.document.getElementById('tv-guide').textContent,/Classes/);
+  assert.equal(w.eval('TV.mode'),'today');assert.ok(w.document.getElementById('tv-today').classList.contains('open'));
+  assert.match(w.document.getElementById('tv-today').textContent,/Classes[\s\S]*Skills[\s\S]*Projects/);
   w.__markdown='## Sprint\n\n**Goal**\n\n| Task | Hours |\n|---|---:|\n| Setup | 2 |\n\n```sql\nselect 1;\n```\n<script>alert(1)</script><img src=x onerror=alert(1)>[bad](javascript:alert(1))';
   const html=w.eval('fmtMsg(window.__markdown,true)');
   const node=w.document.createElement('div');node.innerHTML=html;
@@ -379,7 +382,7 @@ test('Start selects Classes from a saved project session and AI Markdown is form
 });
 
 
-test('section preferences keep identity, Voicebox voices and Apple Music in separate private tabs',async()=>{
+test('section preferences keep identity and Voicebox voices in private tabs, with TV Radio for everyone',async()=>{
  const {dom,w,errors}=await boot();
  try {
   w.SessionWorkspace={...w.SessionWorkspace,mode:'private'};
@@ -397,7 +400,7 @@ test('section preferences keep identity, Voicebox voices and Apple Music in sepa
   assert.equal(w.document.getElementById('pref-panel-voices').hidden,false);
   assert.equal(w.document.querySelectorAll('.voice-section').length,3);
   w.document.getElementById('pref-tab-music').click();
-  assert.equal(w.document.querySelectorAll('.music-section').length,3);
+  assert.ok(w.document.querySelector('#pref-panel-music .radio-controls'));
   assert.equal(w.document.querySelectorAll('iframe').length,0);
   assert.equal(w.document.getElementById('workspace-profile'),null);
   assert.equal(w.document.querySelectorAll('#coach-form [data-speech]').length,1);
@@ -592,5 +595,55 @@ test('Projects menu groups Airlines Pipeline under Evidence Work and offers Clie
   assert.match(w.eval("projModeSeg({course:'Airlines Pipeline'})"),/data-pmode="client"/);
   assert.doesNotMatch(w.eval("projModeSeg({course:'Airlines Pipeline'})"),/data-pmode="work"/);
   assert.match(w.eval("projModeSeg({course:'Weekend Studio'})"),/data-pmode="work"/);
+ }finally{dom.window.close();}
+});
+
+test('Today plans classes by due window, skills by stage interval, and projects from recent skills',async()=>{
+ const {dom,w,errors}=await boot();
+ try{
+  w.SessionWorkspace={...w.SessionWorkspace,mode:'private'};
+  const ymd=days=>w.eval('gdYmd(new Date(Date.now()+'+days*864e5+'))'),ago=days=>new Date(Date.now()-days*864e5).toISOString();
+  await w.eval("Promise.all(["+[
+   ["late","Late essay",ymd(-2)],["today","Today quiz",ymd(0)],["soon","Soon lab",ymd(2)],["far","Far project",ymd(5)]
+  ].map(([id,title,due])=>"db.doc('tasks/c-"+id+"').set({track:'class',title:'"+title+"',course:'IS 402',due:'"+due+"',status:'todo'"+(id==='today'?",dueTime:'23:59',skills:['skill:Data:Databases']":'')+"})").join(',')+
+   ",db.doc('tasks/p-apply').set({track:'project',title:'Load flights table',course:'Pipeline',status:'todo',skills:['SQL']}),db.doc('tasks/p-codex').set({track:'project',title:'Codex chore',course:'Pipeline',status:'todo',skills:['SQL']}),db.doc('projects/pipeline').set({name:'Pipeline',taskAssignments:{'p-apply':'me','p-codex':'ai'}})])");
+  w.eval("store('sb.skillChannels',{[skillChannelId('Data','SQL')]:{level:2,lastPracticed:'"+ago(0)+"'},[skillChannelId('Data','Python (Data)')]:{level:2,lastPracticed:'"+ago(4)+"'},[skillChannelId('Data','Visualization')]:{level:3,lastPracticed:'"+ago(2)+"'}})");
+  await until(()=>w.eval("tasks.length===6&&projData('Pipeline').taskAssignments?.['p-apply']==='me'"));
+  const plan=w.eval('todayPlan()');
+  assert.deepEqual(Array.from(plan.classes.pastDue,t=>t.title),['Late essay']);
+  assert.deepEqual(Array.from(plan.classes.dueToday,t=>t.title),['Today quiz']);
+  assert.deepEqual(Array.from(plan.classes.soon,t=>t.title),['Soon lab'],'only the next 3 days');
+  const skills=Array.from(plan.skills,s=>s.skill.title);
+  assert.equal(skills[0],'Databases','skills on upcoming classwork come first');
+  assert.match(plan.skills[0].reason,/Today quiz/);
+  assert.ok(skills.includes('Python (Data)'),'Learned skill practiced 4 days ago is due (3-day interval)');
+  assert.ok(!skills.includes('SQL'),'practiced today: not due');
+  assert.ok(!skills.includes('Visualization'),'Experienced skill practiced 2 days ago: not due (7-day interval)');
+  assert.deepEqual(Array.from(plan.projects,p=>p.task.title),['Load flights table'],'Apply (Me) tasks using a skill practiced today; Codex tasks are left out');
+  assert.deepEqual(Array.from(plan.order).slice(0,3),['c-late','c-today','c-soon']);
+  // the Today screen, its play order, and the knob
+  const screen=w.document.getElementById('tv-today');
+  assert.equal(w.eval('TV.mode'),'today','Start (pressed by boot) opens Today');
+  w.document.getElementById('btn-today').click();assert.equal(w.eval('TV.mode'),'task','the Today button toggles Today closed');
+  w.document.getElementById('btn-today').click();
+  assert.ok(screen.classList.contains('open'));assert.equal(w.document.getElementById('btn-today').getAttribute('aria-pressed'),'true');
+  assert.deepEqual([...screen.querySelectorAll('.td-col-head h3')].map(h=>h.textContent),['Classes','Skills','Projects']);
+  assert.deepEqual([...screen.querySelectorAll('.td-group h4')].map(h=>h.firstChild.textContent),['Past due','Due today','Next 3 days']);
+  assert.equal(screen.querySelector('.td-item.is-next .td-t').textContent,'Late essay');
+  assert.doesNotMatch(screen.textContent,/Far project/);
+  w.document.getElementById('today-play').click();
+  await until(()=>w.eval('current.active')==='c-late');
+  assert.equal(screen.classList.contains('open'),false);
+  w.document.getElementById('knob-main').click();
+  await until(()=>w.eval('current.active')==='c-today');
+  w.document.getElementById('knob-main').dispatchEvent(new w.MouseEvent('contextmenu',{bubbles:true,cancelable:true}));
+  await until(()=>w.eval('current.active')==='c-late');
+  // the work page's top-left button opens this section's menu; Today's View all opens a section's menu
+  assert.equal(w.document.getElementById('section-menu').textContent,'← Classes menu');
+  w.document.getElementById('section-menu').click();
+  assert.equal(w.eval('TV.mode'),'guide');assert.equal(w.eval('TV.guideCat'),'class');
+  w.openToday();screen.querySelector('[data-menu="skill"]').click();
+  assert.equal(w.eval('TV.mode'),'guide');assert.equal(w.eval('TV.guideCat'),'skill');
+  assert.deepEqual(errors,[]);
  }finally{dom.window.close();}
 });

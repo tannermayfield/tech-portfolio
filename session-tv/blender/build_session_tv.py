@@ -31,7 +31,6 @@ CRT = (68.71, 68.71, 1073.66, 559.29)                       # .crt (radius 7% / 
 CRT_RX, CRT_RY = 0.07 * (CRT[2] - CRT[0]), 0.10 * (CRT[3] - CRT[1])
 TIMER = (1111.09, 59.39, 1225.05, 108.95); TIMER_R = 10     # #tv-timer
 SPEAKER = (1111.09, 280.23, 1225.05, 494.16); SPEAKER_R = 9  # .speaker
-SONG = (1111.09, 505.99, 1225.05, 571.57); SONG_R = 5       # #song-note
 KNOB_C = (1168.06, 181.46); KNOB_R = 62.16 / 2              # #knob-main (measure at rotate(0deg)!)
 BTN_CS = [(1139.57, 241.39), (1196.55, 241.39)]; BTN_R = 23.68 / 2  # .rbtn i
 
@@ -346,7 +345,8 @@ def build():
     for me in [m for m in bpy.data.meshes if not m.users]:
         bpy.data.meshes.remove(me)
     sc = bpy.data.scenes.new(SCENE)
-    bpy.context.window.scene = sc
+    if bpy.context.window:                      # none when run headless (blender -b)
+        bpy.context.window.scene = sc
     col = bpy.data.collections.new(COL)
     sc.collection.children.link(col)
     sc.unit_settings.system = 'METRIC'
@@ -383,7 +383,6 @@ def build():
         prism("cut_Tube", rrect(grow(CRT, 12), CRT_RX + 12, CRT_RY + 12), Y_FACE - 0.01, 0.03),
         prism("cut_Timer", rrect(grow(TIMER, 3), TIMER_R + 3), Y_FACE - 0.01, 0.03),
         prism("cut_Speaker", rrect(SPEAKER, SPEAKER_R), Y_FACE - 0.01, 0.03),
-        prism("cut_Song", rrect(grow(SONG, 2), SONG_R + 2), Y_FACE - 0.01, 0.0115),
         prism("cut_KnobWell", circle(KNOB_C, KNOB_R + 5), Y_FACE - 0.01, 0.0118),
         prism("cut_Seam", rrect((DIV_X - 0.8, FACE[1] - 2, DIV_X + 0.8, FACE[3] + 2), 0), Y_FACE - 0.01, 0.0109),
     ]
@@ -438,9 +437,6 @@ def build():
     cut(st2, prism("cut_SpeakerTrimHole", rrect(grow(SPEAKER, -0.6), SPEAKER_R - 0.6), Y_FACE - 0.01, 0.04))
     bevel(st2, 0.0007, seg=2)
     smooth(st2)
-
-    # song-note seat (the brass card itself stays HTML)
-    prism("SongSeat", rrect(grow(SONG, 2), SONG_R + 2), -0.0125, 0.004, seam)
 
     # main knob well + knob (knob renders as its own sprite so CSS can rotate it)
     prism("KnobWellFloor", circle(KNOB_C, KNOB_R + 5), -0.0115, 0.004, seam)

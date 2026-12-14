@@ -20,13 +20,13 @@ function boot({mode='private',active='class-a',projectMode='apply',connected=tru
 test('class study chat uses private ChatGPT live model, fixed Medium, assignment context, and Markdown replies',async()=>{
  const app=boot();try{await app.w.SessionStudyChats.refresh();assert.equal(app.w.SessionStudyChats.state.ready,true);assert.equal(app.w.SessionStudyChats.setEffort('low'),false);
  const result=await app.w.sendCoach('Help me understand <img src=x onerror=alert(1)>');assert.equal(result.completed,true);assert.equal(result.sent,true);assert.equal(result.text,'**Concept** explained');const request=app.calls.find(call=>call.type==='start').options;assert.equal(request.model,'newest-model');assert.equal(request.effort,'medium');assert(request.messages[0].content.includes('Design a schema'));assert(request.messages[0].content.includes('IS 350'));assert(request.messages[0].content.includes('2026-12-01'));assert(request.messages[0].content.includes('SQL joins'));assert(!('workspace'in request));
- const record=app.data.get('sb.studyChats')['class-a'];assert.equal(record.messages.length,2);assert.equal(record.messages[1].content,'**Concept** explained');assert.equal(app.w.document.querySelector('#coach-log img'),null);assert(app.w.document.querySelector('#coach-log strong'));assert(app.formatted.every(value=>value.ai===true));assert.equal(app.w.coachTurns['class-a'].length,2);
+ const record=app.data.get('sb.studyChats')['class:is 350'];assert.equal(record.messages.length,2);assert.equal(record.messages[1].content,'**Concept** explained');assert.equal(app.w.document.querySelector('#coach-log img'),null);assert(app.w.document.querySelector('#coach-log strong'));assert(app.formatted.every(value=>value.ai===true));assert.equal(app.w.coachTurns['class-a'].length,2);
  }finally{app.dom.window.close();}
 });
-test('class assignments and skills retain independent conversations and newest model overrides a saved older choice',async()=>{
+test('assignments share their class conversation and skills retain independent conversations and newest model overrides a saved older choice',async()=>{
  const values={'sb.studyChatAccount':'account-a','sb.chatgptAccount':'account-a','sb.studyChats':{'class-a':{account:'account-a',model:'older-model',effort:'low',messages:[{role:'user',content:'Old question'},{role:'assistant',content:'Earlier response'}]}}};
  const app=boot({values,models:[{slug:'newest-model'},{slug:'older-model'}]});try{await app.w.SessionStudyChats.refresh();assert.equal(app.w.SessionStudyChats.state.model,'newest-model');assert.equal(app.w.SessionStudyChats.state.effort,'medium');await app.w.sendCoach('Follow up');
- app.w.current.active='class-b';app.w.renderWork();await app.w.sendCoach('Second assignment');app.w.current.active='skill-a';app.w.current.wrapUp['skill-a']=true;app.w.renderWork();await app.w.sendCoach('Teach back time');const request=app.calls.filter(call=>call.type==='start').at(-1).options;assert.match(request.messages[0].content,/SQL joins/);assert.match(request.messages[0].content,/Explain join behavior/);assert.match(request.messages[0].content,/teach this skill back/);assert(!request.messages.some(message=>message.content==='Follow up'));const histories=app.data.get('sb.studyChats');assert.equal(Object.keys(histories).length,3);assert.equal(histories['class-a'].messages.length,4);assert.equal(histories['class-b'].messages.length,2);assert.equal(histories['skill-a'].messages.length,2);
+ app.w.current.active='class-b';app.w.renderWork();await app.w.sendCoach('Second assignment');app.w.current.active='skill-a';app.w.current.wrapUp['skill-a']=true;app.w.renderWork();await app.w.sendCoach('Teach back time');const request=app.calls.filter(call=>call.type==='start').at(-1).options;assert.match(request.messages[0].content,/SQL joins/);assert.match(request.messages[0].content,/Explain join behavior/);assert.match(request.messages[0].content,/teach this skill back/);assert(!request.messages.some(message=>message.content==='Follow up'));const histories=app.data.get('sb.studyChats');assert.equal(Object.keys(histories).length,3);assert.equal(histories['class-a'].messages.length,2);assert.equal(histories['class:is 350'].messages.length,6);assert.equal(histories['skill-a'].messages.length,2);
  }finally{app.dom.window.close();}
 });
 test('not-connected state offers the actual AI preference tab without using legacy inference',async()=>{
@@ -70,12 +70,12 @@ test('Code review practice uses the selected tool and asks for a justified verdi
 });
 test('failed and incomplete streams preserve user messages and partial replies with visible recovery',async()=>{
  for(const type of ['error','response.failed','response.incomplete','unfinished']){
-  const app=boot({start:async({onEvent})=>{onEvent({type:'response.output_text.delta',delta:'Partial answer'});if(type!=='unfinished')onEvent({type,message:'Usage unavailable'});}});try{await app.w.SessionStudyChats.refresh();const result=await app.w.sendCoach('Question');assert.equal(result.completed,false);const history=app.data.get('sb.studyChats')['class-a'];assert.equal(history.messages[0].content,'Question');assert.equal(history.messages[1].content,'Partial answer');assert.match(app.w.document.getElementById('coach-log').textContent,type==='unfinished'?/before completion/:/Usage unavailable/);assert.equal(app.w.SessionStudyChats.state.busy,false);
+  const app=boot({start:async({onEvent})=>{onEvent({type:'response.output_text.delta',delta:'Partial answer'});if(type!=='unfinished')onEvent({type,message:'Usage unavailable'});}});try{await app.w.SessionStudyChats.refresh();const result=await app.w.sendCoach('Question');assert.equal(result.completed,false);const history=app.data.get('sb.studyChats')['class:is 350'];assert.equal(history.messages[0].content,'Question');assert.equal(history.messages[1].content,'Partial answer');assert.match(app.w.document.getElementById('coach-log').textContent,type==='unfinished'?/before completion/:/Usage unavailable/);assert.equal(app.w.SessionStudyChats.state.busy,false);
   }finally{app.dom.window.close();}
  }
 });
 test('Stop aborts inference and keeps the streamed portion',async()=>{
- let started;const app=boot({start:({onEvent,signal})=>new Promise((resolve,reject)=>{onEvent({type:'response.output_text.delta',delta:'First half'});started=()=>{assert.equal(signal.aborted,true);reject(new app.w.DOMException('Stopped','AbortError'));};signal.addEventListener('abort',()=>started());})});try{await app.w.SessionStudyChats.refresh();const sending=app.w.sendCoach('Question');await wait(()=>started);assert.match(app.w.document.getElementById('coach-log').textContent,/First half/);app.w.SessionStudyChats.stop();const result=await sending;assert.equal(result.completed,false);assert.equal(app.data.get('sb.studyChats')['class-a'].messages[1].content,'First half');assert.match(app.w.document.getElementById('coach-log').textContent,/Stopped/);
+ let started;const app=boot({start:({onEvent,signal})=>new Promise((resolve,reject)=>{onEvent({type:'response.output_text.delta',delta:'First half'});started=()=>{assert.equal(signal.aborted,true);reject(new app.w.DOMException('Stopped','AbortError'));};signal.addEventListener('abort',()=>started());})});try{await app.w.SessionStudyChats.refresh();const sending=app.w.sendCoach('Question');await wait(()=>started);assert.match(app.w.document.getElementById('coach-log').textContent,/First half/);app.w.SessionStudyChats.stop();const result=await sending;assert.equal(result.completed,false);assert.equal(app.data.get('sb.studyChats')['class:is 350'].messages[1].content,'First half');assert.match(app.w.document.getElementById('coach-log').textContent,/Stopped/);
  }finally{app.dom.window.close();}
 });
 test('sign-out invalidates delayed callbacks and prevents stale history or DOM updates',async()=>{
@@ -83,11 +83,11 @@ test('sign-out invalidates delayed callbacks and prevents stale history or DOM u
  }finally{app.dom.window.close();}
 });
 test('account changes clear earlier account study history before a new request',async()=>{
- const app=boot();try{await app.w.SessionStudyChats.refresh();await app.w.sendCoach('Old account question');app.data.set('sb.chatgptChats',[{role:'user',content:'Old general conversation'}]);app.w.SessionCompanion.chatGPTStatus=async()=>({connected:true,account:{client_id:'account-b'}});await app.w.SessionStudyChats.refresh();assert.deepEqual(app.data.get('sb.studyChats'),{});assert.deepEqual(app.data.get('sb.chatgptChats'),[]);await app.w.sendCoach('New account question');const request=app.calls.filter(call=>call.type==='start').at(-1).options;assert(!request.messages.some(message=>message.content==='Old account question'));assert.equal(app.data.get('sb.studyChats')['class-a'].account,'account-b');
+ const app=boot();try{await app.w.SessionStudyChats.refresh();await app.w.sendCoach('Old account question');app.data.set('sb.chatgptChats',[{role:'user',content:'Old general conversation'}]);app.w.SessionCompanion.chatGPTStatus=async()=>({connected:true,account:{client_id:'account-b'}});await app.w.SessionStudyChats.refresh();assert.deepEqual(app.data.get('sb.studyChats'),{});assert.deepEqual(app.data.get('sb.chatgptChats'),[]);await app.w.sendCoach('New account question');const request=app.calls.filter(call=>call.type==='start').at(-1).options;assert(!request.messages.some(message=>message.content==='Old account question'));assert.equal(app.data.get('sb.studyChats')['class:is 350'].account,'account-b');
  }finally{app.dom.window.close();}
 });
 test('large context and full histories produce bounded paired requests under the companion body limit',async()=>{
- const messages=Array.from({length:60},(_,index)=>({role:index%2?'assistant':'user',content:'界'.repeat(1000)}));const values={'sb.studyChatAccount':'account-a','sb.chatgptAccount':'account-a','sb.studyChats':{'class-a':{account:'account-a',messages}}};const app=boot({values});try{app.w.tasks[0].description='界'.repeat(100000);await app.w.SessionStudyChats.refresh();await app.w.sendCoach('Explain this');const request=app.calls.find(call=>call.type==='start').options;const body={model:request.model,effort:request.effort,messages:request.messages};assert(new TextEncoder().encode(JSON.stringify(body)).length<=30000);assert(request.messages.length<62);assert.equal(request.messages[1].role,'user');assert.equal(app.data.get('sb.studyChats')['class-a'].messages.length,62);
+ const messages=Array.from({length:60},(_,index)=>({role:index%2?'assistant':'user',content:'界'.repeat(1000)}));const values={'sb.studyChatAccount':'account-a','sb.chatgptAccount':'account-a','sb.studyChats':{'class-a':{account:'account-a',messages}}};const app=boot({values});try{app.w.tasks[0].description='界'.repeat(100000);await app.w.SessionStudyChats.refresh();await app.w.sendCoach('Explain this');const request=app.calls.find(call=>call.type==='start').options;const body={model:request.model,effort:request.effort,messages:request.messages};assert(new TextEncoder().encode(JSON.stringify(body)).length<=30000);assert(request.messages.length<62);assert.equal(request.messages[1].role,'user');assert.equal(app.data.get('sb.studyChats')['class:is 350'].messages.length,62);
  }finally{app.dom.window.close();}
 });
 
@@ -111,5 +111,21 @@ test('skill study chats describe the learner from the coach profile, the stage b
   assert.match(content,/The learner is Sam, an Information Systems student preparing for a data analyst internship \(focus: SQL\)\. Use they\/them pronouns/);
   assert.match(content,/Match their stage\./);assert.match(content,/They have a SQL editor open beside this chat\./);assert.deepEqual(flags,[false]);
   assert.match(content,/"level":"Learned"/);
+ }finally{app.dom.window.close();}
+});
+
+test('Chat and Work change the coaching instruction within the same class history',async()=>{
+ const app=boot();
+ try{
+  await app.w.SessionStudyChats.refresh();
+  const work=[...app.w.document.querySelectorAll('.study-modes button')].find(button=>button.textContent==='Work');
+  work.click();
+  await app.w.sendCoach('Guide me through the exercise');
+  assert.equal(app.data.get('sb.studyChatModes')['class:is 350'],'work');
+  assert.match(app.calls.filter(call=>call.type==='start').at(-1).options.messages[0].content,/Work mode/);
+  const chat=[...app.w.document.querySelectorAll('.study-modes button')].find(button=>button.textContent==='Chat');
+  chat.click();await app.w.sendCoach('Can you explain that?');
+  assert.equal(app.data.get('sb.studyChats')['class:is 350'].messages.length,4);
+  assert.match(app.calls.filter(call=>call.type==='start').at(-1).options.messages[0].content,/Chat mode/);
  }finally{app.dom.window.close();}
 });

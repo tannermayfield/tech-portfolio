@@ -5,7 +5,6 @@ function accumulate(){
   current.activeSince=now;
 }
 const isDoneNow=t=>t&&(isSkill(t)?(current.practiced||[]).includes(t.id):t.status==='done');
-function firstOpenIn(mood,skip){return candidates(mood).find(t=>t.id!==skip&&!isDoneNow(t))?.id||null}
 function spentInType(k){
   let ms=0;for(const id in current.timeOn){const t=T(id);if(t&&typeOf(t)===k)ms+=current.timeOn[id]}
   const a=T(current.active);if(a&&typeOf(a)===k&&current.activeSince)ms+=Math.min(Date.now()-current.activeSince,150*60000);
@@ -92,9 +91,10 @@ function renderWork(){return SessionTV.hooks.run('work:render',arguments,()=>{
     :isSkill(t)?(current.wrapUp?.[t.id]?`<button class="btn primary" id="done-btn" data-write title="Save this conversation and move to the next skill">Next skill</button>`:`<button class="btn primary" id="wrapup-btn" data-write title="Stop practicing and teach back what you know">Wrap up</button>`)
     :`<button class="btn primary" id="done-btn" data-write title="Mark this assignment done and go back to the channel menu">Done</button>`;
   const head=type==='project'?(t.course||'Project'):t.title;
-  f.innerHTML=`<div class="chat-title"><h2 title="${esc(head)}">${esc(head)}</h2></div>
+  f.innerHTML=`<div class="chat-title"><button type="button" class="btn ghost section-menu" id="section-menu">← ${esc(MAIN_LBL[type])} menu</button><h2 title="${esc(head)}">${esc(head)}</h2></div>
     <div class="row chat-actions" id="chat-actions">${type==='skill'?`<span class="lvl-wrap">${lvlCtl(t)}</span>`:''}${type==='class'?`<button class="btn ghost" id="info-btn" title="Assignment details">Details</button>`:''}${type==='project'?projModeSeg(t):doneBtn}</div>`;
-  if($('done-btn'))$('done-btn').onclick=()=>{if(isSkill(t)){saveSkillChat(t.id);markDone(t.id)}else doneToMenu(t.id)};
+  $('section-menu').onclick=()=>openSectionMenu(type);
+  if($('done-btn'))$('done-btn').onclick=()=>{if(isSkill(t)){saveSkillChat(t.id);markDone(t.id)}else doneToToday(t.id)};
   if($('wrapup-btn'))$('wrapup-btn').onclick=()=>{current.wrapUp=Object.assign({},current.wrapUp,{[t.id]:true});saveState();renderWork();
     sendCoach('I\'m ready to wrap up this skill. Stop teaching and quizzing me, and ask me to teach it back to you.','Wrap up: I\'ll teach it back.')};
   if($('undo-done'))$('undo-done').onclick=()=>guard(()=>db.doc('tasks/'+t.id).update({status:'todo',doneAt:null}));
@@ -129,6 +129,6 @@ function noSigSVG(){
 function ppNoSignal(on){
   let el=$('nosig');
   if(!on){if(el)el.hidden=true;$('work-main').classList.remove('nosig-on');return}
-  if(!el){el=document.createElement('button');el.type='button';el.id='nosig';el.className='nosig';el.setAttribute('aria-label','Signal lost. Please open the menu');el.innerHTML=noSigSVG();el.onclick=()=>openGuide();$('work-main').appendChild(el)}
+  if(!el){el=document.createElement('button');el.type='button';el.id='nosig';el.className='nosig';el.setAttribute('aria-label','Signal lost. Open Today');el.innerHTML=noSigSVG();el.onclick=()=>openToday();$('work-main').appendChild(el)}
   el.hidden=false;$('work-main').classList.add('nosig-on');
 }

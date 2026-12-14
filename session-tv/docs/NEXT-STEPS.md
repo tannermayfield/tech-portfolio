@@ -40,7 +40,8 @@ Settings starts with **Session Login**, **Preferences** and **Exit SessionTV**, 
 **Preferences** opens one popup with tabs:
 
 - **Appearance**: Auto/Light/Dark, **Screen static** On/Off (snow, rolling bars, interference lines and scanlines), **Color** Color/Black & white (the picture-tube grayscale filter) and **Channel cutscenes** On/Off. These work in the public preview too.
-- **Sections**, **Voices**, **Apple Music**, **Canvas** and **AI Connections** (signed in only).
+- **Sections**, **Voices**, **Canvas** and **AI Connections** (signed in only).
+- **TV Radio** (everyone): approved MP3s from `public/music/`, listed in `public/music/playlist.json` as `[{"title", "artist", "file"}]`.
 - **Coach**: the coach profile.
 
 Screen static and Color replaced the single **TV Screen Effect** setting. A saved Off becomes static Off and Color; On becomes static On and Black & white. Preferences use the existing workspace storage and sync to Supabase for signed-in users. Exit SessionTV returns in the same tab to `https://tannermayfield.dev/#projects`.

@@ -1,4 +1,4 @@
-/* Preferences: one tabbed popup for appearance, section identity, voices, music, connections and
+/* Preferences: one tabbed popup for appearance, section identity, voices, TV Radio, connections and
    the coach profile. Appearance works for every visitor; the other tabs need a private workspace. */
 (() => {
  const sections=[['class','Classes','Class tutor'],['skill','Skills','Skills coach'],['project','Projects','Project partner']];
@@ -21,8 +21,8 @@
  applyScreen();
  const appearance=[
   ['scheme','Light / dark mode','Auto follows your computer’s setting.',[['auto','Auto'],['light','Light'],['dark','Dark']],()=>TV.scheme,value=>{TV.scheme=value;store('sb.scheme',value);applyScheme()}],
-  ['screenStatic','Screen static','Snow, rolling bars, interference lines and scanlines on the picture tube.',[['on','On'],['off','Off']],()=>TV.screenStatic?'on':'off',value=>{TV.screenStatic=value==='on';store('sb.screenStatic',TV.screenStatic);applyScreen()}],
-  ['screenColor','Color','Show the picture in color or in black and white.',[['color','Color'],['bw','Black & white']],()=>TV.screenColor,value=>{TV.screenColor=value==='color'?'color':'bw';store('sb.screenColor',TV.screenColor);applyScreen()}],
+  ['screenStatic','Screen static','Snow and scanlines on the opening screen.',[['on','On'],['off','Off']],()=>TV.screenStatic?'on':'off',value=>{TV.screenStatic=value==='on';store('sb.screenStatic',TV.screenStatic);applyScreen()}],
+  ['screenColor','Color','Show the opening screen in color or in black and white.',[['color','Color'],['bw','Black & white']],()=>TV.screenColor,value=>{TV.screenColor=value==='color'?'color':'bw';store('sb.screenColor',TV.screenColor);applyScreen()}],
   ['cut','Channel cutscenes','A short title card when you change channels.',[['4','On'],['0','Off']],()=>String(TV.cutLen),value=>{TV.cutLen=Number(value);store('sb.cutLen',TV.cutLen)}]
  ];
 
@@ -31,7 +31,7 @@
   ['appearance','Appearance','Light or dark mode, the picture tube and channel cutscenes.',false],
   ['sections','Sections','The character name and background theme for each section.',true],
   ['voices','Voices','Voicebox voices for reading replies aloud in each section.',true],
-  ['music','Apple Music','Playlists for TV Radio in each section.',true],
+  ['music','TV Radio','Approved songs to play while you work.',false],
   ['ai','Connections','Connect ChatGPT, Codex and Canvas.',true],
   ['coach','Coach','What your coach knows about you and how it helps.',false]
  ];
@@ -47,11 +47,11 @@
      <button class="btn" type="button" id="cloud-github-connect" aria-describedby="cloud-setup-status" data-write="disable" disabled>Connect GitHub</button>
     </div>
     <div class="cloud-setup-step">
-     <div><h5>ChatGPT</h5><p>ChatGPT plan access for cloud chat is unavailable.</p></div>
+     <div><h5>ChatGPT</h5><p>Hosted ChatGPT plan access for SessionTV requires OpenAI approval.</p></div>
      <button class="btn" type="button" data-write="disable" disabled>Sign in with ChatGPT</button>
     </div>
     <div class="cloud-setup-step">
-     <div><h5>Project repository</h5><p>Link a GitHub repository to a SessionTV project before starting a cloud Work chat.</p></div>
+     <div><h5>Project repository</h5><p>Link a GitHub repository to include it in your Codex Cloud project brief.</p></div>
      <button class="btn" type="button" id="cloud-github-link" aria-describedby="cloud-setup-status" data-write="disable" disabled>Link a repository</button>
     </div>
     <form id="cloud-github-picker" class="prefs-inline" data-write hidden>
@@ -145,10 +145,10 @@
   for(const button of tabButtons)button.hidden=!available(button.dataset.prefTab);
   $('pref-private-note').hidden=signedIn;
   syncAppearance();
+  globalThis.SessionMusic?.mountSettings($('session-music'));   // TV Radio is for everyone
   if(signedIn){
    renderSections();
    globalThis.SessionSpeech?.mountSettings($('session-voices'));
-   globalThis.SessionMusic?.mountSettings($('session-music'));
    globalThis.SessionChatGPT?.mountSettings($('chatgpt-connection'));
    globalThis.SessionCanvas?.mountSettings($('session-canvas'));
   }

@@ -11,9 +11,9 @@
     const f=this.querySelector('[autofocus]')||this.querySelector('button,input,textarea,select');try{f&&f.focus()}catch(e){}sync()};
   window.addEventListener('keydown',e=>{if(e.key!=='Escape')return;if(document.activeElement&&document.activeElement.id==='timer-in')return;const d=[...document.querySelectorAll('dialog.confirm-dlg[open]')].pop();if(!d)return;
     const ev=new Event('cancel',{cancelable:true});if(d.dispatchEvent(ev))d.close();e.preventDefault();e.stopImmediatePropagation()},true);
-  /* using a TV control (knob, buttons, timer, radio) closes the on-screen popup first */
+  /* using a TV control (knob, buttons, timer) closes the on-screen popup first */
   document.addEventListener('pointerdown',e=>{const d=document.querySelector('dialog.confirm-dlg[open]');if(!d||d.contains(e.target))return;
-    const c=crt();if(c&&c.contains(e.target)){d.close();return}if(e.target.closest('#knob-main,#knob-sub,#btn-menu,#btn-set,#tv-timer.expired'))d.close()},true);
+    const c=crt();if(c&&c.contains(e.target)){d.close();return}if(e.target.closest('#knob-main,#knob-sub,#btn-today,#btn-set,#tv-timer.expired'))d.close()},true);
   document.addEventListener('close',e=>{if(e.target.matches&&e.target.matches('dialog.confirm-dlg'))setTimeout(sync,0)},true);
   addEventListener('resize',place);place();
 })();

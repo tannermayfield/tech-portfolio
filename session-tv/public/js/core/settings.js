@@ -2,7 +2,7 @@
 TV.dbView=null;
 /* Settings remembers where you came from and returns there on exit (see closeSheets) */
 function openSettings(){return SessionTV.hooks.run('settings:open',arguments,()=>{
-  stopCut();sheetSnap();if(TV.mode!=='settings'){TV.preSet={mode:TV.mode,cat:TV.guideCat};TV.dbView=null}TV.mode='settings';$('tv-guide').classList.remove('open');$('tv-settings').classList.add('open');renderSettings();renderPanel();
+  stopCut();sheetSnap();if(TV.mode!=='settings'){TV.preSet={mode:TV.mode,cat:TV.guideCat};TV.dbView=null}TV.mode='settings';$('tv-guide').classList.remove('open');$('tv-today')?.classList.remove('open');$('tv-settings').classList.add('open');renderSettings();renderPanel();
 })}
 $('set-x').onclick=()=>closeSheets();
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&TV.mode!=='task'&&view!=='log')closeSheets()});
