@@ -1,146 +1,17 @@
-// The hoop by the door (blender/furnish.py hoop): a shooting game. Pick a spot in the room, then swipe up to
-// shoot a mini basketball. The physics works in Blender metres (x, y, z up) like the room's furniture, and is
-// pure so tests can play it; createHoopGame draws it and takes the swipes.
-import {Color, Mesh, ShaderMaterial, SphereGeometry, Vector3} from 'three';
+// The hoop by the door (blender/furnish.py hoop): a basketball game. Free shots from any of four spots, or one of
+// three games with a leaderboard (hoop-modes.js): Timed, Moving and Around the world. Swipe up to shoot. The physics
+// (hoop-physics.js) and the games are pure so tests can play them; this draws them and takes the swipes.
+import {Color, Group, Mesh, Quaternion, ShaderMaterial, SphereGeometry, Vector3} from 'three';
 import {toThree} from './zoom.js';
+import {RIM, BALL_R, EYE, releasePoint, shotFrom, launch, step, settled, collideBalls, trailShot} from './hoop-physics.js';
+import {SPOTS, MODES, WORLD_SPOTS, WORLD_ROUTE, WORLD_MISSES, CARRY, mode as modeOf, createRun, canShoot, shotTaken, shotResult,
+  tick, timeLeft, elapsed, spotOf, score} from './hoop-modes.js';
+import {cleanInitials, validInitials, formatScore, qualifies} from './leaderboard.js';
 
-const WALL = -3.4, HOOP_X = -1.12, BOARD_Z = 1.91;                    // furnish.py HOOP and ROOM_Y[0]
-export const RIM = {x: HOOP_X, y: WALL + 0.19, z: BOARD_Z - 0.17, r: 0.115, tube: 0.0075};
-const BOARD = {y: WALL + 0.044, x0: HOOP_X - 0.31, x1: HOOP_X + 0.31, z0: BOARD_Z - 0.21, z1: BOARD_Z + 0.21};
-const ROOM = {x0: -3.6, x1: 3.6, y0: WALL, y1: 2.3, z1: 2.8};
-export const BALL_R = 0.062, G = 9.81, EYE = 1.45;
+// the physics and the games, for anyone who imported them from here before they had files of their own
+export * from './hoop-physics.js';
+export {SPOTS} from './hoop-modes.js';
 
-// Where the visitor can shoot from: clear floor, each with a different look at the hoop.
-export const SPOTS = [
-  {id: 'free-throw', label: 'Free throw', at: [-1.12, -1.8]},
-  {id: 'bed', label: 'Foot of the bed', at: [-2.05, -0.95]},
-  {id: 'middle', label: 'Middle of the room', at: [0, -0.55]},
-  {id: 'desk', label: 'By the desk', at: [1.3, -1.85]},
-];
-
-// The ball leaves the hand a little in front of the eye and below it, toward the hoop.
-export function releasePoint(spot) {
-  const [x, y] = spot.at, dx = RIM.x - x, dy = RIM.y - y, d = Math.hypot(dx, dy);
-  return [x + (dx / d) * 0.35, y + (dy / d) * 0.35, EYE - 0.22];
-}
-
-// The velocity that drops the ball through the middle of the rim, leaving at `angle` (radians) above level.
-export function idealShot(from, angle = (54 * Math.PI) / 180) {
-  const dx = RIM.x - from[0], dy = RIM.y - from[1], d = Math.hypot(dx, dy), h = RIM.z + 0.01 - from[2];
-  // close in, loft it: through (d, h) the path's slope is 2h/d - tan(a), so this comes down onto the rim at 40 degrees or more
-  const a = Math.max(angle, Math.atan((2 * h) / d + 0.85));
-  const v = Math.sqrt((G * d * d) / (2 * Math.cos(a) ** 2 * (d * Math.tan(a) - h)));
-  return [(dx / d) * v * Math.cos(a), (dy / d) * v * Math.cos(a), v * Math.sin(a)];
-}
-
-// A swipe as the shot it makes. power 1 is the ideal speed; aim turns it left (−) or right (+). The further the
-// hoop, the less a swipe's error counts, so a fair swipe has about the same chance from every spot; but the margin
-// is a real one: about a tenth too hard or too soft, or a little to one side, and it rims out (close in, a ball
-// hit too hard can still bank in off the board, as it would).
-// A shooter aims past the front of the rim, toward its back: a shot dead on the middle's speed clips the front rim
-// at the least shortfall, so power 1 is this much more, which puts a fair swipe in the middle of what drops.
-const DEEP = 0.08;
-export function shotFrom(from, {power = 1, aim = 0}) {
-  const d = Math.hypot(RIM.x - from[0], RIM.y - from[1]), turn = aim * Math.min(1, 0.7 / d);
-  const [vx, vy, vz] = idealShot(from), k = 1 + Math.min(0.3, 0.21 / d) * (power - 1 + DEEP), c = Math.cos(turn), s = Math.sin(turn);
-  return [(vx * c + vy * s) * k, (-vx * s + vy * c) * k, vz * k];
-}
-
-// How a swipe on screen becomes power and aim. A brisk flick of about a third of the screen's height in a
-// sixth of a second is a good shot. Both how fast and how far count, the way an arm's throw does: slower or
-// shorter falls short, faster or longer flies long; and the more it leans to a side, the more the ball goes there.
-export const FLICK = 2.1;                                               // screen heights per second for power 1
-export const REACH = 0.33;                                              // screen heights for power 1
-export function swipeShot({dx, dy, ms, width, height}) {
-  if (dy > -0.06 * height || ms <= 0) return null;                       // not upward enough to be a shot
-  const up = -dy / height, speed = up / (Math.max(ms, 40) / 1000);
-  const power = (speed / FLICK) ** 0.7 * (up / REACH) ** 0.3;
-  return {power: Math.min(1.9, Math.max(0.4, power)), aim: Math.max(-0.5, Math.min(0.5, Math.atan2(dx / width, up) * 0.55))};
-}
-
-// A swipe's trail of [x, y, time] points and its release as a shot. The flick is the motion in the 180 ms
-// before the release, timed by the events themselves, so a page busy drawing doesn't shorten it; a swipe
-// whose last moment barely moves is read whole, so a slow push is a short shot rather than none.
-export function trailShot(trail, [x, y, t], {width, height}) {
-  const from = ([fx, fy, ft]) => swipeShot({dx: x - fx, dy: y - fy, ms: t - ft, width, height});
-  return from(trail.find(([, , ft]) => t - ft < 180) ?? trail[0]) ?? from(trail[0]);
-}
-
-const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
-const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-const len = a => Math.hypot(a[0], a[1], a[2]);
-
-// A bounce off a surface with normal n: the ball keeps e of its speed into it, and the surface's grip trades some
-// of the sliding speed for spin (a ball with backspin checks up off the rim and the board, as a real one does).
-function bounce(ball, n, e, grip = 0.15) {
-  const vn = dot(ball.v, n);
-  if (vn >= 0) return;
-  const tangent = ball.v.map((c, i) => c - vn * n[i]);
-  ball.v = tangent.map((c, i) => c * (1 - grip) - e * vn * n[i]);
-  ball.spin *= 1 - grip * 2;
-}
-
-// The net under the rim: 0.40 m of cord, narrowing to two thirds of the rim. It slows a ball through it and keeps it in.
-const NET = {depth: 0.40, narrow: 0.66};
-const netRadius = z => RIM.r * (1 - (1 - NET.narrow) * Math.min(1, (RIM.z - z) / NET.depth));
-
-// One step of flight: gravity (air hardly slows a ball over a few metres), then the rim (a true ring: the tube round the circle, met at
-// its nearest point), the net, the backboard, the walls, ceiling and floor. Marks `made` when the ball drops down
-// through the rim from above.
-export function step(ball, dt) {
-  const prev = ball.p;
-  ball.v = [ball.v[0], ball.v[1], ball.v[2] - G * dt];
-  ball.p = ball.p.map((c, i) => c + ball.v[i] * dt);
-  const rx = ball.p[0] - RIM.x, ry = ball.p[1] - RIM.y, rh = Math.hypot(rx, ry);
-  if (rh > 1e-6) {
-    const q = [RIM.x + (rx / rh) * RIM.r, RIM.y + (ry / rh) * RIM.r, RIM.z], d = sub(ball.p, q), l = len(d);
-    if (l < BALL_R + RIM.tube && l > 1e-6) {
-      const n = d.map(c => c / l);
-      ball.p = q.map((c, i) => c + n[i] * (BALL_R + RIM.tube));
-      bounce(ball, n, 0.7); ball.touched = true;
-    }
-  }
-  // in the net: the cords take the pace off and hold it to the middle, then let it drop out the bottom
-  const depth = RIM.z - ball.p[2];
-  if (depth > 0 && depth < NET.depth && rh < RIM.r + BALL_R * 0.5 && (ball.made || rh < RIM.r - BALL_R * 0.25)) {
-    const slow = Math.exp(-7 * dt);
-    ball.v = [ball.v[0] * slow, ball.v[1] * slow, ball.v[2] * Math.exp(-3 * dt)];
-    const room_ = netRadius(ball.p[2]) - BALL_R * 0.7;
-    if (rh > room_ && room_ > 0) {
-      ball.p[0] = RIM.x + (rx / rh) * room_; ball.p[1] = RIM.y + (ry / rh) * room_;
-      const out = (ball.v[0] * rx + ball.v[1] * ry) / rh;
-      if (out > 0) { ball.v[0] -= out * rx / rh; ball.v[1] -= out * ry / rh; }
-    }
-  }
-  const [x, y, z] = ball.p;
-  if (y - BALL_R < BOARD.y && prev[1] - BALL_R >= BOARD.y - 0.02 && x > BOARD.x0 && x < BOARD.x1 && z > BOARD.z0 && z < BOARD.z1) {
-    ball.p[1] = BOARD.y + BALL_R; bounce(ball, [0, 1, 0], 0.72, 0.08); ball.touched = true;
-  }
-  if (ball.p[1] - BALL_R < ROOM.y0) { ball.p[1] = ROOM.y0 + BALL_R; bounce(ball, [0, 1, 0], 0.5); }
-  if (ball.p[1] + BALL_R > ROOM.y1) { ball.p[1] = ROOM.y1 - BALL_R; bounce(ball, [0, -1, 0], 0.5); }
-  if (ball.p[0] - BALL_R < ROOM.x0) { ball.p[0] = ROOM.x0 + BALL_R; bounce(ball, [1, 0, 0], 0.5); }
-  if (ball.p[0] + BALL_R > ROOM.x1) { ball.p[0] = ROOM.x1 - BALL_R; bounce(ball, [-1, 0, 0], 0.5); }
-  if (ball.p[2] + BALL_R > ROOM.z1) { ball.p[2] = ROOM.z1 - BALL_R; bounce(ball, [0, 0, -1], 0.4); }
-  if (ball.p[2] - BALL_R < 0) { ball.p[2] = BALL_R; bounce(ball, [0, 0, 1], 0.55, 0.8); }
-  if (!ball.made && prev[2] > RIM.z && ball.p[2] <= RIM.z && Math.hypot(ball.p[0] - RIM.x, ball.p[1] - RIM.y) < RIM.r - BALL_R * 0.25) ball.made = true;
-  ball.spin *= Math.exp(-0.3 * dt);
-  ball.t += dt;
-  return ball;
-}
-
-// a ball leaves the hand with backspin, as a shooter's flick of the wrist gives it (radians a second)
-export const launch = (from, v) => ({p: [...from], v: [...v], t: 0, made: false, touched: false, spin: 22});
-// a shot is over once it is through the rim and below it, rolling on the floor, or after a few seconds
-export const settled = ball => ball.t > 3.5 || (ball.made && ball.p[2] < RIM.z - 0.5) || (ball.p[2] < BALL_R + 0.01 && len(ball.v) < 0.3);
-
-// Fly a ball to the end; returns whether it went in. For tests and the keyboard's "shoot" (a fair shot).
-export function play(from, v) {
-  const ball = launch(from, v);
-  for (let i = 0; i < 2000 && !settled(ball); i++) for (let k = 0; k < 4; k++) step(ball, 1 / 240);
-  return ball.made;
-}
-
-// ---- drawing and input -------------------------------------------------------------------------------------
 // A real basketball, drawn on the sphere itself rather than from a stretched picture: deep orange composite leather
 // pebbled all over, with the eight-panel ball's black channels (two great circles at right angles, and the two curved
 // seams that swing up toward the poles at the sides), lit by the room's two lightings like the globe (scene.js).
@@ -178,41 +49,153 @@ function ballMaterial(light) {
   });
 }
 
-// room: the scene (camera, setPose, onFrame, ambient light); hud: {root, spots, score, hint}
-export function createHoopGame(room, hud, {reducedMotion = () => false} = {}) {
-  const mesh = new Mesh(new SphereGeometry(BALL_R, 48, 32), ballMaterial(room.light));
-  mesh.visible = false; mesh.name = 'HoopBall';
-  room.add(mesh);
-  let active = false, spot = 0, ball = null, made = 0, shots = 0, swipe = null, moving = null, result = '';
 
-  const poseAt = index => {
-    const [x, y] = SPOTS[index].at;
-    return {position: toThree([x, y, EYE]).toArray(), target: toThree([RIM.x, RIM.y, RIM.z + 0.12]).toArray(), fov: 50};
+const RELOAD = 350;                                                    // ms between shots when the clock is running
+const MAX_BALLS = 4;
+const clock = ms => { const s = Math.ceil(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+const watch = ms => { const s = ms / 1000; return `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, '0')}`; };
+
+// What a ball did, said in a word or two.
+function verdict(ball, near) {
+  if (ball.made) return ball.parts.has('board') ? 'Bank shot!' : ball.parts.has('rim') ? 'In off the rim' : 'Swish!';
+  if (ball.parts.has('rim')) return 'Off the rim';
+  if (ball.parts.has('board')) return 'Off the board';
+  return near > 0.6 ? 'Way wide' : 'Missed';
+}
+
+// room: the scene (camera, setPose, onFrame, light); hud: the game's controls (index.html #hoop-hud, #hoop-board);
+// leaderboard: leaderboard.js createLeaderboard()
+export function createHoopGame(room, hud, {reducedMotion = () => false, leaderboard = null, now: clockNow = () => performance.now()} = {}) {
+  const geometry = new SphereGeometry(BALL_R, 48, 32), material = ballMaterial(room.light);
+  // each ball: an outer group that squashes it along the line of a hard hit, round a mesh that spins
+  const makeBall = () => {
+    const squash = new Group(), mesh = new Mesh(geometry, material);
+    squash.add(mesh); squash.visible = false; squash.name = 'HoopBall'; room.add(squash);
+    return {squash, mesh, turn: new Quaternion(), dent: null};
   };
-  const inHand = () => {                                                   // in front of the eye, low in the view
-    const cam = room.camera, dir = cam.getWorldDirection(new Vector3());
-    return cam.position.clone().addScaledVector(dir, 0.5).add(new Vector3(0, -0.12, 0));
+  const pool = Array.from({length: MAX_BALLS}, makeBall);
+  const spare = () => pool.find(p => !balls.some(b => b.view === p));      // the ball waiting in the hand
+  let active = false, freeSpot = 0, run = createRun('free'), balls = [], lastShot = -Infinity, swipe = null, moving = null, result = '';
+  let boardMode = null, saved = null;
+
+  const poseAt = at => ({position: toThree([at[0], at[1], EYE]).toArray(), target: toThree([RIM.x, RIM.y, RIM.z + 0.12]).toArray(), fov: 50});
+  const here = now => spotOf(run, freeSpot, now);
+  const inHand = () => {                                                   // held low, at the foot of the view, below the hoop
+    const cam = room.camera, dir = cam.getWorldDirection(new Vector3()), down = new Vector3(0, 1, 0).applyQuaternion(cam.quaternion).negate();
+    return cam.position.clone().addScaledVector(dir, 0.6).addScaledVector(down, 0.215);
   };
-  const render = () => {
-    hud.score.textContent = `${made} / ${shots}`;
-    hud.hint.textContent = result || 'Swipe up to shoot';
-    for (const b of hud.spots.querySelectorAll('button')) b.setAttribute('aria-pressed', String(+b.dataset.spot === spot));
-  };
+  const ready = now => active && !moving && canShoot(run) && balls.length < MAX_BALLS &&
+    (modeOf(run.mode).seconds ? now - lastShot >= RELOAD : balls.length === 0);
+
+  function render(now = clockNow()) {
+    const m = modeOf(run.mode);
+    for (const b of hud.modes.querySelectorAll('button')) b.setAttribute('aria-pressed', String(b.dataset.mode === run.mode));
+    hud.spotsRow.hidden = run.mode !== 'free';
+    for (const b of hud.spots.querySelectorAll('button')) b.setAttribute('aria-pressed', String(+b.dataset.spot === freeSpot));
+    let status = '', title = 'Made:';
+    if (run.mode === 'free') hud.score.textContent = `${run.made} / ${run.shots}`;
+    else if (run.mode === 'world') {
+      const index = WORLD_ROUTE[run.stop], back = run.stop >= WORLD_SPOTS.length;
+      title = 'Spot:';
+      hud.score.textContent = `${index + 1} of ${WORLD_SPOTS.length}${back ? ', on the way back' : ''}`;
+      status = `${watch(elapsed(run, now))} <span class="visually-hidden">misses ${run.misses} of ${WORLD_MISSES}</span>` +
+        Array.from({length: WORLD_MISSES}, (_, i) => `<span class="miss${i < run.misses ? ' on' : ''}" aria-hidden="true"></span>`).join('');
+    } else {
+      hud.score.textContent = `${run.made} ${run.made === 1 ? 'basket' : 'baskets'}`;
+      status = clock(timeLeft(run, now));
+    }
+    hud.scoreTitle.textContent = title;
+    if (hud.status.innerHTML !== status) hud.status.innerHTML = status;
+    const prompt = run.phase === 'ready' ? (m.seconds ? 'Swipe up: the clock starts on your first shot' : 'Swipe up to start the clock')
+      : run.phase === 'buzzer' ? 'Time!' : run.phase === 'over' ? 'Game over' : 'Swipe up to shoot';
+    hud.hint.textContent = result || prompt;
+    hud.shoot.disabled = run.phase === 'over' || run.phase === 'buzzer';
+  }
+
+  function glideTo(at) {
+    const from = {position: room.camera.position.toArray(), target: room.camera.position.clone().add(room.camera.getWorldDirection(new Vector3())).toArray()};
+    moving = {from, to: poseAt(at), start: clockNow(), ms: reducedMotion() ? 0 : 700};
+  }
 
   function shoot(shot) {
-    if (!active || ball || moving || !shot) return false;
-    const from = releasePoint(SPOTS[spot]);
-    ball = launch(from, shotFrom(from, shot)); shots++; result = ''; render();
+    const now = clockNow();
+    if (!shot || !ready(now)) return false;
+    const {at, velocity} = here(now), from = releasePoint(at);
+    const carry = run.mode === 'moving' ? velocity.map(c => c * CARRY) : [0, 0];
+    const ball = launch(from, shotFrom(from, shot, carry), {lean: shot.aim ?? 0});
+    const view = spare();
+    view.squash.position.copy(toThree(from)); view.dent = null;
+    balls.push({ball, view, near: Infinity, last: now, acc: 0});
+    run = shotTaken(run, now); lastShot = now; result = '';
+    render(now);
     return true;
   }
+
+  function startMode(id) {
+    for (const b of balls) b.view.squash.visible = false;
+    balls = []; swipe = null; result = ''; lastShot = -Infinity;
+    run = createRun(id); saved = null;
+    closeBoard();
+    glideTo(here(clockNow()).at);
+    render();
+  }
   function moveTo(index) {
-    if (index === spot && !moving) return;
-    spot = index; ball = null; result = ''; render();
-    const from = {position: room.camera.position.toArray(), target: room.camera.position.clone().add(room.camera.getWorldDirection(new Vector3())).toArray()};
-    const to = poseAt(index), start = performance.now(), ms = reducedMotion() ? 0 : 700;
-    moving = {from, to, start, ms};
+    if (run.mode !== 'free') startMode('free');
+    if (index === freeSpot && !moving) return;
+    freeSpot = index; result = ''; balls.forEach(b => (b.view.squash.visible = false)); balls = [];
+    glideTo(SPOTS[index].at); render();
   }
 
+  // ---- the leaderboard panel ----
+  async function showBoard(id, {finished = false} = {}) {
+    if (!modeOf(id).board) return;
+    boardMode = id;
+    hud.board.hidden = false; hud.boardToggle.setAttribute('aria-expanded', 'true');
+    hud.boardTitle.textContent = `${modeOf(id).label}: ${modeOf(id).board === 'fastest' ? 'fastest times' : 'most baskets'}`;
+    const value = finished ? score(run) : null;
+    hud.result.textContent = finished ? (id === 'world' ? `Round the world and back in ${formatScore(id, value)}.` : `You made ${formatScore(id, value)}.`) : '';
+    hud.again.hidden = !finished;
+    hud.name.hidden = true;
+    hud.list.replaceChildren(Object.assign(document.createElement('li'), {className: 'empty', textContent: 'Loading…'}));
+    const {entries, shared} = leaderboard ? await leaderboard.top(id) : {entries: [], shared: false};
+    if (boardMode !== id) return;
+    drawList(id, entries, null);
+    hud.note.textContent = shared ? '' : 'The shared board can’t be reached, so these are the scores kept on this device.';
+    if (finished && !saved && qualifies(id, value, entries)) {
+      hud.name.hidden = false; hud.nameError.textContent = '';
+      hud.initials.value = localStorageGet('room-hoop-initials') ?? '';
+      hud.initials.focus({preventScroll: true});
+    }
+  }
+  function drawList(id, entries, mine) {
+    hud.list.replaceChildren(...(entries.length ? entries.map(e => {
+      const li = document.createElement('li');
+      li.className = mine && e.rank === mine.rank && e.initials === mine.initials ? 'mine' : '';
+      li.innerHTML = `<span class="rank">${e.rank}</span><span class="who"></span><span class="what"></span>`;
+      li.querySelector('.who').textContent = e.initials; li.querySelector('.what').textContent = formatScore(id, e.value);
+      return li;
+    }) : [Object.assign(document.createElement('li'), {className: 'empty', textContent: 'No scores yet. Be the first!'})]));
+  }
+  function closeBoard() {
+    boardMode = null; hud.board.hidden = true; hud.boardToggle.setAttribute('aria-expanded', 'false');
+  }
+  async function saveScore(event) {
+    event?.preventDefault();
+    const initials = cleanInitials(hud.initials.value), id = run.mode, value = score(run);
+    if (!validInitials(initials)) { hud.nameError.textContent = 'Three letters, please (and not that word).'; return; }
+    hud.nameError.textContent = '';
+    const answer = await leaderboard.submit(id, initials, value);
+    if (answer.error) { hud.nameError.textContent = answer.error; return; }
+    saved = {initials, value, rank: answer.rank};
+    localStorageSet('room-hoop-initials', initials);
+    hud.name.hidden = true;
+    const {entries, shared} = await leaderboard.top(id);
+    drawList(id, entries, {rank: answer.rank, initials});
+    hud.note.textContent = shared ? '' : 'Saved on this device; the shared board can’t be reached right now.';
+    hud.result.textContent += answer.rank ? ` You’re number ${answer.rank}.` : '';
+  }
+
+  // ---- every frame ----
   room.onFrame(now => {
     if (!active) return;
     if (moving) {
@@ -220,26 +203,63 @@ export function createHoopGame(room, hud, {reducedMotion = () => false} = {}) {
       const mix = (a, b) => a.map((v, i) => v + (b[i] - v) * k);
       room.setPose({position: mix(moving.from.position, moving.to.position), target: mix(moving.from.target, moving.to.target)}, 50);
       if (t >= 1) moving = null;
+    } else if (run.mode === 'moving') {
+      const pose = poseAt(here(now).at); room.setPose(pose, 50);
     }
-    if (ball) {
-      // real time in the same 1/240 s steps play() is tested with, the remainder carried to the next frame so the
-      // ball moves evenly at any frame rate; a slow frame catches up (up to a quarter second)
-      const dt = Math.min(0.25, (now - (ball.last ?? now - 1000 / 60)) / 1000); ball.last = now;
-      ball.acc = (ball.acc ?? 0) + dt;
-      for (; ball.acc >= 1 / 240 && !settled(ball); ball.acc -= 1 / 240) step(ball, 1 / 240);
-      const prevAt = mesh.position.clone();
-      mesh.position.copy(toThree(ball.p));
-      const travel = mesh.position.clone().sub(prevAt);                  // it turns about the level line across its path
-      const axis = new Vector3(travel.z, 0, -travel.x);
-      if (axis.lengthSq() > 1e-10) mesh.rotateOnWorldAxis(axis.normalize(), -ball.spin * dt);
-      if (ball.made && !ball.counted) { ball.counted = true; made++; result = 'Swish!'; render(); }
-      if (settled(ball)) { if (!ball.made) result = ball.touched ? 'So close' : 'Missed'; ball = null; render(); }
-    } else mesh.position.copy(inHand());
+    for (const b of balls) {
+      // real time in the same 1/240 s steps the tests play, the remainder carried to the next frame so the ball moves
+      // evenly at any frame rate; a slow frame catches up (up to a quarter second)
+      const dt = Math.min(0.25, (now - b.last) / 1000); b.last = now; b.acc += dt;
+      for (; b.acc >= 1 / 240 && !settled(b.ball); b.acc -= 1 / 240) {
+        step(b.ball, 1 / 240);
+        for (const o of balls) if (o !== b && !settled(o.ball)) collideBalls(b.ball, o.ball);
+      }
+      const {ball, view} = b;
+      b.near = Math.min(b.near, Math.abs(ball.p[2] - RIM.z) < 0.2 ? Math.hypot(ball.p[0] - RIM.x, ball.p[1] - RIM.y) : Infinity);
+      view.squash.visible = true;
+      view.squash.position.copy(toThree(ball.p));
+      // the spin turns it, about the spin's own axis (the conversion to three's axes is a rotation, so the axis maps across)
+      const w = toThree(ball.w), rate = w.length();
+      if (rate > 1e-6) view.turn.premultiply(new Quaternion().setFromAxisAngle(w.divideScalar(rate), rate * dt));
+      // a hard knock flattens it a moment along the line of the hit
+      if (ball.hit && ball.hit.jn > 1.2 && !reducedMotion()) view.dent = {n: toThree(ball.hit.n).normalize(), amount: Math.min(0.2, ball.hit.jn * 0.03), at: now};
+      ball.hit = null;
+      const dent = view.dent ? view.dent.amount * Math.exp(-(now - view.dent.at) / 32) : 0;
+      if (dent > 0.004) view.squash.quaternion.setFromUnitVectors(new Vector3(0, 1, 0), view.dent.n);
+      else { view.squash.quaternion.identity(); view.dent = null; }
+      view.squash.scale.set(1 + dent / 2, 1 - (dent > 0.004 ? dent : 0), 1 + dent / 2);
+      view.mesh.quaternion.copy(view.squash.quaternion).invert().multiply(view.turn);
+      if (ball.made && !b.counted) { b.counted = true; run = shotResult(run, true, now); result = verdict(ball, b.near); }
+      if (settled(ball)) {
+        if (!ball.made) { const before = run.restarts; run = shotResult(run, false, now); result = run.restarts > before ? 'Three misses: back to the start' : verdict(ball, b.near); }
+        b.done = true;
+      }
+    }
+    const finished = balls.filter(b => b.done);
+    if (finished.length) {
+      for (const b of finished) b.view.squash.visible = false;
+      balls = balls.filter(b => !b.done);
+      if (run.mode === 'world' && run.phase !== 'over' && !balls.length) {
+        const at = WORLD_SPOTS[WORLD_ROUTE[run.stop]].at, cam = room.camera.position;
+        if (Math.hypot(cam.x - at[0], -cam.z - at[1]) > 0.01) glideTo(at);
+      }
+    }
+    const before = run.phase;
+    run = tick(run, now, balls.length > 0);
+    if (run.phase === 'over' && before !== 'over') { result = ''; showBoard(run.mode, {finished: true}); }
+    // the next ball waits in the hand
+    const hand = spare();
+    for (const p of pool) if (!balls.some(b => b.view === p)) p.squash.visible = false;
+    if (hand && (ready(now) || (!balls.length && run.phase !== 'over' && !!moving))) {
+      hand.squash.visible = true; hand.squash.position.copy(inHand()); hand.squash.quaternion.identity(); hand.squash.scale.set(1, 1, 1);
+      hand.mesh.quaternion.copy(hand.turn);
+    }
+    render(now);
   });
 
-  // swipes anywhere on the room
-  // timed by event.timeStamp (when the input happened), not when a busy page gets round to the handler
-  const down = event => { if (active && !ball && !moving) swipe = {start: [event.clientX, event.clientY, event.timeStamp], trail: []}; };
+  // swipes anywhere on the room, timed by event.timeStamp (when the input happened), not when a busy page gets round
+  // to the handler
+  const down = event => { if (ready(clockNow())) swipe = {start: [event.clientX, event.clientY, event.timeStamp], trail: []}; };
   const move = event => { if (swipe) { swipe.trail.push([event.clientX, event.clientY, event.timeStamp]); if (swipe.trail.length > 12) swipe.trail.shift(); } };
   const up = event => {
     if (!swipe) return;
@@ -248,6 +268,12 @@ export function createHoopGame(room, hud, {reducedMotion = () => false} = {}) {
     shoot(shot);
   };
 
+  hud.modes.replaceChildren(...MODES.map(m => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'chip'; b.textContent = m.label; b.dataset.mode = m.id;
+    b.addEventListener('click', () => startMode(m.id));
+    return b;
+  }));
   hud.spots.replaceChildren(...SPOTS.map((s, i) => {
     const b = document.createElement('button');
     b.type = 'button'; b.className = 'chip'; b.textContent = s.label; b.dataset.spot = String(i);
@@ -255,22 +281,46 @@ export function createHoopGame(room, hud, {reducedMotion = () => false} = {}) {
     return b;
   }));
   // the keyboard's way to play: a fair shot, with a bit of the luck a swipe has
-  hud.shoot.addEventListener('click', () => shoot({power: 1 + (Math.random() - 0.5) * 0.3, aim: (Math.random() - 0.5) * 0.2}));
+  hud.shoot.addEventListener('click', () => shoot({power: 1 + (Math.random() - 0.5) * 0.24, aim: (Math.random() - 0.5) * 0.14}));
+  hud.boardToggle.addEventListener('click', () => {
+    if (boardMode) closeBoard();
+    else showBoard(modeOf(run.mode).board ? run.mode : 'timed', {finished: run.phase === 'over'});
+  });
+  hud.boardClose.addEventListener('click', closeBoard);
+  hud.again.addEventListener('click', () => startMode(run.mode));
+  hud.name.addEventListener('submit', saveScore);
+  hud.initials.addEventListener('input', () => { const v = cleanInitials(hud.initials.value); if (v !== hud.initials.value) hud.initials.value = v; });
+  // typing initials mustn't also steer the room
+  for (const type of ['keydown', 'keyup']) hud.board.addEventListener(type, event => event.stopPropagation());
 
   return {
-    pose: () => poseAt(spot),
+    pose: () => poseAt(here(clockNow()).at),
     start(stage) {
-      active = true; made = 0; shots = 0; ball = null; result = ''; mesh.visible = true;
+      active = true; balls = []; result = ''; run = createRun('free'); freeSpot = 0; saved = null;
       stage.addEventListener('pointerdown', down); stage.addEventListener('pointermove', move); stage.addEventListener('pointerup', up);
       this.stage = stage;
       hud.root.hidden = false; render();
     },
     stop() {
-      active = false; ball = null; swipe = null; moving = null; mesh.visible = false; hud.root.hidden = true;
+      active = false; swipe = null; moving = null;
+      for (const p of pool) p.squash.visible = false;
+      balls = []; hud.root.hidden = true; closeBoard();
       this.stage?.removeEventListener('pointerdown', down); this.stage?.removeEventListener('pointermove', move); this.stage?.removeEventListener('pointerup', up);
     },
     shoot,
     moveTo,
-    state: () => ({active, spot: SPOTS[spot].id, made, shots, flying: !!ball, ball: ball ? [...ball.p] : null, result}),
+    play: startMode,
+    // tests only: move the game's clock on, as though that much time had passed since the first shot
+    skip(ms) { if (run.started !== null) run = {...run, started: run.started - ms}; },
+    state() {
+      const now = clockNow();
+      return {active, mode: run.mode, phase: run.phase, spot: run.mode === 'free' ? SPOTS[freeSpot].id : run.mode === 'world' ? WORLD_SPOTS[WORLD_ROUTE[run.stop]].id : run.mode,
+        at: here(now).at, made: run.made, shots: run.shots, stop: run.stop, misses: run.misses, restarts: run.restarts,
+        timeLeft: timeLeft(run, now), elapsed: elapsed(run, now), flying: balls.length > 0, balls: balls.length, ball: balls[0] ? [...balls[0].ball.p] : null,
+        result, ready: ready(now), moving: !!moving, board: boardMode, saved};
+    },
   };
 }
+
+function localStorageGet(key) { try { return localStorage.getItem(key); } catch { return null; } }
+function localStorageSet(key, value) { try { localStorage.setItem(key, value); } catch { /* not kept */ } }

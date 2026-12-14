@@ -13,6 +13,7 @@ import {easeInOutCubic} from './flight.js';
 import {Raycaster, Vector2} from 'three';
 import {createFlow, renderQuickView} from './ui.js';
 import {createHoopGame} from './hoop.js';
+import {createLeaderboard} from './leaderboard.js';
 import {createSound} from './sound.js';
 import {createLearn} from './learn.js';
 
@@ -239,8 +240,11 @@ async function boot() {
   wirePower();
   tvControls = createControls(room, {reducedMotion: matchMedia('(prefers-reduced-motion: reduce)').matches});
   room.addHotspots(OBJECTS);
-  game = createHoopGame(room, {root: $('hoop-hud'), spots: $('hoop-spots'), score: $('hoop-score'), hint: $('hoop-hint'), shoot: $('hoop-shoot')},
-    {reducedMotion: () => matchMedia('(prefers-reduced-motion: reduce)').matches});
+  game = createHoopGame(room, {root: $('hoop-hud'), modes: $('hoop-modes'), spots: $('hoop-spots'), spotsRow: $('hoop-spots-row'), score: $('hoop-score'),
+    scoreTitle: $('hoop-score-title'), status: $('hoop-status'), hint: $('hoop-hint'), shoot: $('hoop-shoot'), boardToggle: $('hoop-board-toggle'),
+    board: $('hoop-board'), boardTitle: $('hoop-board-title'), result: $('hoop-result'), name: $('hoop-name'), initials: $('hoop-initials'),
+    nameError: $('hoop-name-error'), list: $('hoop-board-list'), note: $('hoop-board-note'), again: $('hoop-again'), boardClose: $('hoop-board-close')},
+  {reducedMotion: () => matchMedia('(prefers-reduced-motion: reduce)').matches, leaderboard: createLeaderboard()});
   wireDay();
   room.onFrame(now => tvControls.tick(now));
   // the globe always shows its brighter, live-lit face (the bake under it is a little dim), from the start
@@ -284,6 +288,8 @@ if (import.meta.env.DEV) {
     game: () => game.state(),
     shoot: shot => game.shoot(shot),
     spot: index => game.moveTo(index),
+    playGame: id => game.play(id),
+    skipGame: ms => game.skip(ms),
   };
 }
 

@@ -66,9 +66,24 @@
 </section>
 <p id="learn-tip" aria-hidden="true" hidden></p>
 <button id="learn-start" type="button" hidden><span>Start learning</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
+<!-- the hoop's games (hoop.js fills the buttons) -->
 <section id="hoop-hud" aria-label="Basketball" hidden>
-  <div class="bar-row"><span class="bar-title" id="hoop-spots-title">Shoot from:</span><div id="hoop-spots" role="group" aria-labelledby="hoop-spots-title"></div></div>
-  <div class="bar-row"><span class="bar-title">Made:</span><div class="hoop-line"><output id="hoop-score">0 / 0</output><span id="hoop-hint" aria-live="polite"></span><button id="hoop-shoot" class="chip" type="button">Shoot</button></div></div>
+  <div class="bar-row"><span class="bar-title" id="hoop-modes-title">Game:</span><div id="hoop-modes" role="group" aria-labelledby="hoop-modes-title"></div></div>
+  <div class="bar-row" id="hoop-spots-row"><span class="bar-title" id="hoop-spots-title">Shoot from:</span><div id="hoop-spots" role="group" aria-labelledby="hoop-spots-title"></div></div>
+  <div class="bar-row"><span class="bar-title" id="hoop-score-title">Made:</span><div class="hoop-line"><output id="hoop-score" aria-labelledby="hoop-score-title">0 / 0</output><output id="hoop-status"></output><span id="hoop-hint" aria-live="polite"></span><button id="hoop-shoot" class="chip" type="button">Shoot</button><button id="hoop-board-toggle" class="chip" type="button" aria-expanded="false" aria-controls="hoop-board">Leaderboard</button></div></div>
+</section>
+<section id="hoop-board" aria-labelledby="hoop-board-title" hidden>
+  <h2 id="hoop-board-title">Leaderboard</h2>
+  <p id="hoop-result" aria-live="polite"></p>
+  <form id="hoop-name" hidden>
+    <label for="hoop-initials">Your initials</label>
+    <input id="hoop-initials" autocomplete="off" autocapitalize="characters" spellcheck="false" inputmode="text" placeholder="AAA">
+    <button class="chip" type="submit">Save</button>
+    <span id="hoop-name-error" role="alert"></span>
+  </form>
+  <ol id="hoop-board-list"></ol>
+  <p id="hoop-board-note"></p>
+  <div class="hoop-board-actions"><button id="hoop-again" class="chip" type="button">Play again</button><button id="hoop-board-close" class="chip" type="button">Close</button></div>
 </section>
 
 <section id="app" aria-label="Project" hidden>
