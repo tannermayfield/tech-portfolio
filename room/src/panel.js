@@ -131,7 +131,7 @@ export function drawDialGlass(ctx, size) {
 
 // ---- captions + lamps: the canvas spans LABELS_BOX (1111.09, 249.5)-(1225.05, 269.5)
 const LABELS = {x: 1111.09, y: 249.5, w: 113.96, h: 20};
-const CAPTIONS = [{text: 'MENU', x: 1139.3, lamp: [1122.6, 252.8], key: 'menu'}, {text: 'SETTINGS', x: 1196.3, lamp: [1213.3, 253.0], key: 'settings'}];
+const CAPTIONS = [{text: 'TODAY', x: 1139.3, lamp: [1122.6, 252.8], key: 'menu'}, {text: 'SETTINGS', x: 1196.3, lamp: [1213.3, 253.0], key: 'settings'}];
 
 export function drawLabels(ctx, {menu = false, settings = false} = {}, w, h) {
   const k = w / LABELS.w, pressed = {menu, settings};
