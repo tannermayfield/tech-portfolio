@@ -116,8 +116,11 @@ the room looking unfinished. The menu lists only areas that have something to op
 - **Sound:** nothing plays until the visitor's first click (browser autoplay rules), and a
   visible mute control is always present. Embedded apps stay silent until focused.
 - **Arcade game:** an original game, not a recreation of an existing one.
-- **Performance budget (builder may tune):** first view interactive in ≲ 5 s on broadband;
-  ≲ 10 MB for the first view; later areas load in the background or on demand.
+- **Performance budget (builder may tune):** graphics quality comes before download size
+  (owner's call, 2026-12-14): a longer first load is fine, especially for sharper night
+  lighting, but once loaded the room must not slow a visitor's computer, so memory on the
+  graphics card is capped (assets test) and every bake stays GPU-compressed. Later areas
+  load in the background or on demand.
 - **Accessibility:** the menu and skip link are keyboard reachable; reduced-motion users
   get cuts instead of camera flights; every interactive object has a text label.
 

@@ -1,5 +1,5 @@
 ﻿// blender/out/room.glb (raw Blender export, PNG bakes) -> public/assets/room.glb
-// (Draco geometry, KTX2/ETC1S textures, WebP for walls and prints). Needs KTX-Software's `toktx` on PATH; the
+// (Draco geometry, KTX2/UASTC textures). Needs KTX-Software's `toktx` on PATH; the
 // optimized file is committed, so CI never runs this.
 import {NodeIO} from '@gltf-transform/core';
 import {ALL_EXTENSIONS} from '@gltf-transform/extensions';
@@ -12,7 +12,6 @@ import {fileURLToPath} from 'node:url';
 const room = fileURLToPath(new URL('../', import.meta.url));
 const input = join(room, 'blender/out/room.glb');
 const temp = join(room, 'blender/out/room.ktx2.glb'), lean = join(room, 'blender/out/room.lean.glb'), walls = join(room, 'blender/out/room.walls.glb');
-const quality = process.argv[2] ?? '124';             // ETC1S; 160, then 136, no longer fit the 10 MB budget as the room filled up
 const output = join(room, 'public/assets/room.glb');
 const cli = join(room, 'node_modules/@gltf-transform/cli/bin/cli.js');
 
@@ -34,12 +33,12 @@ for (const mesh of doc.getRoot().listMeshes()) {
 await doc.transform(prune({keepAttributes: true, keepLeaves: true, keepExtras: true}));
 await io.write(lean, doc);
 
-// smooth walls show a block-compressed texture's blocks as coloured spots, and small print blurs: those stay WebP
-run('webp', lean, walls, '--pattern', 'walls_bake*', '--quality', '95');
-run('webp', walls, walls, '--pattern', 'art_bake*', '--quality', '78');
+// Graphics before download size: every bake is UASTC, which keeps soft lamplight gradients free of blocks and small
+// print crisp, and stays compressed on the graphics card (a byte a texel). No RDO: it saves download but shows as
+// blocks in the night walls' lamplight.
 // the globe is always drawn live from its own colour map (scene.js globeMaterial, uLive 1): its bake is never seen
-run('resize', walls, walls, '--pattern', 'globe_bake*', '--width', '256', '--height', '256');
-run('etc1s', walls, temp, '--pattern', '!({walls,art}_bake*)', '--quality', quality);
+run('resize', lean, walls, '--pattern', 'globe_bake*', '--width', '256', '--height', '256');
+run('uastc', walls, temp, '--level', '2', '--zstd', '18');
 run('draco', temp, output);
 console.log(`room.glb: ${(statSync(input).size / 1048576).toFixed(1)} MB -> ${(statSync(output).size / 1048576).toFixed(1)} MB`);
 
