@@ -5,10 +5,16 @@ import {
 } from 'three';
 import {planeAt, skyAt} from './daycycle.js';
 import {createFlyers} from './flyers.js';
+import {BREAKERS, SURF_LOOP, surfPhase} from './surf.js';
 
 export const SEA_LEVEL = -1.9;                             // the house stands a little above the beach
 export const SHORE = 34;                                   // metres from the house out to the waterline: a wide beach
 const FAR = 900;
+const WAVE = 17;                                           // metres from one crest to the next
+const CRASH_AT = 22;                                       // metres out a crest is when its breaker is heard: where the lip lands at the peaks
+const LAPS = 100;                                          // the wave count starts over every 100 loops, before floats lose precision
+// how big each breaker is drawn, from how loud it is in the recording (the quietest is a little over half the loudest)
+const SIZES = BREAKERS.map(([, loud]) => .62 + .55 * Math.min(1, Math.max(0, (loud - .6) / .4)));
 
 const SKY = /* glsl */`
   uniform vec3 uSun, uMoon; uniform float uDay, uWarm, uStars, uTime;
@@ -52,22 +58,30 @@ const SKY = /* glsl */`
 
 const passThrough = /* glsl */`varying vec3 vWorld; void main() { vec4 w = modelMatrix * vec4(position, 1.); vWorld = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`;
 
+// The sea keeps time with the sound (surf.js): uSurf counts the waves, and is k + 1/2 - CRASH_AT/WAVE just as the
+// k-th breaker of the recording is heard, when crest k is CRASH_AT metres out. along() bends the crests
+// a little so they reach the beach obliquely, but only so far that the whole beach breaks within one breaker's roar.
+const CLOCK = /* glsl */`
+  uniform float uSurf, uSize[${BREAKERS.length}];
+  const float WAVE = ${WAVE.toFixed(1)};
+  float along(float q) { return (noise(vec2(q * .030, 3.7)) - .5) * .42 + (noise(vec2(q * .15, 9.1)) - .5) * .10; }
+  float loudness(float cell) { return uSize[int(mod(cell, ${BREAKERS.length}.))]; }`;
+
 // Breakers: crests march toward the beach and steepen over the shallows. Each crest breaks first at its peaks
 // and the break peels sideways along it; once broken it pitches forward, throws spray, and slumps into a lower
 // bore of white water that rolls on to the sand. s is metres out from the waterline, q metres along it; the same
-// maths places the water's surface, its foam and the spray.
+// maths places the water's surface, its foam and the spray. Each crest is as big as its breaker sounds.
 const SURF = /* glsl */`
-  const float WAVE = 17.;
-  float along(float q) { return (noise(vec2(q * .046, 3.7)) - .5) * 1.25 + (noise(vec2(q * .15, 9.1)) - .5) * .22; }
-  float phase(float s, float q) { return s / WAVE + uTime * .150 + along(q); }
+  float phase(float s, float q) { return s / WAVE + uSurf + along(q); }
   float size(float s, float q, float cell) {
     float grow = mix(.20, 1.55, smoothstep(58., 21., s)) * smoothstep(.6, 8., s) * smoothstep(70., 58., s);
-    return grow * mix(1., .62, smoothstep(15., 7., s)) * (.62 + .55 * hash(vec2(cell, 4.))) * (.34 + 1.02 * noise(vec2(q * .062, cell * 7.3)));
+    return grow * mix(1., .62, smoothstep(15., 7., s)) * loudness(cell) * (.48 + .80 * noise(vec2(q * .062, cell * 7.3)));
   }
-  // how far out this crest starts to break at q: furthest at its peaks (one every 58 m or so), nearest between them
+  // how far out this crest starts to break at q: furthest at its peaks (one every 58 m or so), nearest between them;
+  // the break peels from one to the other in about the time its roar lasts
   float breakAt(float q, float cell) {
     float d = abs(fract((q + 97. * hash(vec2(cell, 2.))) / 58.) - .5) * 2.;
-    return 27. - 14. * d * d + 6. * (noise(vec2(q * .06, cell * 3.1)) - .5);
+    return 26. - 8. * d * d + 3. * (noise(vec2(q * .06, cell * 3.1)) - .5);
   }
   float breaking(float s, float q, float cell) { float k = breakAt(q, cell); return smoothstep(k + 1.5, k - 3., s); }
   float spent(float s, float q, float cell) { return smoothstep(0., 9., breakAt(q, cell) - s); }      // 0 as it breaks, 1 well after
@@ -83,7 +97,11 @@ const SEA = /* glsl */`
     return sin(p.x * .31 + p.y * .12 + t * 1.1) * .34 + sin(p.y * .42 - p.x * .10 + t * 1.35) * .28 + (noise(p * .75 + t * vec2(.5, .35)) - .5) * .8 + (noise(p * 2.3 - t * vec2(.6, .8)) - .5) * .32; }
   // metres past the waterline: one long beach, straight in front of the window's wall
   float shoreAt(vec2 p) { return -p.x - ${SHORE.toFixed(1)} + (noise(p * .13) - .5) * 2.2; }
-  float swashAt(vec2 p) { return 1.5 * sin(uTime * .42 + noise(p * .09) * 5.) + .5 * sin(uTime * .77 + p.y * .2); }    // each wave runs up the sand and drains
+  // each wave's white water runs up the sand as it reaches the waterline, as far as the wave was big, and drains away
+  float swashAt(vec2 p) {
+    float w = uSurf + along(p.y) - .62 + (noise(p * .09) - .5) * .12, u = fract(w), big = loudness(floor(w));
+    return -1.3 + 3.1 * big * smoothstep(0., .22, u) * (1. - smoothstep(.22, 1., u)) + .25 * sin(uTime * .77 + p.y * .2);
+  }
   vec3 lightNow() { vec3 l = mix(vec3(.055, .075, .13), vec3(1.), uDay); return mix(l, vec3(1., .66, .46), uWarm * .7); }
   vec3 waterColour(vec2 p, float sea, vec3 V, float dist, vec3 tilt, vec3 light) {
     float calm = 1. / (1. + dist * .022), e = .35, h0 = ripple(p), hx = ripple(p + vec2(e, 0.)), hz = ripple(p + vec2(0., e));
@@ -107,7 +125,7 @@ function createSurf(uniforms) {
   const g = new BufferGeometry(); g.setAttribute('position', new Float32BufferAttribute(pos, 3)); g.setIndex(index);
   const water = new Mesh(g, new ShaderMaterial({
     uniforms, side: DoubleSide,
-    vertexShader: /* glsl */`varying vec3 vWorld, vTilt; varying vec4 vWave; varying float vS; ${SKY} ${SURF} ${SEA}
+    vertexShader: /* glsl */`varying vec3 vWorld, vTilt; varying vec4 vWave; varying float vS; ${SKY} ${CLOCK} ${SURF} ${SEA}
       void main() {
         vec2 p = position.xz; float s = shoreAt(p), e = .45; vec4 w = wave(s, p.y);
         float edge = smoothstep(16., 6., p.y) * smoothstep(-124., -108., p.y);                  // flat where the patch ends
@@ -116,7 +134,7 @@ function createSurf(uniforms) {
         vec4 world = modelMatrix * vec4(p.x + w.x * edge, w.y * edge + .03, p.y, 1.); vWorld = world.xyz;
         gl_Position = projectionMatrix * viewMatrix * world;
       }`,
-    fragmentShader: /* glsl */`varying vec3 vWorld, vTilt; varying vec4 vWave; varying float vS; ${SKY} ${SURF} ${SEA}
+    fragmentShader: /* glsl */`varying vec3 vWorld, vTilt; varying vec4 vWave; varying float vS; ${SKY} ${CLOCK} ${SURF} ${SEA}
       void main() {
         vec3 toEye = cameraPosition - vWorld; float dist = length(toEye); vec3 V = toEye / dist; vec2 p = vWorld.xz;
         float sea = vS + swashAt(p); if (sea < .3) discard;
@@ -144,9 +162,9 @@ function createSurf(uniforms) {
   const sg = new BufferGeometry(); sg.setAttribute('position', new Float32BufferAttribute(new Float32Array(N * 3), 3)); sg.setAttribute('aSeed', new Float32BufferAttribute(seeds, 4));
   const spray = new Points(sg, new ShaderMaterial({
     uniforms, transparent: true, depthWrite: false,
-    vertexShader: /* glsl */`attribute vec4 aSeed; uniform float uPx; varying float vA; ${SKY} ${SURF}
+    vertexShader: /* glsl */`attribute vec4 aSeed; uniform float uPx; varying float vA; ${SKY} ${CLOCK} ${SURF}
       void main() {
-        float q = mix(6., -116., aSeed.x), life = fract(uTime * (.42 + .25 * aSeed.y) + aSeed.z), K = uTime * .150 + along(q);
+        float q = mix(6., -116., aSeed.x), life = fract(uTime * (.42 + .25 * aSeed.y) + aSeed.z), K = uSurf + along(q);
         float j = floor(aSeed.w * 3.), c = ceil(K - .5) + j, s = WAVE * (c + .5 - K), b = breaking(s, q, c), a = size(s, q, c);
         vA = b * (1. - .75 * spent(s, q, c)) * smoothstep(5., 10., s) * smoothstep(.35, 1., a) * (1. - life) * smoothstep(0., .08, life) * .70;     // where the lip lands
         float up = (.7 + 1.9 * fract(aSeed.w * 17.)) * a;
@@ -165,7 +183,7 @@ function createSurf(uniforms) {
 
 export function createBeach() {
   const group = new Group(); group.name = 'Beach';
-  const u = {uSun: {value: new Vector3(0, 1, 0)}, uMoon: {value: new Vector3(0, -1, 0)}, uDay: {value: 1}, uWarm: {value: 0}, uStars: {value: 0}, uTime: {value: 0}, uPx: {value: 1000}};
+  const u = {uSun: {value: new Vector3(0, 1, 0)}, uMoon: {value: new Vector3(0, -1, 0)}, uDay: {value: 1}, uWarm: {value: 0}, uStars: {value: 0}, uTime: {value: 0}, uPx: {value: 1000}, uSurf: {value: 0}, uSize: {value: SIZES}};
 
   const sky = new Mesh(new SphereGeometry(FAR * 1.65, 48, 24), new ShaderMaterial({
     uniforms: u, side: DoubleSide, depthWrite: false, vertexShader: passThrough,
@@ -174,7 +192,7 @@ export function createBeach() {
 
   const ground = new Mesh(new PlaneGeometry(FAR * 2, FAR * 2).rotateX(-Math.PI / 2), new ShaderMaterial({
     uniforms: u, vertexShader: passThrough,
-    fragmentShader: /* glsl */`varying vec3 vWorld; ${SKY}
+    fragmentShader: /* glsl */`varying vec3 vWorld; ${SKY} ${CLOCK}
       ${SEA}
       void main() {
         vec3 toEye = cameraPosition - vWorld; float dist = length(toEye); vec3 V = toEye / dist; vec2 p = vWorld.xz;
@@ -196,7 +214,7 @@ export function createBeach() {
   }));
   ground.position.y = SEA_LEVEL;
 
-  let shownPlane = null;
+  let shownPlane = null, lastSurf = 0, laps = 0;
   const surf = createSurf(u), flyers = createFlyers(u, {shore: SHORE}), surfGroup = new Group();
   surfGroup.position.y = SEA_LEVEL; surfGroup.add(surf.water, surf.spray);
   group.add(sky, ground, surfGroup, flyers.group);
@@ -204,8 +222,13 @@ export function createBeach() {
 
   return {
     group,
-    update(hour, elapsedMs, {calm = false, pixels = 1000} = {}) {
+    // surf: seconds into the sound's loop (sound.seaTime()), so the breakers crash as they are heard
+    update(hour, elapsedMs, {calm = false, pixels = 1000, surf: loopTime = elapsedMs / 1000} = {}) {
       const s = skyAt(hour), t = elapsedMs / 1000;
+      const at = ((loopTime % SURF_LOOP) + SURF_LOOP) % SURF_LOOP;
+      if (at < lastSurf - SURF_LOOP / 2) laps++; else if (at > lastSurf + SURF_LOOP / 2) laps--;       // the loop came round
+      lastSurf = at;
+      u.uSurf.value = (calm ? 0 : surfPhase(at + (laps % LAPS) * SURF_LOOP)) + .5 - CRASH_AT / WAVE;
       u.uSun.value.fromArray(s.sun); u.uMoon.value.fromArray(s.moon);
       u.uDay.value = s.day; u.uWarm.value = s.warm; u.uStars.value = s.stars; u.uTime.value = calm ? 0 : t % 7200; u.uPx.value = pixels;
       surf.spray.visible = !calm;

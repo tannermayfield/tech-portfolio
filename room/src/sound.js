@@ -2,20 +2,29 @@
 // them off; and the radio's music, on and off. Browsers start sound only after the visitor does something on the
 // page, so it all waits for the first click, tap or key press in the room.
 //
-// The waves are played from the top once; after that they loop between WAVES_LOOP seconds, with
-// Web Audio so the loop is seamless (an <audio> element leaves a gap at the seam).
+// The waves loop between WAVES_LOOP seconds of waves.mp3 (one loop, padded either side: scripts/make-waves.mjs),
+// with Web Audio so the loop is seamless (an <audio> element leaves a gap at the seam). The breakers outside the
+// window follow them: seaTime() says where in the loop the sea is, from the sound's own clock once it plays, and
+// before that from the page's clock, where the sound then starts so the sea does not skip.
 import {createBirds} from './birds.js';
+import {SURF_LOOP} from './surf.js';
 
 const BASE = import.meta.env.BASE_URL;
 export const WAVES_URL = `${BASE}assets/audio/waves.mp3`;
 export const MUSIC_URL = `${BASE}assets/audio/music.mp3`;
-export const WAVES_LOOP = [14, 53];
+const PAD = 0.5;
+export const WAVES_LOOP = [PAD, PAD + SURF_LOOP];
 const WAVES_VOLUME = 0.45, MUSIC_VOLUME = 0.6;
 
 export function createSound({onMusic = () => {}, onWaves = () => {}} = {}) {
   const Ctx = globalThis.AudioContext || globalThis.webkitAudioContext;
   const ctx = Ctx ? new Ctx() : null;
   let waves = null, started = false, musicOn = false, wavesOn = true;
+  let heard = null;                                     // {at, from}: ctx.currentTime when the waves began, and where in the loop
+  const wrap = t => ((t % SURF_LOOP) + SURF_LOOP) % SURF_LOOP;
+  const seaTime = () => heard
+    ? wrap(heard.from + ctx.currentTime - heard.at - (ctx.outputLatency || ctx.baseLatency || 0))
+    : wrap(performance.now() / 1000);
   // everything outside the window goes through one gain, which the Waves button fades in and out
   const outside = ctx?.createGain() ?? null;
   outside?.connect(ctx.destination);
@@ -31,6 +40,7 @@ export function createSound({onMusic = () => {}, onWaves = () => {}} = {}) {
     started = true;
     const data = await buffer;
     if (!data) return;
+    await ctx.resume().catch(() => {});
     const gain = ctx.createGain();
     gain.gain.value = WAVES_VOLUME;
     gain.connect(outside);
@@ -38,7 +48,9 @@ export function createSound({onMusic = () => {}, onWaves = () => {}} = {}) {
     waves.buffer = data; waves.loop = true;
     [waves.loopStart, waves.loopEnd] = WAVES_LOOP;
     waves.connect(gain);
-    waves.start();
+    const from = seaTime();
+    waves.start(0, PAD + from);
+    heard = {at: ctx.currentTime, from};
   }
 
   // the first thing the visitor does lets the sound start
@@ -71,6 +83,7 @@ export function createSound({onMusic = () => {}, onWaves = () => {}} = {}) {
     toggleMusic: () => setMusic(!musicOn), setMusic, musicOn: () => musicOn,
     toggleWaves: () => setWaves(!wavesOn), setWaves, wavesOn: () => wavesOn,
     wavesPlaying: () => !!waves && ctx.state === 'running' && wavesOn,
+    seaTime,
     setBirds: level => birds?.setLevel(level), birds: () => birds?.level() ?? 0,
   };
 }
