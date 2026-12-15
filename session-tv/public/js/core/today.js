@@ -50,6 +50,8 @@ globalThis.SessionLearning={
 };
 
 /* ---------- the plan ---------- */
+function todayAddedIds(day=gdYmd(new Date())){const saved=recall('sb.todayAdded');return new Set(saved?.day===day&&Array.isArray(saved.ids)?saved.ids:[])}
+function todayToggle(id){const day=gdYmd(new Date()),ids=todayAddedIds(day);if(ids.has(id))ids.delete(id);else ids.add(id);store('sb.todayAdded',{day,ids:[...ids]});renderToday()}
 function todayPlan(now=new Date()){
   const today=gdYmd(now),day=864e5;
   const soonEnd=gdYmd(new Date(now.getFullYear(),now.getMonth(),now.getDate()+TODAY_SOON_DAYS));
@@ -60,7 +62,10 @@ function todayPlan(now=new Date()){
   const pastDue=open.filter(late).sort(byDue);
   const dueToday=open.filter(t=>!late(t)&&t.due===today).sort(byDue);
   const soon=open.filter(t=>!late(t)&&t.due>today&&t.due<=soonEnd).sort(byDue);
-  const classwork=[...pastDue,...dueToday,...soon];
+  // Due today is always in the plan; Past due and Due soon only when added for today (see todayToggle)
+  const added=todayAddedIds(today);
+  const planned=[...dueToday,...pastDue.filter(t=>added.has(t.id)),...soon.filter(t=>added.has(t.id))];
+  const classwork=[...planned,...soon.filter(t=>!added.has(t.id))]; // skills are boosted for work you're doing today and work due soon
   // Skills: due for review by stage, or needed for classwork coming up
   const records=learningRecords();
   const forClass=new Map();
@@ -76,10 +81,10 @@ function todayPlan(now=new Date()){
     const studiedSince=learnValid(record.lastStudied)&&(!used||Date.parse(record.lastStudied)>Date.parse(used));
     const classTask=forClass.get(record)||null;
     let reason='';
-    if(classTask)reason=`For ${courseLabel(classTask.course||'')}: ${classTask.title}`;
-    else if(used==null)reason='Not practiced yet';
-    else if(studiedSince)reason='Studied in class since your last practice';
-    else reason=`${LVL_NAMES[skillLevel(record.skill)]} · practiced ${daysSince===0?'today':daysSince===1?'yesterday':daysSince+' days ago'}`;
+    if(classTask)reason=`For ${courseFields(classTask.course||'').code||'class'} · ${classTask.title}`;
+    else if(used==null)reason='New skill';
+    else if(studiedSince)reason='Studied in class';
+    else reason=`Review · ${daysSince}d ago`;
     return {id:record.skill.id,skill:record.skill,record,classTask,overdue,studiedSince,reason};
   }).filter(item=>item.classTask||item.overdue>=0||item.studiedSince);
   // order: needed for upcoming classwork, then reviews that are due (most overdue first), then studied since last practice, then new skills
@@ -92,8 +97,12 @@ function todayPlan(now=new Date()){
   const apply=tasks.filter(t=>typeOf(t)==='project'&&!['done','archived'].includes(t.status)&&projectOwner(t)==='me').sort(byOrder);
   const projects=apply.map(task=>({id:task.id,task,uses:learningTopics(task).filter(topic=>recent.has(learnKey(topic)))}))
     .filter(item=>item.uses.length).slice(0,TODAY_PROJECT_LIMIT);
-  const order=[...classwork.map(t=>t.id),...skills.map(s=>s.id),...projects.map(p=>p.id)];
-  return {today,classes:{pastDue,dueToday,soon},skills,projects,openApply:apply.slice(0,TODAY_PROJECT_LIMIT),order};
+  const order=[...planned.map(t=>t.id),...skills.map(s=>s.id),...projects.map(p=>p.id)];
+  // done today: finished classwork and project work, and skills practiced today
+  const doneToday=at=>learnValid(at)&&gdYmd(new Date(at))===today;
+  const done=tasks.filter(t=>['class','project'].includes(typeOf(t))&&doneToday(t.doneAt)&&(typeOf(t)==='class'||projectOwner(t)==='me')).length
+    +records.filter(r=>doneToday(r.lastPracticed)).length;
+  return {today,classes:{dueToday,pastDue,soon,planned,added},skills,projects,openApply:apply.slice(0,TODAY_PROJECT_LIMIT),order,done};
 }
 /* where the knob goes next: the item after the open one, or (if it just dropped off the list) the one now in its place */
 function todayNext(dir=1,plan=todayPlan()){
@@ -119,34 +128,47 @@ function openToday(){return SessionTV.hooks.run('today:open',arguments,()=>{
 })}
 function renderToday(){return SessionTV.hooks.run('today:render',arguments,()=>{
   const el=$('tv-today');if(!el)return;
-  const plan=todayPlan(),num=new Map(plan.order.map((id,i)=>[id,i+1])),next=todayNext(1,plan),playing=TV.todayPos!=null||(TV.todayPos===undefined&&plan.order.includes(current?.active));
-  const now=new Date(),dateLine=now.toLocaleDateString(undefined,{weekday:'long',month:'long',day:'numeric'});
-  const now_=id=>playing&&id===current?.active;
-  const row=(id,title,meta,extra='')=>`<li class="td-item${now_(id)?' is-now':''}${id===next?' is-next':''}">
-      <button type="button" class="td-row" data-play="${esc(id)}"><span class="td-n" aria-hidden="true">${num.get(id)||''}</span><span class="td-t">${esc(title)}</span><small class="td-m">${meta}</small>${now_(id)?'<span class="td-tag">Now</span>':id===next?'<span class="td-tag">Up next</span>':''}</button>${extra}</li>`;
-  const classRow=t=>{const canStudy=learnWritable()&&learningTopics(t).length;
-    const meta=[esc(courseLabel(t.course||'')),t.canvas?.missing?'<b class="td-late">Missing</b>':'',esc(fmtDue(t))].filter(Boolean).join(' · ');
-    return row(t.id,t.title,meta,canStudy?`<button type="button" class="btn ghost td-study" data-study="${esc(t.id)}" data-write>Mark studied</button>`:'')};
-  const group=(label,list,cls='')=>`<div class="td-group${cls}"><h4>${label}<span class="td-count">${list.length}</span></h4>${list.length?`<ol>${list.map(classRow).join('')}</ol>`:'<p class="td-empty">Nothing here.</p>'}</div>`;
-  const {pastDue,dueToday,soon}=plan.classes,classTotal=pastDue.length+dueToday.length+soon.length;
-  const head=(k,label,count)=>`<header class="td-col-head"><h3>${label}</h3><span class="td-count">${count}</span><button type="button" class="td-all" data-menu="${k}">View all ›</button></header>`;
-  const skillsHTML=plan.skills.length?`<ol>${plan.skills.map(s=>row(s.id,s.skill.title,`<span class="td-stage">${LVL_TAG(skillLevel(s.skill))}</span> ${esc(s.reason)}`)).join('')}</ol>`
-    :`<p class="td-empty">${learningRecords().length?'No skills are due for review today.':'Add a skill to get practice suggestions.'}</p>`;
-  const projectsHTML=plan.projects.length?`<ol>${plan.projects.map(p=>row(p.id,p.task.title,`${esc(p.task.course||'Project')} · Uses ${esc(p.uses.join(', '))}`)).join('')}</ol>`
-    :`<p class="td-empty">No Apply tasks use a skill you practiced or studied today or yesterday.</p>${plan.openApply.length?`<p class="td-sub">Open Apply tasks</p><ul class="td-plain">${plan.openApply.map(t=>`<li><button type="button" class="td-link" data-open="${esc(t.id)}">${esc(t.title)}</button> <small>${esc(t.course||'')}</small></li>`).join('')}</ul>`:''}`;
+  const plan=todayPlan(),num=new Map(plan.order.map((id,i)=>[id,i+1])),next=todayNext(1,plan);
+  const playing=TV.todayPos!=null||(TV.todayPos===undefined&&plan.order.includes(current?.active));
+  const keepOpen=new Set([...el.querySelectorAll('details[open]')].map(d=>d.dataset.group)); // re-render keeps dropdowns as they were
+  const total=plan.done+plan.order.length,pct=total?Math.round(plan.done/total*100):0;
+  const now=new Date(),day=now.toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'});
+  const isNow=id=>playing&&id===current?.active;
+  const tag=id=>isNow(id)?'<span class="td-tag">Now</span>':id===next?'<span class="td-tag">Up next</span>':'';
+  // a planned row: its place in the play order, the title, one line of detail
+  const row=(id,title,meta,after='')=>`<li class="td-item${isNow(id)?' is-now':''}${id===next?' is-next':''}"><button type="button" class="td-row" data-play="${esc(id)}"><span class="td-n" aria-hidden="true">${num.get(id)||''}</span><span class="td-t">${esc(title)}</span><small class="td-m">${meta}</small>${tag(id)}</button>${after}</li>`;
+  const classMeta=t=>[esc(courseFields(t.course||'').code||''),t.canvas?.missing?'<b class="td-late">Missing</b>':'',esc(fmtDue(t))].filter(Boolean).join(' · ');
+  const studyBtn=t=>learnWritable()&&learningTopics(t).length?`<button type="button" class="td-mini" data-study="${esc(t.id)}" data-write title="Mark studied">✓</button>`:'';
+  const addBtn=t=>`<button type="button" class="td-mini" data-toggle="${esc(t.id)}" data-write aria-label="Add ${esc(t.title)} to today" title="Add to today">+ Add</button>`;
+  const removeBtn=t=>`<button type="button" class="td-mini" data-toggle="${esc(t.id)}" data-write aria-label="Remove ${esc(t.title)} from today" title="Remove from today">×</button>`;
+  const optional=t=>`<li class="td-item td-opt"><span class="td-row td-static"><span class="td-t">${esc(t.title)}</span><small class="td-m">${classMeta(t)}</small></span>${addBtn(t)}</li>`;
+  const drop=(key,label,list,cls='')=>list.length
+    ?`<details class="td-drop${cls}" data-group="${key}"${keepOpen.has(key)?' open':''}><summary><span>${label}</span><span class="td-count">${list.length}</span></summary><ol>${list.map(optional).join('')}</ol></details>`
+    :`<div class="td-drop td-drop-empty${cls}"><span>${label}</span><span class="td-count">0</span></div>`;
+  const head=(k,label,count,hint)=>`<header class="td-col-head"><h3 id="td-h-${k}" title="${esc(hint)}">${label}</h3><span class="td-count">${count}</span><button type="button" class="td-all" data-menu="${k}">View all ›</button></header>`;
+  const {dueToday,planned,added}=plan.classes,pastDue=plan.classes.pastDue.filter(t=>!added.has(t.id)),soon=plan.classes.soon.filter(t=>!added.has(t.id)); // added work moves up into today
+  const classRows=planned.map(t=>row(t.id,t.title,classMeta(t),studyBtn(t)+(added.has(t.id)?removeBtn(t):''))).join('');
+  const skillRows=plan.skills.map(s=>row(s.id,s.skill.title,`<span class="td-stage">${LVL_TAG(skillLevel(s.skill))}</span>${esc(s.reason)}`)).join('');
+  const projectRows=plan.projects.map(p=>row(p.id,p.task.title,`${esc(p.task.course||'Project')} · ${esc(p.uses.join(', '))}`)).join('');
+  const otherApply=plan.openApply.filter(t=>!plan.projects.some(p=>p.id===t.id));
   el.innerHTML=`<header class="td-top">
-      <div class="td-brand"><span class="gd-logo">Session<b>TV</b></span><h2 id="today-heading">Today</h2><span class="td-date">${esc(dateLine)}</span></div>
-      <p class="td-summary">${plan.order.length?`${plan.order.length} item${plan.order.length===1?'':'s'} in today's plan. Turn the channel knob to move through them in order.`:'Nothing is planned for today.'}</p>
-      <div class="td-acts"><button type="button" class="btn primary" id="today-play"${plan.order.length?'':' disabled'}>${playing?'▶ Continue':'▶ Play today'}</button><button type="button" class="sheet-x" id="today-x" aria-label="Close Today">×</button></div>
+      <div class="td-brand"><span class="gd-logo">Session<b>TV</b></span><h2 id="today-heading">Today</h2><span class="td-date">${esc(day)}</span></div>
+      <div class="td-progress" role="group" aria-label="Today's progress"><div class="td-progress-num"><b>${plan.done}</b> of ${total} done</div><div class="td-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}" aria-label="${pct}% of today's plan done"><i style="width:${pct}%"></i></div></div>
+      <div class="td-acts"><button type="button" class="btn primary" id="today-play"${plan.order.length?'':' disabled'} title="Turn the channel knob to move through today's plan in order">${playing?'▶ Continue':'▶ Play today'}</button><button type="button" class="sheet-x" id="today-x" aria-label="Close Today">×</button></div>
     </header>
     <div class="td-grid">
-      <section class="td-col" aria-labelledby="td-h-class">${head('class','Classes',classTotal).replace('<h3>','<h3 id="td-h-class">')}${group('Past due',pastDue,' late')}${group('Due today',dueToday)}${group(`Next ${TODAY_SOON_DAYS} days`,soon)}</section>
-      <section class="td-col" aria-labelledby="td-h-skill">${head('skill','Skills',plan.skills.length).replace('<h3>','<h3 id="td-h-skill">')}<p class="td-sub">Due for review by stage, and skills your classwork needs</p>${skillsHTML}</section>
-      <section class="td-col" aria-labelledby="td-h-project">${head('project','Projects',plan.projects.length).replace('<h3>','<h3 id="td-h-project">')}<p class="td-sub">Apply today's and yesterday's skills</p>${projectsHTML}</section>
+      <section class="td-col" aria-labelledby="td-h-class">${head('class','Classes',planned.length,'Due today, plus anything you add from Past due or Due soon')}
+        <h4 class="td-sub-h">Due today <span class="td-count">${dueToday.length}</span>${planned.length>dueToday.length?` <span class="td-plus">+ ${planned.length-dueToday.length} added</span>`:''}</h4>${classRows?`<ol>${classRows}</ol>`:''}
+        ${drop('late','Past due',pastDue,' late')}${drop('soon',`Due soon · ${TODAY_SOON_DAYS} days`,soon)}</section>
+      <section class="td-col" aria-labelledby="td-h-skill">${head('skill','Skills',plan.skills.length,'Due for review by stage (New 1 day, Learned 3, Experienced 7, Mastered 14), and skills your classwork needs')}
+        ${skillRows?`<ol>${skillRows}</ol>`:''}</section>
+      <section class="td-col" aria-labelledby="td-h-project">${head('project','Projects',plan.projects.length,"Apply tasks that use a skill you practiced or studied today or yesterday")}
+        ${projectRows?`<ol>${projectRows}</ol>`:''}${otherApply.length?`<p class="td-sub-h">Other Apply tasks</p><ul class="td-chips">${otherApply.map(t=>`<li><button type="button" class="td-chip" data-open="${esc(t.id)}" title="${esc(t.course||'')}">${esc(t.title)}</button></li>`).join('')}</ul>`:''}</section>
     </div>`;
   el.querySelectorAll('[data-play]').forEach(b=>b.onclick=()=>playToday(b.dataset.play));
   el.querySelectorAll('[data-open]').forEach(b=>b.onclick=()=>tune(b.dataset.open));
-  el.querySelectorAll('[data-menu]').forEach(b=>b.onclick=()=>openSectionMenu(b.dataset.menu));
+  el.querySelectorAll('[data-toggle]').forEach(b=>b.onclick=()=>todayToggle(b.dataset.toggle));
+  el.querySelectorAll('[data-menu]').forEach(b=>b.onclick=()=>b.dataset.menu==='class'&&globalThis.SessionHomework?SessionHomework.open():openSectionMenu(b.dataset.menu));
   el.querySelectorAll('[data-study]').forEach(b=>b.onclick=async e=>{e.stopPropagation();const t=T(b.dataset.study);if(await recordClassStudy(t))renderToday()});
   $('today-play').onclick=()=>playToday();
   $('today-x').onclick=()=>closeSheets();

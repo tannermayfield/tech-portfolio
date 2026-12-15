@@ -1,53 +1,78 @@
-/* Today: the start screen. Uses the channel guide's palette so the two read as one TV. */
+/* Today: the start screen, a full-screen dashboard in the channel guide's palette. */
 #tv-today,body.tv[data-scheme="dark"] #tv-today{inset:0;border-radius:inherit;font-family:var(--f-body);
-  --g-bg:#0E0E0E;--g-top:linear-gradient(180deg,#2C2C2C,#141414);--g-cell:linear-gradient(180deg,#2A2A2A,#1A1A1A);--g-ink:#F3F3F1;--g-muted:#A7A7A2;--g-line:#000;--g-sel:#F6F6F2;--g-sel-ink:#0A0A0A;--g-late:#F2706B;
-  background:var(--g-bg);color:var(--g-ink);display:flex;flex-direction:column;gap:4px;padding:clamp(18px,calc(var(--tv-vw,1vw) * 2.6),34px) clamp(22px,calc(var(--tv-vw,1vw) * 3),40px)}
-body.tv[data-scheme="light"] #tv-today{--g-bg:#BDBDB9;--g-top:linear-gradient(180deg,#F2F2EF,#D4D4D0);--g-cell:linear-gradient(180deg,#F4F4F1,#DCDCD8);--g-ink:#111;--g-muted:#4E4E49;--g-line:#8A8A86;--g-sel:#111;--g-sel-ink:#FAFAF8;--g-late:#B3261E}
+  --g-bg:#0E0E0E;--g-top:linear-gradient(180deg,#2C2C2C,#161616);--g-cell:#1B1B1B;--g-row:rgba(255,255,255,.06);--g-ink:#F3F3F1;--g-muted:#A7A7A2;--g-line:#000;--g-sel:#F6F6F2;--g-sel-ink:#0A0A0A;--g-late:#F2706B;--g-accent:#9AD657;
+  background:var(--g-line);color:var(--g-ink);display:flex;flex-direction:column;gap:2px;padding:0}
+body.tv[data-scheme="light"] #tv-today{--g-top:linear-gradient(180deg,#F2F2EF,#D8D8D4);--g-cell:#E6E6E2;--g-row:rgba(0,0,0,.06);--g-ink:#111;--g-muted:#54544F;--g-line:#8A8A86;--g-sel:#111;--g-sel-ink:#FAFAF8;--g-late:#B3261E;--g-accent:#3D7A12}
 
-/* header: brand, date, summary, Play */
-.td-top{flex:none;display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:6px 18px;background:var(--g-top);padding:12px 16px;border-radius:12px 12px 0 0}
-.td-brand{display:flex;align-items:baseline;gap:12px;flex-wrap:wrap}
+/* header: brand + date · progress · Play (padded clear of the tube's rounded corners) */
+.td-top{flex:none;display:grid;grid-template-columns:auto minmax(160px,1fr) auto;align-items:center;gap:20px;background:var(--g-top);padding:14px clamp(26px,4%,48px) 12px}
+.td-brand{display:flex;align-items:baseline;gap:12px;white-space:nowrap}
 .td-brand h2{margin:0;font-family:var(--f-osd);font-size:24px;font-weight:400;letter-spacing:.04em;line-height:1}
-.td-date{font-family:var(--f-osd);font-size:18px;color:var(--g-muted);white-space:nowrap}
-.td-summary{margin:0;font-size:13.5px;line-height:1.4;color:var(--g-muted);min-width:0}
+.td-date{font-family:var(--f-osd);font-size:18px;color:var(--g-muted)}
+.td-progress{display:grid;gap:5px;max-width:340px;justify-self:center;width:100%}
+.td-progress-num{font-family:var(--f-osd);font-size:15px;letter-spacing:.05em;text-transform:uppercase;color:var(--g-muted)}
+.td-progress-num b{font-weight:400;color:var(--g-ink);font-size:18px}
+.td-bar{height:6px;border-radius:3px;background:var(--g-row);overflow:hidden}
+.td-bar i{display:block;height:100%;background:var(--g-accent);border-radius:inherit;transition:width .3s}
 .td-acts{display:flex;align-items:center;gap:10px}
 #tv-today .sheet-x{position:static;color:var(--g-ink)}
 
-/* three columns: Classes · Skills · Projects */
-.td-grid{flex:1;min-height:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;background:var(--g-line);border-radius:0 0 12px 12px;overflow:hidden}
-.td-col{background:var(--g-cell);padding:12px 14px 16px;overflow:auto;min-width:0}
-.td-col-head{display:flex;align-items:center;gap:8px;margin-bottom:6px}
+/* three equal panels that fill the rest of the screen; a panel scrolls only if it has to */
+.td-grid{flex:1;min-height:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px}
+.td-col{background:var(--g-cell);padding:12px 14px 14px;overflow:auto;min-width:0;display:flex;flex-direction:column;gap:6px}
+.td-col:first-child{padding-left:clamp(22px,3.4%,40px)}.td-col:last-child{padding-right:clamp(22px,3.4%,40px)}
+.td-col-head{display:flex;align-items:center;gap:8px;padding-bottom:6px;border-bottom:1px solid var(--g-row)}
 .td-col-head h3{margin:0;font-family:var(--f-osd);font-size:20px;font-weight:400;letter-spacing:.05em;text-transform:uppercase}
-.td-count{min-width:1.6em;padding:1px 6px;border-radius:5px;background:var(--g-ink);color:var(--g-bg);font-family:var(--f-osd);font-size:14px;text-align:center;line-height:1.3}
+.td-count{min-width:1.6em;padding:0 6px;border-radius:5px;background:var(--g-ink);color:var(--g-cell);font-family:var(--f-osd);font-size:14px;line-height:1.35;text-align:center}
 .td-all{margin-left:auto;background:none;border:0;padding:2px 0;color:var(--g-muted);font:13px var(--f-osd);letter-spacing:.06em;text-transform:uppercase;cursor:pointer}
 .td-all:hover,.td-all:focus-visible{color:var(--g-ink);text-decoration:underline}
-.td-sub{margin:0 0 8px;font-size:12.5px;color:var(--g-muted)}
-.td-group{margin-top:10px}
-.td-group h4{display:flex;align-items:center;gap:8px;margin:0 0 6px;font-family:var(--f-osd);font-size:15px;font-weight:400;letter-spacing:.05em;text-transform:uppercase;color:var(--g-muted)}
-.td-group.late h4{color:var(--g-late)}
-.td-group h4 .td-count{font-size:12px}
-#tv-today ol,#tv-today .td-plain{list-style:none;margin:0;padding:0;display:grid;gap:6px}
-.td-empty{margin:4px 0 0;font-size:13px;color:var(--g-muted)}
+.td-sub-h{display:flex;align-items:center;gap:8px;margin:4px 0 0;font-family:var(--f-osd);font-size:14px;font-weight:400;letter-spacing:.06em;text-transform:uppercase;color:var(--g-muted)}
+.td-sub-h .td-count,.td-drop .td-count{font-size:12px;background:var(--g-muted)}
+#tv-today ol,#tv-today ul{list-style:none;margin:0;padding:0;display:grid;gap:4px}
 
 /* rows: the number is the item's place in today's play order */
-.td-item{display:flex;align-items:stretch;gap:6px}
-.td-row{flex:1;min-width:0;display:grid;grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:"n t tag" "n m tag";align-items:center;gap:1px 10px;padding:7px 10px;border:1px solid transparent;border-radius:9px;background:rgba(128,128,128,.12);color:inherit;text-align:left;cursor:pointer;font:inherit}
-.td-row:hover,.td-row:focus-visible{border-color:var(--g-ink)}
-.td-n{grid-area:n;min-width:1.7em;font-family:var(--f-osd);font-size:18px;color:var(--g-muted);text-align:right}
-.td-t{grid-area:t;font-size:14.5px;font-weight:600;line-height:1.25;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow-wrap:anywhere}
-.td-m{grid-area:m;font-size:12.5px;line-height:1.3;color:var(--g-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.td-tag{grid-area:tag;padding:1px 7px;border-radius:5px;border:1px solid currentColor;font:12px var(--f-osd);letter-spacing:.06em;text-transform:uppercase;white-space:nowrap}
+.td-item{display:flex;align-items:center;gap:4px}
+.td-row{flex:1;min-width:0;display:grid;grid-template-columns:auto minmax(0,1fr) auto;grid-template-areas:"n t tag" "n m tag";align-items:center;gap:0 10px;padding:6px 10px;border:1px solid transparent;border-radius:8px;background:var(--g-row);color:inherit;text-align:left;cursor:pointer;font:inherit}
+button.td-row:hover,button.td-row:focus-visible{border-color:var(--g-ink)}
+.td-n{grid-area:n;min-width:1.5em;font-family:var(--f-osd);font-size:17px;color:var(--g-muted);text-align:right}
+.td-t{grid-area:t;font-size:14px;font-weight:600;line-height:1.25;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.td-m{grid-area:m;font-size:12px;line-height:1.3;color:var(--g-muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.td-tag{grid-area:tag;padding:1px 6px;border-radius:5px;border:1px solid currentColor;font:11px var(--f-osd);letter-spacing:.06em;text-transform:uppercase;white-space:nowrap}
 .td-item.is-next .td-row{background:var(--g-sel);color:var(--g-sel-ink)}
-.td-item.is-next .td-n,.td-item.is-next .td-m{color:inherit;opacity:.75}
+.td-item.is-next .td-n,.td-item.is-next .td-m{color:inherit;opacity:.72}
 .td-item.is-now .td-row{border-color:var(--g-ink)}
 .td-late{color:var(--g-late);font-weight:600}
-.td-stage{font:12px var(--f-osd);letter-spacing:.05em;margin-right:4px}
-.td-study{align-self:center;white-space:nowrap}
-.td-link{background:none;border:0;padding:0;color:inherit;font:inherit;font-weight:600;text-decoration:underline;cursor:pointer}
-.td-plain li{font-size:13.5px}
-.td-plain small{color:var(--g-muted)}
+.td-stage{font:11px var(--f-osd);letter-spacing:.05em;margin-right:6px}
+.td-static{cursor:default;grid-template-columns:minmax(0,1fr);grid-template-areas:"t" "m"}
+.td-mini{flex:none;align-self:stretch;min-width:34px;padding:0 9px;border:1px solid var(--g-row);border-radius:8px;background:none;color:var(--g-ink);font:12px var(--f-osd);letter-spacing:.05em;text-transform:uppercase;cursor:pointer;white-space:nowrap}
+.td-mini:hover,.td-mini:focus-visible{border-color:var(--g-ink)}
+.td-mini.on{background:var(--g-ink);color:var(--g-cell);border-color:var(--g-ink)}
+
+/* Past due and Due soon: closed until opened; their items join today only when added */
+.td-drop{border-top:1px solid var(--g-row);padding-top:6px;margin-top:4px}
+.td-drop summary,.td-drop-empty{display:flex;align-items:center;gap:8px;font-family:var(--f-osd);font-size:14px;letter-spacing:.06em;text-transform:uppercase;color:var(--g-muted);list-style:none}
+.td-drop summary{cursor:pointer}
+.td-drop summary::-webkit-details-marker{display:none}
+.td-drop summary::before{content:"▸";font-size:12px;transition:transform .15s}
+.td-drop[open] summary::before{transform:rotate(90deg)}
+.td-drop summary:hover span:first-child{color:var(--g-ink)}
+.td-drop-empty::before{content:"▸";font-size:12px;opacity:.35}
+.td-drop.late summary,.td-drop-empty.late{color:var(--g-late)}
+.td-drop.late .td-count{background:var(--g-late)}
+.td-drop-empty .td-count{opacity:.6}
+.td-drop ol{margin-top:6px!important}
+.td-opt .td-row{background:transparent;border-color:var(--g-row)}
+
+/* other Apply tasks: quick links, not part of today's plan */
+#tv-today .td-chips{display:flex;flex-wrap:wrap;gap:6px}
+.td-chip{max-width:100%;padding:4px 10px;border:1px solid var(--g-row);border-radius:999px;background:none;color:var(--g-ink);font-size:12.5px;cursor:pointer;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.td-chip:hover,.td-chip:focus-visible{border-color:var(--g-ink)}
 
 /* work page: the section's menu, top left */
 .chat-title{display:flex;align-items:center;gap:12px}
 .chat-title .section-menu{flex:none;white-space:nowrap}
 .chat-title h2{min-width:0}
+.td-plus{font-size:12px;letter-spacing:.05em;color:var(--g-muted)}
+
+/* the "Signal lost" card never shows through an open sheet (Today, the menu or Settings) */
+#crt:has(.tv-sheet.open) .nosig{display:none}

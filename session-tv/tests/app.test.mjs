@@ -620,7 +620,8 @@ test('Today plans classes by due window, skills by stage interval, and projects 
   assert.ok(!skills.includes('SQL'),'practiced today: not due');
   assert.ok(!skills.includes('Visualization'),'Experienced skill practiced 2 days ago: not due (7-day interval)');
   assert.deepEqual(Array.from(plan.projects,p=>p.task.title),['Load flights table'],'Apply (Me) tasks using a skill practiced today; Codex tasks are left out');
-  assert.deepEqual(Array.from(plan.order).slice(0,3),['c-late','c-today','c-soon']);
+  assert.deepEqual(Array.from(plan.classes.planned,t=>t.id),['c-today'],'only Due today is planned until you add more');
+  assert.equal(plan.order[0],'c-today');assert.ok(!plan.order.includes('c-late')&&!plan.order.includes('c-soon'));
   // the Today screen, its play order, and the knob
   const screen=w.document.getElementById('tv-today');
   assert.equal(w.eval('TV.mode'),'today','Start (pressed by boot) opens Today');
@@ -628,20 +629,30 @@ test('Today plans classes by due window, skills by stage interval, and projects 
   w.document.getElementById('btn-today').click();
   assert.ok(screen.classList.contains('open'));assert.equal(w.document.getElementById('btn-today').getAttribute('aria-pressed'),'true');
   assert.deepEqual([...screen.querySelectorAll('.td-col-head h3')].map(h=>h.textContent),['Classes','Skills','Projects']);
-  assert.deepEqual([...screen.querySelectorAll('.td-group h4')].map(h=>h.firstChild.textContent),['Past due','Due today','Next 3 days']);
-  assert.equal(screen.querySelector('.td-item.is-next .td-t').textContent,'Late essay');
-  assert.doesNotMatch(screen.textContent,/Far project/);
+  assert.equal(screen.querySelector('.td-sub-h').firstChild.textContent.trim(),'Due today');
+  assert.deepEqual([...screen.querySelectorAll('details.td-drop summary span:first-child')].map(s=>s.textContent),['Past due','Due soon · 3 days']);
+  assert.ok([...screen.querySelectorAll('details.td-drop')].every(d=>!d.open),'Past due and Due soon start closed');
+  assert.doesNotMatch(screen.textContent,/Nothing here/);assert.doesNotMatch(screen.textContent,/Far project/);
+  assert.equal(screen.querySelector('.td-item.is-next .td-t').textContent,'Today quiz');
+  // adding a past-due assignment puts it in today's plan, after Due today
+  screen.querySelector('[data-toggle="c-late"]').click();
+  assert.deepEqual(Array.from(w.eval('todayPlan().order')).slice(0,2),['c-today','c-late']);
+  assert.equal(screen.querySelector('[data-toggle="c-late"]').textContent,'×','an added item moves up into today with a remove button');
+  assert.ok(![...screen.querySelectorAll('details.td-drop .td-t')].some(n=>n.textContent==='Late essay'),'and leaves the Past due list');
   w.document.getElementById('today-play').click();
-  await until(()=>w.eval('current.active')==='c-late');
+  await until(()=>w.eval('current.active')==='c-today');
   assert.equal(screen.classList.contains('open'),false);
   w.document.getElementById('knob-main').click();
-  await until(()=>w.eval('current.active')==='c-today');
-  w.document.getElementById('knob-main').dispatchEvent(new w.MouseEvent('contextmenu',{bubbles:true,cancelable:true}));
   await until(()=>w.eval('current.active')==='c-late');
+  w.document.getElementById('knob-main').dispatchEvent(new w.MouseEvent('contextmenu',{bubbles:true,cancelable:true}));
+  await until(()=>w.eval('current.active')==='c-today');
   // the work page's top-left button opens this section's menu; Today's View all opens a section's menu
   assert.equal(w.document.getElementById('section-menu').textContent,'← Classes menu');
   w.document.getElementById('section-menu').click();
   assert.equal(w.eval('TV.mode'),'guide');assert.equal(w.eval('TV.guideCat'),'class');
+  w.openToday();screen.querySelector('[data-menu="class"]').click();
+  assert.equal(w.document.getElementById('homework-overview').hidden,false,'Classes View all opens Homework Overview');
+  w.document.querySelector('#homework-overview [data-close]').click();
   w.openToday();screen.querySelector('[data-menu="skill"]').click();
   assert.equal(w.eval('TV.mode'),'guide');assert.equal(w.eval('TV.guideCat'),'skill');
   assert.deepEqual(errors,[]);

@@ -82,6 +82,7 @@ function renderWork(){return SessionTV.hooks.run('work:render',arguments,()=>{
   renderPanel();renderOSD();renderSong();
   $('work-main').hidden=wrapping;$('wrapup').hidden=!wrapping;
   if(TV.mode==='guide')renderGuide();
+  if(TV.mode==='today')renderToday(); // records and projects arrive after Today first draws
   if(wrapping){wsMount(null);renderWrap();renderClock();return}
   const t=T(current.active),f=$('focus');
   wsMount(t&&typeOf(t)==='skill'?t:null);ppMount(t);ppNoSignal(!t);
@@ -122,7 +123,7 @@ function noSigSVG(){
     <g fill="var(--ns-ink)" opacity=".13">${sq}</g>
     <path d="${grid}" stroke="var(--ns-ink)" stroke-width="2" opacity=".18"/>
     <g stroke="var(--ns-ink)" fill="none">${dial(800,500,380,4)}${dial(190,190,125,3)}${dial(1410,190,125,3)}${dial(190,810,125,3)}${dial(1410,810,125,3)}</g>
-    ${txt(250,'SIGNAL LOST',128)}${txt(845,'PLEASE OPEN THE MENU',74)}
+    ${txt(250,'SIGNAL LOST',128)}${txt(845,'PRESS TODAY TO START',74)}
     <rect width="1600" height="1000" filter="url(#ns-grain)" opacity=".5"/>
   </svg>`;
 }
