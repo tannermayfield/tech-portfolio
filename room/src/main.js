@@ -114,7 +114,7 @@ function wireDay() {
     const now = performance.now();
     hourNow = dayHour(day, now);
     sound.setBirds(birdLevel(hourNow));
-    const ambient = room.setTime(hourNow, now - opened, {calm: reduced.matches, clockHour: localHour()});
+    const ambient = room.setTime(hourNow, now - opened, {calm: reduced.matches, clockHour: localHour(), surf: sound.seaTime()});
     tvControls.setAmbient(ambient);
   });
   wireTimes($('times'), {onChoose: mode => { day = chooseDay(day, mode, performance.now(), {instant: reduced.matches}); }});
@@ -275,7 +275,7 @@ if (import.meta.env.DEV) {
     },
     frames: () => room?.frames(),
     tv: () => ({on: power.on, screen}),
-    sound: () => ({music: sound.musicOn(), waves: sound.wavesOn(), birds: sound.birds()}),
+    sound: () => ({music: sound.musicOn(), waves: sound.wavesOn(), birds: sound.birds(), playing: sound.wavesPlaying(), sea: sound.seaTime()}),
     day: () => ({hour: hourNow, mode: day.mode, clock: room.clock(), outside: room.outside()}),
     setHour: hour => { day = startDay(hour, performance.now()); },
     pickable: () => [...new Set(room.pickables().map(mesh => room.nodeNameOf(mesh)))],
