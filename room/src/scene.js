@@ -2,7 +2,7 @@
 // blender/build_room.py, nothing about menus or app overlays.
 import {
   Box3, BoxGeometry, CanvasTexture, Color, LoadingManager, Raycaster, Vector2, Mesh, PMREMGenerator, MeshBasicMaterial, PerspectiveCamera, Quaternion, Scene, SRGBColorSpace,
-  NoToneMapping, ShaderMaterial, TextureLoader, Vector3, WebGLRenderer,
+  NoToneMapping, RepeatWrapping, ShaderMaterial, TextureLoader, Vector3, WebGLRenderer,
 } from 'three';
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
 import {DRACOLoader} from 'three/addons/loaders/DRACOLoader.js';
@@ -97,8 +97,24 @@ export async function createScene(host, {onProgress = () => {}, onContextLost = 
   // three (r180+) locates its Draco and Basis decoders itself; Vite bundles them.
   const draco = new DRACOLoader(manager);
   const ktx2 = new KTX2Loader(manager).detectSupport(renderer);
-  const gltf = await new GLTFLoader(manager).setDRACOLoader(draco).setKTX2Loader(ktx2)
-    .loadAsync(`${BASE}assets/room.glb`, event => { if (event.total) onProgress(Math.min(0.95, event.loaded / event.total)); });
+  // The night bakes ship beside room.glb (each baked material names its file, extras.nightMap): one file over 100 MB
+  // would not fit on GitHub. night/index.json lists them, so they download alongside room.glb rather than after it,
+  // and the room shows only once it has both lightings.
+  const nightFiles = await (await fetch(`${BASE}assets/night/index.json`)).json();
+  let glbShare = 0, nightsDone = 0;
+  const progress = () => onProgress(Math.min(0.95, 0.6 * glbShare + 0.35 * nightsDone / Math.max(1, nightFiles.length)));
+  const nightLoads = Promise.all(nightFiles.map(async file => {
+    const texture = await ktx2.loadAsync(`${BASE}assets/${file}`);
+    texture.wrapS = texture.wrapT = RepeatWrapping;                // as the glTF's own samplers
+    nightsDone++; progress();
+    return [file, texture];
+  }));
+  const [gltf, nightList] = await Promise.all([
+    new GLTFLoader(manager).setDRACOLoader(draco).setKTX2Loader(ktx2)
+      .loadAsync(`${BASE}assets/room.glb`, event => { if (event.total) { glbShare = event.loaded / event.total; progress(); } }),
+    nightLoads,
+  ]);
+  const nightMaps = new Map(nightList);
   const poster = await new TextureLoader(manager).loadAsync(`${BASE}assets/tv-poster.jpg`);
   draco.dispose();
   poster.colorSpace = SRGBColorSpace;
@@ -128,7 +144,7 @@ export async function createScene(host, {onProgress = () => {}, onContextLost = 
     if (node.userData.baked) {
       const map = node.material.map;
       if (map) { map.colorSpace = SRGBColorSpace; map.anisotropy = renderer.capabilities.getMaxAnisotropy(); }
-      const night = node.material.emissiveMap;
+      const night = nightMaps.get(node.material.userData.nightMap) ?? null;
       if (night) { night.colorSpace = SRGBColorSpace; night.anisotropy = renderer.capabilities.getMaxAnisotropy(); }
       node.material = twoLightMaterial(map, night, light);
     }

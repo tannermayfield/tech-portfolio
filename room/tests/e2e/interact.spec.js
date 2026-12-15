@@ -198,6 +198,7 @@ test.describe('the hoop', () => {
   });
 
   test('Around the world: a basket moves you to the next spot; three misses in a row send you back to the first', async ({page}) => {
+    test.setTimeout(90_000);                    // five full shots on top of loading the full-quality room (about 47 s here)
     await stubBoard(page);
     await openRoom(page);
     await open(page, 'hoop', 155);

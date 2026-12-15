@@ -5,14 +5,14 @@ import {NodeIO} from '@gltf-transform/core';
 import {ALL_EXTENSIONS} from '@gltf-transform/extensions';
 import {prune} from '@gltf-transform/functions';
 import {execFileSync} from 'node:child_process';
-import {existsSync, mkdirSync, statSync} from 'node:fs';
+import {existsSync, mkdirSync, rmSync, statSync, writeFileSync} from 'node:fs';
 import {delimiter, join} from 'node:path';
 import {fileURLToPath} from 'node:url';
 
 const room = fileURLToPath(new URL('../', import.meta.url));
 const input = join(room, 'blender/out/room.glb');
 const temp = join(room, 'blender/out/room.ktx2.glb'), lean = join(room, 'blender/out/room.lean.glb'), walls = join(room, 'blender/out/room.walls.glb');
-const output = join(room, 'public/assets/room.glb');
+const output = join(room, 'public/assets/room.glb'), nightDir = join(room, 'public/assets/night'), split = join(room, 'blender/out/room.split.glb');
 const cli = join(room, 'node_modules/@gltf-transform/cli/bin/cli.js');
 
 for (const dir of ['C:\\Program Files\\KTX-Software\\bin', '/usr/local/bin', '/opt/homebrew/bin']) {
@@ -39,7 +39,22 @@ await io.write(lean, doc);
 // the globe is always drawn live from its own colour map (scene.js globeMaterial, uLive 1): its bake is never seen
 run('resize', lean, walls, '--pattern', 'globe_bake*', '--width', '256', '--height', '256');
 run('uastc', walls, temp, '--level', '2', '--zstd', '18');
-run('draco', temp, output);
+
+// GitHub refuses files over 100 MB, so the night bakes leave room.glb: each is written beside it as its own KTX2 file,
+// and its material names the file (extras.nightMap) for scene.js to load alongside the room
+const parts = await io.read(temp);
+rmSync(nightDir, {recursive: true, force: true}); mkdirSync(nightDir, {recursive: true});
+for (const material of parts.getRoot().listMaterials()) {
+  const night = material.getEmissiveTexture();
+  if (!night || night.getMimeType() !== 'image/ktx2') continue;
+  const file = `night/${night.getName()}.ktx2`;
+  writeFileSync(join(room, 'public/assets', file), night.getImage());
+  material.setEmissiveTexture(null).setExtras({...material.getExtras(), nightMap: file});
+}
+writeFileSync(join(nightDir, 'index.json'), JSON.stringify([...new Set(parts.getRoot().listMaterials().map(m => m.getExtras().nightMap).filter(Boolean))]));
+await parts.transform(prune({keepAttributes: true, keepLeaves: true, keepExtras: true}));
+await io.write(split, parts);
+run('draco', split, output);
 console.log(`room.glb: ${(statSync(input).size / 1048576).toFixed(1)} MB -> ${(statSync(output).size / 1048576).toFixed(1)} MB`);
 
 // the globe's own colour map, for lighting it live while it spins (scene.js globeMaterial): Blender writes it while building

@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {readdirSync, statSync} from 'node:fs';
+import {readFileSync, readdirSync, statSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 import {readRoom} from '../scripts/inspect-glb.mjs';
 
@@ -91,9 +91,27 @@ test('textures stay within what any recent computer holds without slowing (UASTC
   assert.ok(gpu <= 260 * 1024 * 1024, `textures need ${(gpu / 1048576).toFixed(0)} MB on the graphics card`);
 });
 
+// every file under public/assets, with its size: the night bakes live in a folder of their own
+const files = readdirSync(assets, {recursive: true}).map(name => ({name, size: statSync(new URL(name.replaceAll('\\', '/'), assets)).size}))
+  .filter(file => file.size && !statSync(new URL(file.name.replaceAll('\\', '/'), assets)).isDirectory());
+
 test('the download stays sane', () => {
-  const total = readdirSync(assets).reduce((sum, name) => sum + statSync(new URL(name, assets)).size, 0);
+  const total = files.reduce((sum, file) => sum + file.size, 0);
   assert.ok(total <= 120 * 1024 * 1024, `assets are ${(total / 1048576).toFixed(1)} MB`);
+});
+
+// GitHub refuses any file over 100 MB, so the room ships as its geometry with the day bakes, and each night bake beside it
+test('every asset fits under GitHub\'s 100 MB file limit, with room to grow', () => {
+  for (const file of files) assert.ok(file.size <= 90 * 1024 * 1024, `${file.name} is ${(file.size / 1048576).toFixed(1)} MB`);
+});
+
+test('night bakes are separate files, one for each baked material that is lit at night', () => {
+  const nights = room.doc.getRoot().listMaterials().filter(m => m.getExtras().nightMap);
+  assert.ok(nights.length >= 8, `only ${nights.length} materials name a night bake`);
+  for (const material of nights) {
+    assert.equal(material.getEmissiveTexture(), null, `${material.getName()} still carries its night bake inside room.glb`);
+    assert.ok(files.some(file => file.name.replaceAll('\\', '/') === material.getExtras().nightMap), `${material.getExtras().nightMap} is missing`);
+  }
 });
 
 test('the furnished room: baked groups with both lightings, and the clock hands on their pivot', () => {
@@ -101,7 +119,7 @@ test('the furnished room: baked groups with both lightings, and the clock hands 
     assert.ok(room.names.includes(name), `missing node ${name}`);
     const material = room.doc.getRoot().listNodes().find(n => n.getName() === name).getMesh().listPrimitives()[0].getMaterial();
     assert.ok(material.getBaseColorTexture(), `${name} has no daylight bake`);
-    assert.ok(material.getEmissiveTexture(), `${name} has no lamplight bake`);
+    assert.match(material.getExtras().nightMap ?? '', /^night\/.+\.ktx2$/, `${name} has no lamplight bake`);
   }
   assert.equal(room.extras('Clock_Hour').clock, 'hour');
   assert.equal(room.extras('Clock_Minute').clock, 'minute');
@@ -121,4 +139,11 @@ test('the TV hardware keeps real materials, the dial is shallow, and the set has
   const behind = anchor[2] - 0.012 - room.position('Ctl_Dial')[2];
   assert.ok(behind > 0 && behind < 0.004, `dial is ${(behind * 1000).toFixed(1)} mm behind the face`);
   assert.ok(room.bounds('TVHardware').max[1] > room.bounds('TVBaked').max[1] + 0.35, 'antennas rise above the set');
+});
+
+// the room fetches its night bakes while room.glb is still downloading, from this list, rather than after it
+test('night/index.json lists every night bake the materials name', () => {
+  const listed = JSON.parse(readFileSync(new URL('night/index.json', assets), 'utf8'));
+  const named = [...new Set(room.doc.getRoot().listMaterials().map(m => m.getExtras().nightMap).filter(Boolean))];
+  assert.deepEqual([...listed].sort(), named.sort());
 });
