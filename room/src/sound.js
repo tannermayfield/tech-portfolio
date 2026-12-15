@@ -14,7 +14,7 @@ export const WAVES_URL = `${BASE}assets/audio/waves.mp3`;
 export const MUSIC_URL = `${BASE}assets/audio/music.mp3`;
 const PAD = 0.5;
 export const WAVES_LOOP = [PAD, PAD + SURF_LOOP];
-const WAVES_VOLUME = 0.45, MUSIC_VOLUME = 0.6;
+const WAVES_VOLUME = 0.2, MUSIC_VOLUME = 0.6;                       // the sea sits under the music, not over it
 
 export function createSound({onMusic = () => {}, onWaves = () => {}} = {}) {
   const Ctx = globalThis.AudioContext || globalThis.webkitAudioContext;
