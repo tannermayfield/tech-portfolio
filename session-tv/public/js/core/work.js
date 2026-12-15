@@ -82,6 +82,7 @@ function renderWork(){return SessionTV.hooks.run('work:render',arguments,()=>{
   renderPanel();renderOSD();renderSong();
   $('work-main').hidden=wrapping;$('wrapup').hidden=!wrapping;
   if(TV.mode==='guide')renderGuide();
+  if(TV.mode==='today')renderToday(); // records and projects arrive after Today first draws
   if(wrapping){wsMount(null);renderWrap();renderClock();return}
   const t=T(current.active),f=$('focus');
   wsMount(t&&typeOf(t)==='skill'?t:null);ppMount(t);ppNoSignal(!t);
@@ -92,7 +93,7 @@ function renderWork(){return SessionTV.hooks.run('work:render',arguments,()=>{
     :`<button class="btn primary" id="done-btn" data-write title="Mark this assignment done and go back to the channel menu">Done</button>`;
   const head=type==='project'?(t.course||'Project'):t.title;
   f.innerHTML=`<div class="chat-title"><button type="button" class="btn ghost section-menu" id="section-menu">← ${esc(MAIN_LBL[type])} menu</button><h2 title="${esc(head)}">${esc(head)}</h2></div>
-    <div class="row chat-actions">${type==='skill'?`<span class="lvl-wrap">${lvlCtl(t)}</span>`:''}${type==='class'?`<button class="btn ghost" id="info-btn" title="Assignment details">Details</button>`:''}${type==='project'?projModeSeg(t):doneBtn}</div>`;
+    <div class="row chat-actions" id="chat-actions">${type==='skill'?`<span class="lvl-wrap">${lvlCtl(t)}</span>`:''}${type==='class'?`<button class="btn ghost" id="info-btn" title="Assignment details">Details</button>`:''}${type==='project'?projModeSeg(t):doneBtn}</div>`;
   $('section-menu').onclick=()=>openSectionMenu(type);
   if($('done-btn'))$('done-btn').onclick=()=>{if(isSkill(t)){saveSkillChat(t.id);markDone(t.id)}else doneToToday(t.id)};
   if($('wrapup-btn'))$('wrapup-btn').onclick=()=>{current.wrapUp=Object.assign({},current.wrapUp,{[t.id]:true});saveState();renderWork();
@@ -122,7 +123,7 @@ function noSigSVG(){
     <g fill="var(--ns-ink)" opacity=".13">${sq}</g>
     <path d="${grid}" stroke="var(--ns-ink)" stroke-width="2" opacity=".18"/>
     <g stroke="var(--ns-ink)" fill="none">${dial(800,500,380,4)}${dial(190,190,125,3)}${dial(1410,190,125,3)}${dial(190,810,125,3)}${dial(1410,810,125,3)}</g>
-    ${txt(250,'SIGNAL LOST',128)}${txt(845,'PLEASE OPEN THE MENU',74)}
+    ${txt(250,'SIGNAL LOST',128)}${txt(845,'PRESS TODAY TO START',74)}
     <rect width="1600" height="1000" filter="url(#ns-grain)" opacity=".5"/>
   </svg>`;
 }
