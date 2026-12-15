@@ -18,6 +18,8 @@
   'dbView:render':'renderDbView(view): a My Database view (classes, skills, projects…) was drawn into #set-body.',
   'guide:open':'openGuide(): the channel menu is about to open.',
   'guide:render':'renderGuide(): the channel menu was drawn.',
+  'today:open':'openToday(): the Today screen is about to open.',
+  'today:render':'renderToday(): the Today screen was drawn.',
   'work:render':'renderWork(): the TV work screen (chat header, editor, project panel) was drawn.',
   'coach:render':'renderCoachLog(): the chat log for the active channel is drawn. Wrap it to draw a different chat.',
   'coach:send':'sendCoach(text, show, options): a chat message is sent. Wrap it to route it to another chat provider; resolve to the result.',

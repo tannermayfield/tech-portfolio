@@ -67,16 +67,13 @@ async function tune(id,opts={}){
   renderWork();
   if(t&&opts.cut!==false&&TV.mode!=='guide')playCut(th,chNum(t));
 }
+/* the channel knob plays Today's list in order (see core/today.js); with nothing planned it opens Today */
 function turnMain(dir){
   if(!current)return;stopCut();
-  const i=MAIN.indexOf(current.mood),k=MAIN[(i+dir+MAIN.length)%MAIN.length];
-  current.cur[current.mood]=current.active;
-  // back to the task you had open in that category; if there isn't one, open that category's menu
-  const keep=current.cur[k],ok=keep&&allChannels(k).some(x=>x.id===keep);
-  if(ok){tune(keep,{cat:k,keepGuide:TV.mode==='guide'});return}
-  const inGuide=TV.mode==='guide';
-  tune(null,{cat:k,keepGuide:true,cut:false});
-  if(inGuide){TV.guideCat=k;renderGuide();renderPanel()}else openGuide();
+  const plan=todayPlan(),id=todayNext(dir,plan);
+  if(!id){openToday();return}
+  TV.todayPos=plan.order.indexOf(id);
+  tune(id);
 }
 function turnSub(dir){
   if(!current)return;stopCut();
@@ -90,8 +87,12 @@ async function markDone(id){
   accumulate();const t=T(id);if(!t)return;
   const practiced=(current.practiced||[]).slice();
   if(isSkill(t)){current.practiced=[...new Set([...practiced,id])]}
+  // "Next skill" follows Today's list when this item is on it; otherwise the next channel in the same section
+  const plan=todayPlan(),onPlan=plan.order.indexOf(id);
   const k=typeOf(t),list=listFor(k,curSub(k)),i=list.findIndex(x=>x.id===id);
-  const after=[...list.slice(i+1),...list.slice(0,Math.max(0,i))].find(x=>x.id!==id&&!isDoneNow(x))||allChannels(k).find(x=>x.id!==id&&!isDoneNow(x));
+  const planned=onPlan>=0?plan.order.slice(onPlan+1).concat(plan.order.slice(0,onPlan)).map(T).find(x=>x&&x.id!==id&&!isDoneNow(x)):null;
+  const after=planned||[...list.slice(i+1),...list.slice(0,Math.max(0,i))].find(x=>x.id!==id&&!isDoneNow(x))||allChannels(k).find(x=>x.id!==id&&!isDoneNow(x));
+  if(planned)TV.todayPos=plan.order.indexOf(planned.id);
   saveState();
   const msg=after?'Nice. On to the next channel.':'That was the last one here.';
   const undo=()=>{current.practiced=practiced;saveState();renderWork()}; // the save failed: it is not practiced, stay on this channel
@@ -158,7 +159,7 @@ function knobLabels(){
 knobLabels();
 function renderPanel(){
   if(!current)return;const k=current.mood,i=MAIN.indexOf(k),ang=[-50,0,50][i];
-  $('knob-main').setAttribute('aria-label',`Channel knob: ${MAIN_LBL[k]}. Click for the next channel, right-click for the previous one`);
+  $('knob-main').setAttribute('aria-label',`Channel knob: ${MAIN_LBL[k]}. Click for the next item on Today's list, right-click for the previous one`);
   $('kw-main').querySelectorAll('.lbl,.tick').forEach(n=>n.classList.toggle('on',n.dataset.k===k));
   {const dd=$('dial-disc');if(dd){const prev=+(dd.dataset.r||0),want=i*120;let r=prev+((((want-prev)%360)+360)%360);dd.dataset.r=r;dd.style.transform=`rotate(${r}deg)`;$('knob-main').style.transform=`rotate(${r}deg)`}}
   const s=subsOf(k),si=s.indexOf(curSub(k)),n=s.length,spread=n>1?Math.min(240,(n-1)*50):0,sa=n>1?-spread/2+si*spread/(n-1):0;
@@ -166,7 +167,7 @@ function renderPanel(){
   s.forEach((_,j)=>{const a=n>1?-spread/2+j*spread/(n-1):0;const tk=document.createElement('i');tk.className='tick'+(j===si?' on':'');tk.style.transform=`rotate(${a}deg) translateY(-50px)`;w.appendChild(tk)});
   $('knob-sub').style.transform=`rotate(${sa}deg)`;$('knob-sub').setAttribute('aria-label',`Sub-channel knob: ${curSub(k)}. Click for the next sub-channel`);
   $('sub-name').textContent=curSub(k);
-  $('btn-menu').setAttribute('aria-pressed',String(TV.mode==='guide'));$('btn-set').setAttribute('aria-pressed',String(TV.mode==='settings'));
+  $('btn-today').setAttribute('aria-pressed',String(TV.mode==='today'));$('btn-set').setAttribute('aria-pressed',String(TV.mode==='settings'));
 }
 function bindKnob(el,fn){
   el.onclick=e=>{e.preventDefault();fn(e.shiftKey?-1:1)};
@@ -175,7 +176,7 @@ function bindKnob(el,fn){
   el.onkeydown=e=>{if(e.key==='ArrowRight'||e.key==='ArrowDown'){e.preventDefault();fn(1)}else if(e.key==='ArrowLeft'||e.key==='ArrowUp'){e.preventDefault();fn(-1)}};
 }
 bindKnob($('knob-main'),turnMain);bindKnob($('knob-sub'),turnSub);
-$('btn-menu').onclick=()=>{if(TV.mode==='guide')closeSheets();else openGuide()};
+$('btn-today').onclick=()=>{if(TV.mode==='today')closeSheets();else openToday()};
 $('btn-set').onclick=()=>{if(TV.mode==='settings')closeSheets();else openSettings()};
 
 /* ---------- song:render: a point for anything that follows the channel's music (TV Radio is music.js) ---------- */

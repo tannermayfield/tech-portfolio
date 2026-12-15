@@ -17,23 +17,23 @@
   accumulate();
   current.cur[current.mood] = current.active;
   current.mood = 'class';
-  current.active = current.cur.class || firstOpenIn('class');
+  current.active = null; // nothing plays until Today's Play or the knob starts the list
   current.activeSince = Date.now();
+  TV.todayPos = null; // Today's list plays from the top
   saveState();
   renderWork();
-  openGuide();
-  TV.guideCat = 'class';
-  renderGuide();
-  renderPanel();
-  const guide = $('tv-guide');
-  guide.tabIndex = -1;
-  guide.focus({preventScroll:true});
+  openToday();
+  const today = $('tv-today');
+  today.tabIndex = -1;
+  today.focus({preventScroll:true});
  };
  let saved;try{saved=JSON.parse(sessionStorage.getItem(key)||'null')}catch{}
  if(saved?.started){
   started=true;document.body.classList.remove('tv-home-active');home.hidden=true;
   if(saved.owner===owner()&&saved.mode==='settings'){TV.dbView=['classes','skills','projects','assignments','experience'].includes(saved.dbView)?saved.dbView:null;openSettings()}
   else if(saved.owner===owner()&&saved.mode==='task'){closeSheets();renderWork()}
-  else {openGuide();if(saved.owner===owner()&&['class','skill','project'].includes(saved.guideCat)){TV.guideCat=saved.guideCat;renderGuide();renderPanel()}}
+  else if(saved.owner===owner()&&saved.mode==='today')openToday();
+  else if(saved.owner===owner()&&saved.mode==='guide'&&['class','skill','project'].includes(saved.guideCat)){openGuide();TV.guideCat=saved.guideCat;renderGuide();renderPanel()}
+  else openToday();
  }else showHome();
 })();
