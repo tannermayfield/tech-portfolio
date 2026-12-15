@@ -10,6 +10,7 @@
   ['sb.screenStatic',true,'Screen static on or off: snow, rolling bars, interference lines and scanlines.'],
   ['sb.screenColor','bw','Picture color: "bw" (black and white) or "color".'],
   ['sb.screenEffect',null,'Replaced by sb.screenStatic and sb.screenColor; read once to migrate (false meant static off, color on).'],
+  ['sb.todayAdded',null,'Past-due or due-soon assignments added to today\'s plan: {day:"YYYY-MM-DD", ids:[…]}; ignored on other days.'],
   ['sb.tvsub',{},'Last sub-channel chosen per section, e.g. {skill:"Data"}.'],
   ['sb.ttRange','14','Settings → Time Stats range: last, 14 or all.','text'],
   ['sb.sectionThemes',{},'Background theme chosen per section; empty means rotate.'],

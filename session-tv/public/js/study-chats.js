@@ -147,7 +147,25 @@
  }
  SessionTV.hooks.wrap('coach:send',send);
  SessionTV.hooks.wrap('coach:render',next=>{if(!renderStudy()){if($('study-chat-stop'))$('study-chat-stop').hidden=true;return next();}emit();});
- SessionTV.hooks.after('work:render',()=>{if(selected()){renderStudy();emit();}else if($('study-chat-stop'))$('study-chat-stop').hidden=true;});
+ SessionTV.hooks.after('work:render',()=>{
+  const task=selected();
+  if(!task){if($('study-chat-stop'))$('study-chat-stop').hidden=true;return;}
+  renderStudy();emit();
+  const actions=$('chat-actions');
+  if(!actions||typeOf(task)!=='skill'||!privateUser())return;
+  const tools=task.tools?.length?task.tools:task.skillChannel?[]:[task.title];
+  if(!tools.length)return;
+  const tool=document.createElement('select'),start=document.createElement('button');
+  tool.setAttribute('aria-label','Tool for code review practice');
+  tool.dataset.write='disable';
+  tool.replaceChildren(...tools.map(name=>new Option(name,name)));
+  start.type='button';start.className='btn';start.dataset.write='';start.textContent='Practice code review';
+  start.onclick=()=>{
+   if(!state().ready||running)return toast(running?'Wait for the current response.':'Connect ChatGPT before starting practice.');
+   sendCoach('Start an advanced code review exercise for '+JSON.stringify(tool.value)+' in '+JSON.stringify(task.course||task.title)+'. Give a clear specification, sample inputs or a schema as appropriate, and a short fenced code snippet. The code may be correct or contain a subtle flaw. Do not reveal the verdict. Ask me to explain what the code does, decide whether it meets the requirements, and justify my answer with a test or counterexample. After I reply, evaluate my reasoning, show expected results and edge cases, and explain any correction.','Practice code review: '+tool.value);
+  };
+  actions.append(tool,start);
+ });
  function clear(){epoch++;running?.controller.abort();running=null;loading=null;catalog=[];account=null;notice='';provider={connected:false,ready:false,busy:false,model:'',effort:'medium'};if($('study-chat-stop'))$('study-chat-stop').hidden=true;if(selected()){if($('coach-form'))$('coach-form').hidden=true;if($('coach-send'))$('coach-send').disabled=true;$('coach-log')?.replaceChildren();}emit();}
  addEventListener('sessiontv:auth',clear);
  addEventListener('focus',()=>{if(selected()&&privateUser()&&!running)refresh(true);});

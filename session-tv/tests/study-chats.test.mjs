@@ -52,6 +52,22 @@ test('Client uses the project goal and stores a separate history',async()=>{
   assert.match(w.$('coach-log').textContent,/Client/);
  }finally{dom.window.close();}
 });
+test('Code review practice uses the selected tool and asks for a justified verdict',async()=>{
+ const {dom,w,calls}=boot({active:'skill-a'});
+ try{
+  w.tasks.find(task=>task.id==='skill-a').tools=['CTEs','LEFT JOIN'];
+  await w.SessionStudyChats.refresh();
+  w.renderWork();
+  const actions=w.$('chat-actions');
+  actions.querySelector('select').value='LEFT JOIN';
+  actions.querySelector('button').click();
+  await wait(()=>calls.some(call=>call.type==='start'));
+  const prompt=calls.find(call=>call.type==='start').options.messages.at(-1).content;
+  assert.match(prompt,/LEFT JOIN/);
+  assert.match(prompt,/Do not reveal the verdict/);
+  assert.match(prompt,/test or counterexample/);
+ }finally{dom.window.close();}
+});
 test('failed and incomplete streams preserve user messages and partial replies with visible recovery',async()=>{
  for(const type of ['error','response.failed','response.incomplete','unfinished']){
   const app=boot({start:async({onEvent})=>{onEvent({type:'response.output_text.delta',delta:'Partial answer'});if(type!=='unfinished')onEvent({type,message:'Usage unavailable'});}});try{await app.w.SessionStudyChats.refresh();const result=await app.w.sendCoach('Question');assert.equal(result.completed,false);const history=app.data.get('sb.studyChats')['class:is 350'];assert.equal(history.messages[0].content,'Question');assert.equal(history.messages[1].content,'Partial answer');assert.match(app.w.document.getElementById('coach-log').textContent,type==='unfinished'?/before completion/:/Usage unavailable/);assert.equal(app.w.SessionStudyChats.state.busy,false);
