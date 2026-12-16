@@ -1,8 +1,8 @@
-/* ---------- Today: the start screen, and the playlist the channel knob steps through ----------
+/* ---------- Today: the start screen and study plan ----------
    Classes: past due, due today, then due in the next TODAY_SOON_DAYS days.
    Skills: spaced repetition by stage (see REVIEW_DAYS), with skills tagged on upcoming classwork first.
    Projects: open Apply (Me) tasks that use a skill practiced or studied today or yesterday.
-   todayPlan().order is the play order: Start → Today → Play, and each knob turn opens the next item. */
+   todayPlan().order is the play order: Start → Today → Play. */
 const TODAY_SOON_DAYS=3;
 const REVIEW_DAYS={1:1,2:3,3:7,4:14}; // days until a skill is due again: New, Learned, Experienced, Mastered
 const TODAY_SKILL_LIMIT=6,TODAY_NEW_SKILLS=2,TODAY_PROJECT_LIMIT=5; // reviews come before new skills, and only a couple of new ones a day
@@ -154,7 +154,7 @@ function renderToday(){return SessionTV.hooks.run('today:render',arguments,()=>{
   el.innerHTML=`<header class="td-top">
       <div class="td-brand"><span class="gd-logo">Session<b>TV</b></span><h2 id="today-heading">Today</h2><span class="td-date">${esc(day)}</span></div>
       <div class="td-progress" role="group" aria-label="Today's progress"><div class="td-progress-num"><b>${plan.done}</b> of ${total} done</div><div class="td-bar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}" aria-label="${pct}% of today's plan done"><i style="width:${pct}%"></i></div></div>
-      <div class="td-acts"><button type="button" class="btn primary" id="today-play"${plan.order.length?'':' disabled'} title="Turn the channel knob to move through today's plan in order">${playing?'▶ Continue':'▶ Play today'}</button><button type="button" class="sheet-x" id="today-x" aria-label="Close Today">×</button></div>
+      <div class="td-acts"><button type="button" class="btn primary" id="today-play"${plan.order.length?'':' disabled'}>${playing?'▶ Continue':'▶ Play today'}</button><button type="button" class="sheet-x" id="today-x" aria-label="Close Today">×</button></div>
     </header>
     <div class="td-grid">
       <section class="td-col" aria-labelledby="td-h-class">${head('class','Classes',planned.length,'Due today, plus anything you add from Past due or Due soon')}

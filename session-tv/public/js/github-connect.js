@@ -28,8 +28,8 @@
     const setup=document.createElement('a');setup.href='https://github.com/apps/'+encodeURIComponent(config.appSlug)+'/installations/new';
     setup.target='_blank';setup.rel='noopener noreferrer';setup.textContent='Manage GitHub repository access';
     connect.parentElement.after(setup);
-   }
-  }catch{}finally{busy=false}
+   }else if(!returning)status('GitHub setup is unavailable.');
+  }catch{if(!returning)status('GitHub availability could not be checked.');}finally{busy=false}
  }
  connect.onclick=async()=>{
   if(!config||!user())return;

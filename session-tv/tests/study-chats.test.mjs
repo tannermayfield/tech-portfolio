@@ -4,6 +4,7 @@ import {readFileSync} from 'node:fs';
 import {JSDOM} from 'jsdom';
 const source=readFileSync(new URL('../public/js/study-chats.js',import.meta.url),'utf8'),hooks=readFileSync(new URL('../public/js/core/hooks.js',import.meta.url),'utf8');
 const wait=async check=>{for(let i=0;i<100;i++){if(check())return;await new Promise(resolve=>setTimeout(resolve,5));}throw new Error('Study UI did not settle');};
+const actionSource=readFileSync(new URL('../public/js/chat-actions.js',import.meta.url),'utf8');
 function boot({mode='private',active='class-a',projectMode='apply',connected=true,values={},start,account='account-a',models=[{slug:'newest-model',display_name:'Newest model'}]}={}){
  const dom=new JSDOM('<div id="chat-actions"></div><section id="coach-wrap"><div id="coach-quick"></div><div id="coach-log"></div><form id="coach-form"><textarea id="coach-input"></textarea><button id="coach-send">Send</button></form></section><button id="pref-tab-ai">AI</button>',{runScripts:'dangerously',url:'https://tannermayfield.dev/session-tv/'}),w=dom.window,data=new Map(Object.entries(values)),calls=[],toasts=[],formatted=[],legacy=[];
  w.TextEncoder=TextEncoder;w.SessionWorkspace={mode,readOnly:mode==='demo'};w.SessionCloud={user:mode==='private'?{id:'supabase-owner'}:null};
@@ -30,11 +31,54 @@ test('assignments share their class conversation and skills retain independent c
  }finally{app.dom.window.close();}
 });
 test('not-connected state offers the actual AI preference tab without using legacy inference',async()=>{
- const app=boot({connected:false});try{await app.w.SessionStudyChats.refresh();let view,clicked=false;app.w.SessionTVLocal={openSetup:value=>view=value};app.w.document.getElementById('pref-tab-ai').onclick=()=>clicked=true;app.w.document.querySelector('.study-chat-status button').click();assert.equal(view,'preferences');assert.equal(clicked,true);assert.equal((await app.w.sendCoach('Question')).sent,false);assert(!app.calls.some(call=>call.type==='start'));assert.equal(app.w.document.getElementById('coach-send').disabled,true);
+ const app=boot({connected:false});try{await app.w.SessionStudyChats.refresh();let view;app.w.SessionPreferences={open:value=>view=value};app.w.document.querySelector('.study-chat-status button').click();assert.equal(view,'ai');assert.equal((await app.w.sendCoach('Question')).sent,false);assert(!app.calls.some(call=>call.type==='start'));assert.equal(app.w.document.getElementById('coach-send').disabled,true);
  }finally{app.dom.window.close();}
 });
 test('public demo cannot fetch model catalogs, start AI, or show private histories',async()=>{
  const app=boot({mode:'demo',values:{'sb.studyChats':{'class-a':{account:'account-a',messages:[{role:'assistant',content:'Private material'}]}}}});try{assert.equal((await app.w.sendCoach('Question')).sent,false);await app.w.SessionStudyChats.refresh();assert.equal(app.calls.length,0);assert(!app.w.document.getElementById('coach-log').textContent.includes('Private material'));assert.equal(app.w.document.getElementById('coach-form').hidden,true);
+ }finally{app.dom.window.close();}
+});
+test('a completed study prompt proposes a backlog write and only an explicit approval saves it',async()=>{
+ const writes=[];
+ const app=boot({start:async({onEvent})=>{
+  onEvent({type:'response.output_text.delta',delta:'Review this task.\n```sessiontv-action\n{"action":"add_backlog_task","project":"Folder project","title":"Test the join","list":"work"}\n```'});
+  onEvent({type:'response.completed'});
+ }});
+ const {w}=app;
+ try{
+  w.SessionProjectChats={names:()=>['Folder project']};
+  w.SessionProjectBacklogs={add:async(...args)=>{writes.push(args);return true}};
+  w.db={doc:()=>({get:async()=>({exists:false})})};
+  w.eval(actionSource);
+  const result=await w.sendCoach('Add a Work task to Folder project to test the join.');
+  assert.equal(result.completed,true);
+  assert.equal(writes.length,0);
+  assert.match(app.calls.find(call=>call.type==='start').options.messages[0].content,/add_backlog_task/);
+  const approval=w.document.querySelector('.chat-proposal button');
+  assert.equal(approval.textContent,'Apply change');
+  approval.click();
+  await wait(()=>writes.length===1&&w.document.querySelector('.chat-proposal button')?.textContent==='Applied');
+  assert.deepEqual(writes[0].slice(0,3),['Folder project','Test the join','ai']);
+  assert.equal(app.data.get('sb.studyChats')['class:is 350'].messages[1].actions[0].applied,true);
+ }finally{app.dom.window.close();}
+});
+test('a study reply cannot overwrite an editor draft changed during generation',async()=>{
+ const app=boot({active:'skill-a',start:async({onEvent})=>{
+  draft='SELECT 2';
+  onEvent({type:'response.output_text.delta',delta:'```sessiontv-action\n{"action":"replace_editor","code":"SELECT 3"}\n```'});
+  onEvent({type:'response.completed'});
+ }});
+ let draft='SELECT 1';
+ const {w}=app;
+ try{
+  w.WS={id:'skill-a',kind:'sql',ed:{get:()=>draft,set:value=>draft=value}};
+  w.eval(actionSource);
+  await w.sendCoach('Replace the SQL in my editor with SELECT 3.');
+  const approval=w.document.querySelector('.chat-proposal button');
+  assert.ok(approval);
+  approval.click();
+  assert.equal(draft,'SELECT 2');
+  assert.match(w.document.querySelector('.chat-proposal').textContent,/editor changed/);
  }finally{app.dom.window.close();}
 });
 test('project send/render paths delegate unchanged and never fetch ChatGPT study models',async()=>{

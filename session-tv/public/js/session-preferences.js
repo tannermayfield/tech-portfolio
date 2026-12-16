@@ -40,18 +40,17 @@
  const seg=([name,label,help,options])=>`<div class="prefs-row"><div class="prefs-row-text"><h4 id="pref-label-${name}">${label}</h4><p id="pref-help-${name}">${help}</p></div><div class="seg" role="group" aria-labelledby="pref-label-${name}" aria-describedby="pref-help-${name}">${options.map(([value,text])=>`<button type="button" data-pref="${name}" data-value="${value}" aria-pressed="false">${text}</button>`).join('')}</div></div>`;
  const body=key=>key==='appearance'?appearance.map(seg).join('')+'<p class="prefs-note" id="pref-private-note">Sign in to set section names, voices, music and connections.</p>'
   :key==='ai'?`<section class="prefs-group cloud-setup" aria-labelledby="cloud-setup-title">
-    <h4 id="cloud-setup-title">Cloud setup</h4>
-    <p id="cloud-setup-status" class="prefs-note" role="status">GitHub setup is unavailable until the SessionTV GitHub App is configured.</p>
+    <h4 id="cloud-setup-title">Hosted AI</h4>
+    <div class="connection-row"><strong>ChatGPT Work</strong><span>Pending hosted plan access</span></div>
+    <div class="connection-row"><strong>Codex Cloud</strong><span>Project briefs available</span></div>
+    <div class="connection-row"><strong>Study podcasts</strong><span id="podcast-connection-status">Checking availability…</span></div>
+    <p id="cloud-setup-status" class="prefs-note" role="status">Checking GitHub availability…</p>
     <div class="cloud-setup-step">
-     <div><h5>GitHub</h5><p>Sign in to GitHub and choose which repositories SessionTV can access.</p></div>
+     <div><h5>GitHub repositories</h5><p>Choose which repositories SessionTV can access.</p></div>
      <button class="btn" type="button" id="cloud-github-connect" aria-describedby="cloud-setup-status" data-write="disable" disabled>Connect GitHub</button>
     </div>
     <div class="cloud-setup-step">
-     <div><h5>ChatGPT</h5><p>Hosted ChatGPT plan access for SessionTV requires OpenAI approval.</p></div>
-     <button class="btn" type="button" data-write="disable" disabled>Sign in with ChatGPT</button>
-    </div>
-    <div class="cloud-setup-step">
-     <div><h5>Project repository</h5><p>Link a GitHub repository to include it in your Codex Cloud project brief.</p></div>
+     <div><h5>Project repository</h5></div>
      <button class="btn" type="button" id="cloud-github-link" aria-describedby="cloud-setup-status" data-write="disable" disabled>Link a repository</button>
     </div>
     <form id="cloud-github-picker" class="prefs-inline" data-write hidden>
@@ -60,10 +59,10 @@
      <button class="btn" type="submit">Save repository</button>
     </form>
    </section>
-   <section class="prefs-group"><h4>Local connections</h4><div class="connection-summary" data-connection-summary aria-live="polite"></div></section>
+   <details class="prefs-group"><summary>Local companion</summary><div class="connection-summary" data-connection-summary aria-live="polite"></div>
    <section class="prefs-group" id="chatgpt-connection"></section>
    <section class="prefs-group" id="ai-connections"><h4>Codex &amp; local AI companion</h4><p class="prefs-status" id="companion-status" role="status"></p>
-    <form id="companion-controls" class="prefs-inline" data-write><label for="companion-code">Pairing code</label><div class="prefs-actions"><input id="companion-code" autocomplete="off" type="password"><button class="btn" id="companion-pair" type="submit">Pair companion</button><button class="btn" id="companion-check" type="button">Check status</button><button class="btn ghost" id="companion-guide" type="button">Setup guide</button></div></form></section>
+    <form id="companion-controls" class="prefs-inline" data-write><label for="companion-code">Pairing code</label><div class="prefs-actions"><input id="companion-code" autocomplete="off" type="password"><button class="btn" id="companion-pair" type="submit">Pair companion</button><button class="btn" id="companion-check" type="button">Check status</button><button class="btn ghost" id="companion-guide" type="button">Setup guide</button></div></form></section></details>
    <div id="session-canvas"></div>`
   :key==='coach'?'<div id="pref-coach-body"></div>'
   :`<div id="${inner[key]}"></div>`;

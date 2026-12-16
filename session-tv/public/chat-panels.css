@@ -1,0 +1,33 @@
+.chat-panel-controls{display:flex;flex-wrap:wrap;gap:4px;min-width:0;margin-left:auto}
+.chat-panel-controls .btn[aria-pressed="true"]{background:var(--soft,rgba(128,128,128,.19));color:var(--ink)}
+.chat-panel-close{margin-left:auto}
+.chat-proposal{margin-top:12px;padding:10px;border:1px solid var(--line);border-radius:8px;overflow-wrap:anywhere}
+.chat-proposal p,.chat-proposal pre{margin:6px 0}
+.chat-proposal pre{max-height:12em;overflow:auto;white-space:pre-wrap}
+.chat-proposal [role="status"]{display:inline-block;margin-left:6px}
+#study-podcast{min-width:0;min-height:0;overflow:hidden}
+#study-podcast[hidden]{display:none}
+.study-podcast-body{min-height:0;overflow:auto;padding:12px clamp(14px,3vw,36px) 16px 14px}
+.study-podcast-body form,.study-podcast-body label{display:grid;gap:6px}
+.study-podcast-body form{gap:10px}
+.study-podcast-body textarea,.study-podcast-body audio{box-sizing:border-box;width:100%}
+.study-podcast-body textarea{min-height:6em;resize:vertical}
+.study-podcast-body .btn{justify-self:start}
+.study-podcast-body [role="status"]{color:var(--muted);overflow-wrap:anywhere}
+.study-podcast-script{white-space:pre-wrap;overflow-wrap:anywhere}
+@media (min-width:861px){
+ #work-mid.split #study-podcast:not([hidden]){flex:0 0 clamp(260px,41%,470px);border-left:1px solid var(--line)!important}
+ #work-mid.podcast-on #focus.chat-head{padding-right:16px!important}
+}
+@media (max-width:860px){
+ #work-mid.split #study-podcast:not([hidden]){flex:0 0 45%;max-height:45%;border-top:1px solid var(--line)!important}
+ #work-mid #ws:not([hidden]){flex:0 1 50%;min-height:0;max-height:50%}
+}
+body.tv #work-mid .chat-head{flex-wrap:wrap;row-gap:6px}
+body.tv #tv-settings .set-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr))!important;grid-auto-rows:max-content;align-content:start}
+body.tv #tv-settings .set-card{min-width:0;min-height:0;overflow-wrap:anywhere}
+#tv-settings .set-card .row{flex-wrap:wrap}
+#pref-panel-ai .prefs-group{padding:12px 0}
+#pref-panel-ai .connection-row{min-width:0;flex-wrap:wrap;column-gap:12px}
+#pref-panel-ai summary{cursor:pointer}
+#pref-panel-ai .cloud-setup-step{min-width:0;flex-wrap:wrap}

@@ -84,6 +84,11 @@ function resizeProjectTaskInput(input){
  input.style.height='auto';
  if(input.scrollHeight)input.style.height=(input.scrollHeight+2)+'px';
 }
+async function addProjectTask(name,title,assignee,id='p'+crypto.randomUUID()){
+ if(SessionWorkspace.readOnly||SessionWorkspace.mode==='demo'||!db)return false;
+ const order=Math.max(0,...projectTasks(name).map(task=>task.order||0))+1;
+ return guard(()=>db.doc('tasks/'+id).set({track:'project',title,course:name,goal:'',status:'todo',order,projectAssignee:assignee}));
+}
 const backlogDrafts=new Map();
 function projectBoard(task,name,mode){
  const body=$('pp-body'),assignee=mode==='work'?'ai':'me',draftKey=JSON.stringify([name,assignee]);
@@ -116,16 +121,15 @@ function projectBoard(task,name,mode){
   const draft=input.value,title=draft.trim().replace(/\s*\n\s*/g,' ');
   if(!title)return;
   form.dataset.saving='true';
-  const id='p'+crypto.randomUUID(),order=Math.max(0,...projectTasks(name).map(task=>task.order||0))+1;
   try{
-   const saved=await guard(()=>db.doc('tasks/'+id).set({track:'project',title,course:name,goal:'',status:'todo',order,projectAssignee:assignee}));
+   const saved=await addProjectTask(name,title,assignee);
    if(saved&&form.dataset.backlog===draftKey&&input.value===draft){input.value='';resizeProjectTaskInput(input)}
    else if(saved&&backlogDrafts.get(draftKey)===draft)backlogDrafts.delete(draftKey);
   }finally{delete form.dataset.saving}
  };
 }
 function projExtraCtx(task){const name=task.course||'Project',mode=projMode(task);return '\nTask assignment board:\n'+boardItems(name).map(({task,who})=>'['+task.id+'] '+task.title+' | '+(who==='ai'?'Codex':'Me')+' | '+task.status+' | Skills: '+(task.skills||[]).map(projSkillTitle).filter(Boolean).join(', ')).join('\n')+'\n'+(mode==='work'?'Implement Codex tasks and explain your changes. Do not implement Me tasks unless the user explicitly asks.':'Coach the user through Me tasks with hints; do not implement their work.');}
-globalThis.SessionProjectBacklogs={items:boardItems,assign:boardSetAssignee};
+globalThis.SessionProjectBacklogs={items:boardItems,assign:boardSetAssignee,add:addProjectTask};
 
 /* drag the number to reorder tasks */
 function ppDragInit(ol,onDone){

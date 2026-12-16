@@ -141,7 +141,7 @@ test('the channel knob reads "Classes"',async()=>{
  try{
   assert.match(source('core/tv-controls.js'),/MAIN_LBL=\{class:'Classes'/);
   w.eval("current.mood='class';renderPanel()");
-  assert.match(w.document.getElementById('knob-main').getAttribute('aria-label'),/^Channel knob: Classes\./);
+  assert.match(w.document.getElementById('knob-main').getAttribute('aria-label'),/^Section knob: Classes\./);
   assert.equal(w.document.querySelector('#dial-disc .d2-lbl[data-k="class"]').textContent.trim(),'CLASSES');
  }finally{dom.window.close()}
 });

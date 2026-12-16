@@ -31,6 +31,8 @@
   ['sb.chatgptChats',[],'General ChatGPT chats.'],
   ['sb.chatgptPlanWelcome',false,'Whether the ChatGPT plan welcome note was dismissed.'],
   ['sb.projectCodingChats',{},'Apply and Work Codex chats per project.'],
+  ['sb.chatPanel',{},'Last open side panel for each work area.'],
+  ['sb.studyPodcasts',{},'Private podcast episode details by class or skill. Audio lives in private storage.'],
   ['sb.codexApproval:',null,'Prefix: Codex approval mode per project task (sb.codexApproval:<task>).'],
   // Integrations
   ['sb.music',{},'TV Radio volume and last song played.'],

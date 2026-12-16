@@ -643,9 +643,14 @@ test('Today plans classes by due window, skills by stage interval, and projects 
   await until(()=>w.eval('current.active')==='c-today');
   assert.equal(screen.classList.contains('open'),false);
   w.document.getElementById('knob-main').click();
-  await until(()=>w.eval('current.active')==='c-late');
-  w.document.getElementById('knob-main').dispatchEvent(new w.MouseEvent('contextmenu',{bubbles:true,cancelable:true}));
+  await until(()=>w.eval('current.mood')==='skill');
+  w.document.getElementById('knob-main').click();
+  await until(()=>w.eval('current.mood')==='project');
+  w.document.getElementById('knob-main').click();
   await until(()=>w.eval('current.active')==='c-today');
+  w.document.getElementById('knob-main').dispatchEvent(new w.MouseEvent('contextmenu',{bubbles:true,cancelable:true}));
+  await until(()=>w.eval('current.mood')==='project');
+  await w.eval("tune('c-today')");
   // the work page's top-left button opens this section's menu; Today's View all opens a section's menu
   assert.equal(w.document.getElementById('section-menu').textContent,'← Classes menu');
   w.document.getElementById('section-menu').click();

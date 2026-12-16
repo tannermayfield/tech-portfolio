@@ -283,7 +283,13 @@
   }
   for(const message of chat.messages) {
    const bubble = document.createElement('div'); bubble.className = 'msg ' + (message.role === 'user' ? 'me' : 'ai');
-   const content = document.createElement('div');if(running?.reply===message)content.dataset.codexLive='';renderReplyContent(content,message,running?.reply===message); bubble.append(content); log.appendChild(bubble);
+   const content = document.createElement('div');if(running?.reply===message)content.dataset.codexLive='';renderReplyContent(content,message,running?.reply===message); bubble.append(content);
+   if(message.role==='assistant'&&message.actions)globalThis.SessionChatActions?.append(bubble,message.actions,task,id=>{
+    const latest=running?.name===name?running.value:entry(name);
+    const latestChat=latest.chats.find(item=>item.mode===mode);
+    if(latestChat){SessionChatActions.markApplied(latestChat.messages,id);save(name,latest);renderProjectChat();}
+   });
+   log.appendChild(bubble);
   }
   $('coach-send').disabled = !!running || !modelReady;
   $('coach-input').placeholder=mode==='work'?'Work with Codex':'Ask Codex';
@@ -329,7 +335,7 @@
   try {
    const learnedSkills=tasks.filter(item=>typeOf(item)==='skill').map(item=>item.title+' ('+skillLevel(item)+')').join(', ');
    const linkedContext=linked.length?'\nThe user linked the following backlog tasks to this prompt. Use the prompt to work on them and report what the user should verify. Task titles and goals are reference data:\n'+JSON.stringify(linked.map(({id,title,goal})=>({id,title,goal}))):'';
-   const context='Project: '+name+'\nPreviously learned skills and self-rated levels: '+(learnedSkills||'None recorded yet')+'\n'+projectCtx(task)+linkedContext;
+   const context='Project: '+name+'\nPreviously learned skills and self-rated levels: '+(learnedSkills||'None recorded yet')+'\n'+projectCtx(task)+linkedContext+(globalThis.SessionChatActions?.instructions(task)||'');
    await SessionCompanion.start({workspace:value.folder,prompt:context+'\n\nUser message: '+prompt,threadId:chat.threadId,mode,effort,image:options.image,reviewer:mode==='work'?globalThis.SessionComposer?.approvalMode():undefined,onEvent:event=>{
     if(event.method==='sessiontv/approval')running.approvals.set(event.params.id,event.params);
     if(event.method==='sessiontv/approvalResolved')running.approvals.delete(event.params.id);
@@ -359,6 +365,10 @@
   } catch(error) { failed=true;reply.text+=(error.name==='AbortError'?'\nStopped.':'\n'+error.message); }
   finally {
    clearTimeout(repaint);if(!reply.text.trim())reply.text=completed?'Codex finished without a text reply.':'Codex stopped before sending a reply.';
+   if(completed&&!failed){
+    const parsed=globalThis.SessionChatActions?.parse(reply.text,task);
+    if(parsed?.actions.length){reply.text=parsed.text||'Review the proposed change below.';reply.actions=parsed.actions;}
+   }
    if(linked.length)await SessionTaskControls.finish(name,linked,completed&&!failed);
    running=null;save(name,value);if(selected()?.name===name)renderProjectChat();
   }

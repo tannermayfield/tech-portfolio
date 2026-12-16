@@ -14,3 +14,7 @@ verify_jwt = false
 # The Canvas scheduler authenticates against its server-only Vault key.
 [functions.canvas-cloud]
 verify_jwt = false
+
+# Validates the SessionTV owner session before contacting the private renderer.
+[functions.study-podcast]
+verify_jwt = false

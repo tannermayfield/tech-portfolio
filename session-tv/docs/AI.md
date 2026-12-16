@@ -1,4 +1,14 @@
-# AI Connections and local Codex companion
+# AI connections
+
+## Hosted access
+
+SessionTV uses its existing ChatGPT connection for Classes and Skills and its existing Codex connection for Projects. The local companion supplies those connections today. Hosted ChatGPT plan use requires [OpenAI access for remotely hosted apps](https://developers.openai.com/siwc/token-sharing-open-source). Project repository linking and the Codex Cloud brief are separate from a hosted Codex conversation inside SessionTV. Both providers need to pass a live phone test with the computer off before the local connection can be retired.
+
+### Study podcasts
+
+In a class or skill chat, open **Podcast**, paste the study source, and select **Generate podcast**. ChatGPT writes an alternating two-host script with the study connection. Podcastfy and Kokoro render it on the configured host. The browser saves one MP3 and transcript per class or skill in the private workspace. A new episode replaces the previous one after the audio upload succeeds. The public demo has no generation access.
+
+The renderer is packaged in `podcast-renderer/` and needs a CPU host that can run the container. Set its secret `PODCAST_RENDERER_TOKEN` to a random value of at least 32 characters. Set `SESSIONTV_PODCAST_RENDERER_URL`, `SESSIONTV_PODCAST_RENDERER_TOKEN` and `SESSIONTV_PODCAST_OWNER_ID` in Supabase. The URL is the renderer's HTTPS base URL, the token matches the renderer secret, and the owner ID is the authorized SessionTV Auth user UUID. Deploy `study-podcast` and apply its private bucket migration only after the account-deletion flow handles owned audio objects. Verify the full path with synthetic material before uploading private study sources. The renderer's two voices run on the host without a paid speech API.
 
 ## GitHub repository linking
 

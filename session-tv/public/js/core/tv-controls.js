@@ -67,13 +67,17 @@ async function tune(id,opts={}){
   renderWork();
   if(t&&opts.cut!==false&&TV.mode!=='guide')playCut(th,chNum(t));
 }
-/* the channel knob plays Today's list in order (see core/today.js); with nothing planned it opens Today */
 function turnMain(dir){
-  if(!current)return;stopCut();
-  const plan=todayPlan(),id=todayNext(dir,plan);
-  if(!id){openToday();return}
-  TV.todayPos=plan.order.indexOf(id);
-  tune(id);
+  if(!current||document.body.classList.contains('tv-home-active'))return;
+  stopCut();
+  const from=MAIN.includes(TV.guideCat)&&TV.mode==='guide'?TV.guideCat:current.mood;
+  const i=MAIN.indexOf(from),k=MAIN[(i+dir+MAIN.length)%MAIN.length];
+  current.cur[current.mood]=current.active;
+  const keep=current.cur[k],ok=keep&&allChannels(k).some(x=>x.id===keep);
+  if(TV.mode==='task'&&ok){void tune(keep,{cat:k,cut:false});return}
+  const tuning=tune(ok?keep:null,{cat:k,keepGuide:true,cut:false});
+  openGuide();
+  return tuning;
 }
 function turnSub(dir){
   if(!current)return;stopCut();
@@ -159,7 +163,7 @@ function knobLabels(){
 knobLabels();
 function renderPanel(){
   if(!current)return;const k=current.mood,i=MAIN.indexOf(k),ang=[-50,0,50][i];
-  $('knob-main').setAttribute('aria-label',`Channel knob: ${MAIN_LBL[k]}. Click for the next item on Today's list, right-click for the previous one`);
+  $('knob-main').setAttribute('aria-label',`Section knob: ${MAIN_LBL[k]}. Click for the next section, right-click for the previous one`);
   $('kw-main').querySelectorAll('.lbl,.tick').forEach(n=>n.classList.toggle('on',n.dataset.k===k));
   {const dd=$('dial-disc');if(dd){const prev=+(dd.dataset.r||0),want=i*120;let r=prev+((((want-prev)%360)+360)%360);dd.dataset.r=r;dd.style.transform=`rotate(${r}deg)`;$('knob-main').style.transform=`rotate(${r}deg)`}}
   const s=subsOf(k),si=s.indexOf(curSub(k)),n=s.length,spread=n>1?Math.min(240,(n-1)*50):0,sa=n>1?-spread/2+si*spread/(n-1):0;

@@ -69,14 +69,13 @@ test("the room's commands work the panel's own controls", async () => {
   try {
     w.document.getElementById('tv-home-start').click();   // past the start screen, as a visitor would be
     const R = w.SessionTVRoom;
-    // the knob plays Today's list in order (first item, then back around to the last); with nothing planned it opens Today
+    // The 3D room uses the same section rotation as the browser knob.
     w.eval('closeSheets()');
-    const planned = w.eval('todayPlan().order.length');
     R.apply({cmd: 'knob-main', dir: 1});
-    assert.ok(w.eval(planned ? 'TV.todayPos===0' : "TV.mode==='today'"));
+    assert.equal(w.eval('current.mood'), 'skill');
     w.eval('closeSheets()');
     R.apply({cmd: 'knob-main', dir: -1});
-    assert.ok(w.eval(planned ? 'TV.todayPos===todayPlan().order.length-1' : "TV.mode==='today'"));
+    assert.equal(w.eval('current.mood'), 'class');
     // the room's left panel button opens Today ('menu' is the older name); Start may already show Today, so check that each press toggles
     const today0 = R.readState().today;
     R.apply({cmd: 'today'});
